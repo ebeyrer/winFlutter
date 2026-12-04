@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +45,25 @@ List<FriendEdge> _edges() => [
         incoming: false,
       ),
     ];
+
+/// A fake whose block, request and respond calls wait for [gate].
+class _SlowRepository extends FakeSocialRepository {
+  _SlowRepository({super.edges});
+
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<void> block(String userId) async {
+    await gate.future;
+    await super.block(userId);
+  }
+
+  @override
+  Future<void> respond(String friendshipId, {required bool accept}) async {
+    await gate.future;
+    await super.respond(friendshipId, accept: accept);
+  }
+}
 
 Future<void> _pump(
   WidgetTester tester,
@@ -206,6 +227,48 @@ void main() {
     expect(shared, [
       'Hold me accountable on Win the Year: ${inviteLinkFor('evan')}',
     ]);
+  });
+
+  testWidgets('sheet_closed_before_action_ends_keeps_the_screen',
+      (tester) async {
+    final repo = _SlowRepository(edges: _edges());
+    await _pump(tester, repo);
+
+    await tester.tap(find.text('Cy Friend'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Block'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Block'));
+    await tester.pump();
+
+    // The user swipes the sheet away before the call ends.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove friend'), findsNothing);
+
+    repo.gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(repo.calls, contains('block:cy-id'));
+    expect(find.text('Requests'), findsOneWidget);
+    expect(find.text('Cy Friend'), findsNothing);
+  });
+
+  testWidgets('screen_closed_before_action_ends_does_not_throw',
+      (tester) async {
+    final repo = _SlowRepository(edges: _edges());
+    await _pump(tester, repo);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Accept'));
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox());
+    repo.gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(repo.calls, contains('respond:f-in:true'));
   });
 
   test('invite_link_format', () {

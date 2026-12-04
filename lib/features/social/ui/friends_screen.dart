@@ -55,7 +55,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     super.initState();
     final name = widget.addUsername;
     if (name != null && name.trim().isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openByUsername(name));
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _openByUsername(name));
     }
   }
 
@@ -129,6 +130,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 
   /// Runs one action and shows a SnackBar. An exception never leaves it.
   Future<void> _run(Future<void> Function() action, String done) async {
+    // Capture the container first. The screen can close during the await.
+    final container = ProviderScope.containerOf(context);
     String message;
     try {
       await action();
@@ -136,7 +139,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     } catch (e) {
       message = socialErrorMessage(e);
     }
-    ref.invalidate(friendEdgesProvider);
+    container.invalidate(friendEdgesProvider);
     if (!mounted) return;
     _toast(message);
   }
@@ -150,8 +153,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     }
     final link = inviteLinkFor(me.username);
     try {
-      await ref
-          .read(shareTextProvider)('Hold me accountable on Win the Year: $link');
+      await ref.read(shareTextProvider)(
+        'Hold me accountable on Win the Year: $link',
+      );
     } catch (_) {
       if (!mounted) return;
       _toast('Could not open the share sheet.');

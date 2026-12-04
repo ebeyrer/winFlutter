@@ -50,8 +50,11 @@ class UserProfileSheet extends ConsumerWidget {
     Future<void> Function() action,
     String done,
   ) async {
+    // Capture everything before the await. The sheet can close meanwhile.
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    final container = ProviderScope.containerOf(context);
     String message;
     try {
       await action();
@@ -59,8 +62,15 @@ class UserProfileSheet extends ConsumerWidget {
     } catch (e) {
       message = socialErrorMessage(e);
     }
-    ref.invalidate(friendEdgesProvider);
-    if (navigator.canPop()) navigator.pop();
+    container.invalidate(friendEdgesProvider);
+    // Close only this sheet, and only if it is still open.
+    if (route != null && route.isActive) {
+      if (route.isCurrent) {
+        navigator.pop();
+      } else {
+        navigator.removeRoute(route);
+      }
+    }
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
@@ -203,7 +213,8 @@ class UserProfileSheet extends ConsumerWidget {
             primary,
             Gap.h8,
             OutlinedButton(
-              onPressed: repo == null ? null : () => _confirmBlock(context, ref),
+              onPressed:
+                  repo == null ? null : () => _confirmBlock(context, ref),
               child: const Text('Block'),
             ),
             Gap.h8,
