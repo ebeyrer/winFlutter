@@ -46,7 +46,7 @@ The feature fails, even if it works technically, if:
 - Push: `user_devices` stores APNs tokens per user. The Edge Function `remote_focus_push` signs an APNs JWT and sends a **silent** push. A trigger (`notify_remote_focus_command`) calls it through `pg_net` with secrets from Vault. The new alerts reuse this pattern but send **visible** pushes.
 - Session end: `ActiveFocusSessionController.endSession(reason:)` in `lib/features/focus/focus_session_controller.dart`. Session history is local. The active session syncs to `focus_active_sessions`.
 - End reasons: `completed`, `userEarlyExit`, `emergencyException`, `engineFailure`. A remote stop from another device (`remote_focus_command_handler.dart`) ends with `userEarlyExit`.
-- `emergencyException` is a temporary unlock inside a session (with a maximum per session). It is not an end of the session.
+- `emergencyException` is an end reason in the enum, and the controller also has an `emergencyException()` method for a temporary unlock. No UI calls that method today, so users cannot use an emergency unlock.
 - The quit gates (shame delay, clown cam) run in `lib/features/focus/ui/focus_dashboard_screen.dart` before the quit.
 - Focus restrictions (Screen Time Shield) are iOS-only.
 
@@ -81,7 +81,10 @@ The user picked A.
 - The "Share invite link" button opens the iOS share sheet.
 - If the app is installed, the link opens the app (iOS Universal Link) and shows the inviter's profile with an "Add friend" button.
 - If the app is not installed, the link opens a web page that sends the user to the App Store.
-- After a new user signs up through a link, the app sends a friend request from the new user to the inviter.
+- iOS does not carry the link through an App Store install. Thus the web page shows "Invited by @evan" and a "Copy invite" button that copies the inviter's username.
+- The "pick your username" screen has an optional "Invited by?" field with a Paste button (the iOS paste control, which shows no paste prompt). (Owner decision.)
+- If the user fills in the field, the app sends a friend request from the new user to the inviter.
+- If the app is installed and opens from the link, the app fills in the field from the link.
 
 ### 7.4 Contacts match (email only)
 
@@ -102,12 +105,25 @@ The user picked A.
 ### 7.6 Quit alert
 
 - The alert fires when a session ends with `userEarlyExit`. This includes a remote stop from another device.
-- The alert also fires on each `emergencyException`, with an "emergency" label. If emergency unlocks send no alert, users will use them to quit.
+- Emergency unlocks are out of scope, because no UI exists for them today. (Builder's call, see section 7.9.) If a later change adds an emergency unlock UI, that change must also send an alert.
 - The alert fires after the shame delay and the clown cam, when the quit is final.
-- On the alert, the app writes one `quit_alerts` row: `id`, `session_id`, `owner_id`, `kind` (`early_exit` or `emergency`), `minutes_left`, `task_title` (null if hidden), `created_at`.
+- On the alert, the app writes one `quit_alerts` row: `id`, `session_id`, `owner_id`, `kind` (`early_exit` or `went_dark`), `minutes_left`, `task_title` (null if hidden), `created_at`.
 - A DB trigger on `quit_alerts` calls a new Edge Function `social_push`. The function sends a visible APNs push to each crew member device.
-- Push text example: "Evan quit focus 18 min early. Task: Write Q1 plan." For an emergency: "Evan used an emergency unlock. Task: Write Q1 plan."
+- Push text example: "Evan quit focus 18 min early. Task: Write Q1 plan."
 - A tap on the push opens the alert screen in the app.
+
+### 7.6a Server check for silent quits (owner decision)
+
+The app cannot send an alert in some cases: the phone is offline, the user signs out, the user deletes the app, or the user turns off Screen Time access. The server must catch these cases.
+
+- During a session with a crew, the app sends a heartbeat to the server every 5 minutes (builder can tune the interval). The heartbeat updates `focus_active_sessions` or a new `last_heartbeat_at` column.
+- The app also sends the heartbeat when it comes to the foreground, and it reports when Screen Time access is revoked.
+- A `pg_cron` job runs each minute. If a session with a crew has no heartbeat for 15 minutes, the session is before its `planned_end_at`, and no `completed` end arrived, the job inserts a `quit_alerts` row with `kind` = `went_dark`.
+- Push text: "Evan went dark 25 min into focus."
+- If the app comes back and the session is still active and valid, no alert goes out for that gap. If the alert already went out, it stays.
+- If the app reports `completed` late (for example, the phone was offline at the planned end), the server accepts it when the end time is at or after `planned_end_at`, and no alert fires.
+- The server inserts these rows with the service role. The RLS rule "only the owner can insert" applies to the app only.
+- If the app cannot write an early-exit alert (no network), it keeps the alert in a local queue and retries. If the retry fails, the `went_dark` check sends an alert.
 
 ### 7.7 Reactions
 
@@ -119,12 +135,28 @@ The user picked A.
 - Use placeholder art for the first build. The final art will replace it later.
 - The user who quit can see all reactions on their alert in an "Alerts" list.
 
-### 7.8 Security (RLS)
+### 7.8 Block, report and declined requests
+
+- A user can block another user from that user's profile or from a request. A block removes the friendship, hides each user from the other in search and contacts match, and stops new requests in both directions. New table `blocks`: `blocker_id`, `blocked_id`.
+- A user can report a username or display name. The report goes to the `user_feedback` table that exists, with a `type` of `user_report`. The admin dashboard shows it.
+- A declined request deletes the row. The addressee gets no push for a new request from the same requester for 7 days.
+
+### 7.9 Calls made after the builder check
+
+These are the builder's calls. The owner can change them:
+
+- **Emergency unlocks:** out of scope (no UI exists).
+- **Remote start:** a session that starts from another device (`remote_focus_command_handler.dart`) uses the last crew and the last "Hide task name" value. When the session starts, the iPhone shows a local notification: "Crew: Sam, Jo will know if you quit." This closes the back door and the user still knows who is on the crew.
+- **Contacts match privacy:** a "Let friends find me by email" setting on `profiles`, on by default. The username screen explains it in one line. The match RPC returns only users with the setting on. Hashes use a server-side pepper (a Vault secret) in addition to SHA-256: the app sends normalized emails over TLS, and the RPC hashes them with the pepper, compares, and stores nothing. The `rate_limits` table limits calls.
+- **Block and report:** in scope (section 7.8), because App Store Guideline 1.2 expects them for user-generated names.
+
+### 7.10 Security (RLS)
 
 - `profiles`: any signed-in user can read username and display name. Only the owner can write.
 - `friendships`: only the two users in a row can read it. Only the requester can insert. Only the addressee can accept or decline. Either user can delete.
 - `session_crews`: only the owner can insert, and only with accepted friends as members. The owner and the members can read.
 - `quit_alerts`: only the owner can insert. The owner and the crew members of that session can read.
+- `blocks`: only the blocker can insert, read and delete.
 - `reactions`: only crew members of the alert session can insert, as themselves. The owner of the alert and the reactor can read.
 - The push function uses the service role key from Vault, as `remote_focus_push` does.
 
