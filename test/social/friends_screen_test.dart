@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:win_flutter/app/env.dart';
+import 'package:win_flutter/app/theme.dart' show sharedPreferencesProvider;
+import 'package:win_flutter/data/social/social_models.dart';
+import 'package:win_flutter/data/social/social_providers.dart';
+import 'package:win_flutter/data/social/social_repository.dart';
+import 'package:win_flutter/features/social/ui/friends_screen.dart';
+
+import 'fake_social_repository.dart';
+
+Profile _profile(String id, String username, {String? name}) => Profile(
+      userId: id,
+      username: username,
+      displayName: name,
+      discoverableByEmail: true,
+    );
+
+final _ana = _profile('ana-id', 'ana', name: 'Ana Incoming');
+final _bo = _profile('bo-id', 'bo_x', name: 'Bo Outgoing');
+final _cy = _profile('cy-id', 'cy_y', name: 'Cy Friend');
+
+List<FriendEdge> _edges() => [
+      FriendEdge(
+        id: 'f-in',
+        other: _ana,
+        status: FriendStatus.pending,
+        incoming: true,
+      ),
+      FriendEdge(
+        id: 'f-out',
+        other: _bo,
+        status: FriendStatus.pending,
+        incoming: false,
+      ),
+      FriendEdge(
+        id: 'f-ok',
+        other: _cy,
+        status: FriendStatus.accepted,
+        incoming: false,
+      ),
+    ];
+
+Future<void> _pump(
+  WidgetTester tester,
+  SocialRepository repo, {
+  String? addUsername,
+  List<String>? shared,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        socialRepositoryProvider.overrideWithValue(repo),
+        shareTextProvider.overrideWithValue((text) async {
+          shared?.add(text);
+        }),
+      ],
+      child: MaterialApp(home: FriendsScreen(addUsername: addUsername)),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('shows_sections', (tester) async {
+    await _pump(tester, FakeSocialRepository(edges: _edges()));
+
+    expect(find.text('Requests'), findsOneWidget);
+    expect(find.text('Sent'), findsOneWidget);
+    expect(find.text('Friends'), findsNWidgets(2)); // App bar and header.
+    expect(find.text('Ana Incoming'), findsOneWidget);
+    expect(find.text('Bo Outgoing'), findsOneWidget);
+    expect(find.text('Cy Friend'), findsOneWidget);
+  });
+
+  testWidgets('shows_empty_state_when_there_is_nothing', (tester) async {
+    await _pump(tester, FakeSocialRepository());
+
+    expect(find.textContaining('No friends yet'), findsOneWidget);
+    expect(find.text('Requests'), findsNothing);
+    expect(find.text('Share invite link'), findsOneWidget);
+  });
+
+  testWidgets('accept_calls_respond', (tester) async {
+    final repo = FakeSocialRepository(edges: _edges());
+    await _pump(tester, repo);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Accept'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('respond:f-in:true'));
+    expect(find.text('Request accepted.'), findsOneWidget);
+  });
+
+  testWidgets('cancel_sent_request_calls_remove', (tester) async {
+    final repo = FakeSocialRepository(edges: _edges());
+    await _pump(tester, repo);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('remove:bo-id'));
+    expect(find.text('Bo Outgoing'), findsNothing);
+  });
+
+  testWidgets('search_debounces_and_lists', (tester) async {
+    final repo = FakeSocialRepository(
+      users: {'sam': _profile('sam-id', 'sam', name: 'Sam Found')},
+    );
+    await _pump(tester, repo);
+
+    await tester.enterText(find.byKey(const Key('friend_search_field')), 's');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(repo.calls.where((c) => c.startsWith('search:')), isEmpty);
+
+    await tester.enterText(find.byKey(const Key('friend_search_field')), 'sa');
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(repo.calls.where((c) => c.startsWith('search:')), isEmpty);
+
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls.where((c) => c == 'search:sa'), hasLength(1));
+    expect(find.text('Sam Found'), findsOneWidget);
+  });
+
+  testWidgets('block_from_sheet_removes_friend', (tester) async {
+    final repo = FakeSocialRepository(edges: _edges());
+    await _pump(tester, repo);
+
+    await tester.tap(find.text('Cy Friend'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove friend'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Block'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Block'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('block:cy-id'));
+    expect(find.text('Cy Friend'), findsNothing);
+  });
+
+  testWidgets('report_from_sheet', (tester) async {
+    final repo = FakeSocialRepository(edges: _edges());
+    await _pump(tester, repo);
+
+    await tester.tap(find.text('Cy Friend'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Report'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Offensive name'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('report:cy-id:Offensive name'));
+  });
+
+  testWidgets('sheet_shows_requested_as_disabled_for_outgoing', (tester) async {
+    await _pump(tester, FakeSocialRepository(edges: _edges()));
+
+    await tester.tap(find.text('Bo Outgoing'));
+    await tester.pumpAndSettle();
+
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Requested'),
+    );
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('add_username_opens_the_profile_sheet', (tester) async {
+    final repo = FakeSocialRepository(
+      users: {'sam': _profile('sam-id', 'sam', name: 'Sam Invited')},
+    );
+    await _pump(tester, repo, addUsername: 'sam');
+
+    expect(repo.calls, contains('profile:sam'));
+    expect(find.text('Sam Invited'), findsOneWidget);
+    expect(find.text('Add friend'), findsOneWidget);
+
+    await tester.tap(find.text('Add friend'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('request:sam-id'));
+  });
+
+  testWidgets('add_username_unknown_shows_snackbar', (tester) async {
+    await _pump(tester, FakeSocialRepository(), addUsername: 'ghost');
+
+    expect(find.text('Could not find @ghost'), findsOneWidget);
+    expect(find.text('Add friend'), findsNothing);
+  });
+
+  testWidgets('share_invite_link_shares_text_with_link', (tester) async {
+    final shared = <String>[];
+    final repo = FakeSocialRepository(me: _profile('me', 'evan'));
+    await _pump(tester, repo, shared: shared);
+
+    await tester.tap(find.text('Share invite link'));
+    await tester.pumpAndSettle();
+
+    expect(shared, [
+      'Hold me accountable on Win the Year: ${inviteLinkFor('evan')}',
+    ]);
+  });
+
+  test('invite_link_format', () {
+    final base = Env.fromSources().inviteBaseUrl;
+    expect(inviteLinkFor('evan').toString(), '${base}evan');
+    expect(base, 'https://example.invalid/add/');
+  });
+}

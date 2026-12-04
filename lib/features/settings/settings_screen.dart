@@ -149,6 +149,18 @@ class SettingsScreen extends ConsumerWidget {
           onTap: () => context.go('/settings/trackers'),
         ),
 
+        // -- Social Section --
+        const SectionHeader(title: 'Social'),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.group_outlined),
+          title: const Text('Friends'),
+          subtitle: const Text('Accountability friends and requests'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go('/social/friends'),
+        ),
+        // Task 11 adds the "Alerts" entry here.
+
         // -- Projects & Notes Section --
         const SectionHeader(title: 'Projects & Notes'),
         ListTile(
