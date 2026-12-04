@@ -444,7 +444,10 @@ $$;
 -- RPC: block_user / unblock_user
 -- ---------------------------------------------------------------------------
 
--- A block also deletes the row for the pair (any status).
+-- A block also deletes the pending or accepted row for the pair.
+-- A declined row stays, because it holds the 7-day push rule. Thus a block
+-- followed by an unblock cannot skip that rule. While the block exists,
+-- send_friend_request rejects requests in both directions.
 create or replace function public.block_user(p_other uuid)
 returns void
 language plpgsql
@@ -468,7 +471,8 @@ begin
 
   delete from public.friendships
   where least(requester_id, addressee_id) = least(v_me, p_other)
-    and greatest(requester_id, addressee_id) = greatest(v_me, p_other);
+    and greatest(requester_id, addressee_id) = greatest(v_me, p_other)
+    and status <> 'declined';
 end;
 $$;
 
