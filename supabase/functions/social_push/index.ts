@@ -239,9 +239,10 @@ Deno.serve(async (req: Request) => {
 
   const devicesRes = await db
     .from("user_devices")
-    .select("id, push_token")
+    .select("id, push_token, platform")
     .in("user_id", plan.recipientIds)
-    .eq("push_provider", "apns");
+    .eq("push_provider", "apns")
+    .eq("platform", "ios");
   if (devicesRes.error) {
     return jsonResponse(500, { error: "device_query_failed", details: devicesRes.error.message });
   }
