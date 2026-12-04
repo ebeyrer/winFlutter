@@ -9,7 +9,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(71);
+select plan(78);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -500,26 +500,78 @@ select is(
   'a block and an unblock do not reset the 7-day rule'
 );
 
--- A block deletes a pending row (the A-C row is pending now).
+-- Decline, request again, block, unblock, request: no new push event.
+-- The A-C row is pending now, with declined_at from the decline of C.
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
 select lives_ok(
   $$select public.block_user('33333333-3333-3333-3333-333333333333')$$,
-  'A blocks C while the request is pending'
+  'A blocks C after the request again'
 );
 
 reset role;
 select is(
-  (select count(*) from public.friendships
-   where least(requester_id, addressee_id) = '11111111-1111-1111-1111-111111111111'
-     and greatest(requester_id, addressee_id) = '33333333-3333-3333-3333-333333333333'),
-  0::bigint,
-  'block_user deletes a pending row'
+  (select status from public.friendships
+   where requester_id = '11111111-1111-1111-1111-111111111111'
+     and addressee_id = '33333333-3333-3333-3333-333333333333'),
+  'declined',
+  'block_user puts a request again after a decline back to declined'
 );
 
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
 select lives_ok(
   $$select public.unblock_user('33333333-3333-3333-3333-333333333333')$$,
   'A unblocks C again'
+);
+select lives_ok(
+  $$select public.send_friend_request('33333333-3333-3333-3333-333333333333')$$,
+  'A sends a request to C after the second unblock'
+);
+
+reset role;
+select is(
+  pg_temp.event_count('11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333'),
+  1::bigint,
+  'decline, request again, block, unblock, request: 0 new push events'
+);
+
+-- A block deletes a first-time pending row (A asks B, no decline).
+select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
+select lives_ok(
+  $$select public.send_friend_request('22222222-2222-2222-2222-222222222222')$$,
+  'A sends a first-time request to B'
+);
+
+reset role;
+select ok(
+  exists (
+    select 1 from public.friendships
+    where requester_id = '11111111-1111-1111-1111-111111111111'
+      and addressee_id = '22222222-2222-2222-2222-222222222222'
+      and status = 'pending'
+      and declined_at is null
+  ),
+  'the A-B row is pending with no declined_at'
+);
+
+select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
+select lives_ok(
+  $$select public.block_user('22222222-2222-2222-2222-222222222222')$$,
+  'A blocks B while the first-time request is pending'
+);
+
+reset role;
+select is(
+  (select count(*) from public.friendships
+   where least(requester_id, addressee_id) = '11111111-1111-1111-1111-111111111111'
+     and greatest(requester_id, addressee_id) = '22222222-2222-2222-2222-222222222222'),
+  0::bigint,
+  'block_user deletes a first-time pending row'
+);
+
+select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
+select lives_ok(
+  $$select public.unblock_user('22222222-2222-2222-2222-222222222222')$$,
+  'A unblocks B'
 );
 
 -- ---------------------------------------------------------------------------

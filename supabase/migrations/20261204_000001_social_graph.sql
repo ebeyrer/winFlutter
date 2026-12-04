@@ -444,9 +444,10 @@ $$;
 -- RPC: block_user / unblock_user
 -- ---------------------------------------------------------------------------
 
--- A block also deletes the pending or accepted row for the pair.
--- A declined row stays, because it holds the 7-day push rule. Thus a block
--- followed by an unblock cannot skip that rule. While the block exists,
+-- A block also deletes the accepted row and a first-time pending row for the pair.
+-- A row with a decline (status declined, or pending with declined_at) stays
+-- as declined, because it holds the 7-day push rule. Thus a block followed
+-- by an unblock cannot skip that rule. While the block exists,
 -- send_friend_request rejects requests in both directions.
 create or replace function public.block_user(p_other uuid)
 returns void
@@ -468,6 +469,15 @@ begin
   insert into public.blocks (blocker_id, blocked_id)
   values (v_me, p_other)
   on conflict (blocker_id, blocked_id) do nothing;
+
+  -- A request again after a decline goes back to declined (same as remove_friend).
+  update public.friendships
+  set status = 'declined',
+      updated_at = now()
+  where least(requester_id, addressee_id) = least(v_me, p_other)
+    and greatest(requester_id, addressee_id) = greatest(v_me, p_other)
+    and status = 'pending'
+    and declined_at is not null;
 
   delete from public.friendships
   where least(requester_id, addressee_id) = least(v_me, p_other)
