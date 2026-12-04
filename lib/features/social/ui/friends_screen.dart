@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/env.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
+import '../../../platform/push/push_notification_service.dart';
 import '../../../ui/app_scaffold.dart';
 import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
@@ -143,13 +144,27 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   }
 
   /// Runs one action and shows a SnackBar. An exception never leaves it.
-  Future<void> _run(Future<void> Function() action, String done) async {
+  Future<void> _run(
+    Future<void> Function() action,
+    String done, {
+    bool askPushPermission = false,
+  }) async {
     // Capture the container first. The screen can close during the await.
     final container = ProviderScope.containerOf(context);
     String message;
     try {
       await action();
       message = done;
+      if (askPushPermission) {
+        // A failure here must not break the action.
+        try {
+          unawaited(
+            container
+                .read(pushNotificationServiceProvider)
+                .requestAlertPermission(),
+          );
+        } catch (_) {}
+      }
     } catch (e) {
       message = socialErrorMessage(e);
     }
@@ -363,6 +378,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                         : () => _run(
                               () => repo.respond(e.id, accept: true),
                               'Request accepted.',
+                              askPushPermission: true,
                             ),
                     child: const Text('Accept'),
                   ),

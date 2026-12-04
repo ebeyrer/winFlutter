@@ -13,7 +13,10 @@ import 'package:win_flutter/data/social/social_providers.dart';
 import 'package:win_flutter/data/social/social_repository.dart';
 import 'package:win_flutter/features/social/contacts_reader.dart';
 import 'package:win_flutter/features/social/ui/friends_screen.dart';
+import 'package:win_flutter/features/social/ui/user_profile_sheet.dart';
+import 'package:win_flutter/platform/push/push_notification_service.dart';
 
+import 'fake_push_service.dart';
 import 'fake_social_repository.dart';
 
 Profile _profile(String id, String username, {String? name}) => Profile(
@@ -67,6 +70,16 @@ class _SlowRepository extends FakeSocialRepository {
   }
 }
 
+/// A fake whose respond call always fails.
+class _FailingRespondRepository extends FakeSocialRepository {
+  _FailingRespondRepository({super.edges});
+
+  @override
+  Future<void> respond(String friendshipId, {required bool accept}) async {
+    throw Exception('respond failed');
+  }
+}
+
 /// A contacts reader that returns a fixed list. Null means denied.
 class _FakeContactsReader implements ContactsReader {
   _FakeContactsReader(this.emails);
@@ -99,6 +112,7 @@ Future<void> _pump(
   String? addUsername,
   List<String>? shared,
   ContactsReader? contacts,
+  FakePushNotificationService? push,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -107,6 +121,8 @@ Future<void> _pump(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         socialRepositoryProvider.overrideWithValue(repo),
+        if (push != null)
+          pushNotificationServiceProvider.overrideWithValue(push),
         shareTextProvider.overrideWithValue((text) async {
           shared?.add(text);
         }),
@@ -148,6 +164,56 @@ void main() {
 
     expect(repo.calls, contains('respond:f-in:true'));
     expect(find.text('Request accepted.'), findsOneWidget);
+  });
+
+  testWidgets('accept_asks_for_push_permission_once', (tester) async {
+    final push = FakePushNotificationService();
+    await _pump(tester, FakeSocialRepository(edges: _edges()), push: push);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Accept'));
+    await tester.pumpAndSettle();
+
+    expect(push.permissionRequests, 1);
+  });
+
+  testWidgets('decline_does_not_ask_for_push_permission', (tester) async {
+    final push = FakePushNotificationService();
+    await _pump(tester, FakeSocialRepository(edges: _edges()), push: push);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Decline'));
+    await tester.pumpAndSettle();
+
+    expect(push.permissionRequests, 0);
+  });
+
+  testWidgets('accept_from_sheet_asks_for_push_permission_once',
+      (tester) async {
+    final push = FakePushNotificationService();
+    await _pump(tester, FakeSocialRepository(edges: _edges()), push: push);
+
+    await tester.tap(find.text('Ana Incoming'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(UserProfileSheet),
+        matching: find.widgetWithText(FilledButton, 'Accept'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(push.permissionRequests, 1);
+  });
+
+  testWidgets('failed_accept_does_not_ask_for_push_permission',
+      (tester) async {
+    final push = FakePushNotificationService();
+    final repo = _FailingRespondRepository(edges: _edges());
+    await _pump(tester, repo, push: push);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Accept'));
+    await tester.pumpAndSettle();
+
+    expect(push.permissionRequests, 0);
   });
 
   testWidgets('cancel_sent_request_calls_remove', (tester) async {

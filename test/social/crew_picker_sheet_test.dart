@@ -9,7 +9,9 @@ import 'package:win_flutter/data/social/social_models.dart';
 import 'package:win_flutter/data/social/social_providers.dart';
 import 'package:win_flutter/features/social/crew_preferences.dart';
 import 'package:win_flutter/features/social/ui/crew_picker_sheet.dart';
+import 'package:win_flutter/platform/push/push_notification_service.dart';
 
+import 'fake_push_service.dart';
 import 'fake_social_repository.dart';
 
 Profile _profile(String id, String username, String name) => Profile(
@@ -41,6 +43,7 @@ Future<ProviderContainer> _pump(
   List<String> saved = const [],
   bool hide = false,
   List<String>? visited,
+  FakePushNotificationService? push,
 }) async {
   SharedPreferences.setMockInitialValues({
     CrewPreferences.lastCrewKey: saved,
@@ -74,6 +77,7 @@ Future<ProviderContainer> _pump(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
       socialRepositoryProvider.overrideWithValue(repo),
+      if (push != null) pushNotificationServiceProvider.overrideWithValue(push),
     ],
   );
   addTearDown(container.dispose);
@@ -149,6 +153,37 @@ void main() {
     expect(pending?.memberIds, ['ana-id', 'cy-id']);
     expect(pending?.hideTaskName, isTrue);
     expect(find.text('2 friends will know if you quit.'), findsOneWidget);
+  });
+
+  testWidgets('done_with_a_crew_asks_for_push_permission_once', (tester) async {
+    final push = FakePushNotificationService();
+    await _pump(
+      tester,
+      me: _me,
+      friends: [_ana, _bo],
+      saved: ['ana-id'],
+      push: push,
+    );
+
+    await tester.tap(find.text('1 friend will know if you quit.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    expect(push.permissionRequests, 1);
+  });
+
+  testWidgets('done_with_an_empty_crew_does_not_ask_for_push_permission',
+      (tester) async {
+    final push = FakePushNotificationService();
+    await _pump(tester, me: _me, friends: [_ana], push: push);
+
+    await tester.tap(find.text('No crew. Quits stay private.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    expect(push.permissionRequests, 0);
   });
 
   testWidgets('picker_without_friends_links_to_friends_screen',

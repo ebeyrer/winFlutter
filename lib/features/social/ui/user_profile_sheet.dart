@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
+import '../../../platform/push/push_notification_service.dart';
 import '../../../ui/spacing.dart';
 
 /// The fixed reasons for a report. The user cannot type a free text.
@@ -48,8 +50,9 @@ class UserProfileSheet extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     Future<void> Function() action,
-    String done,
-  ) async {
+    String done, {
+    bool askPushPermission = false,
+  }) async {
     // Capture everything before the await. The sheet can close meanwhile.
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
@@ -59,6 +62,16 @@ class UserProfileSheet extends ConsumerWidget {
     try {
       await action();
       message = done;
+      if (askPushPermission) {
+        // A failure here must not break the action.
+        try {
+          unawaited(
+            container
+                .read(pushNotificationServiceProvider)
+                .requestAlertPermission(),
+          );
+        } catch (_) {}
+      }
     } catch (e) {
       message = socialErrorMessage(e);
     }
@@ -180,6 +193,7 @@ class UserProfileSheet extends ConsumerWidget {
                   ref,
                   () => repo.respond(current.id, accept: true),
                   'Request accepted.',
+                  askPushPermission: true,
                 ),
         child: const Text('Accept'),
       );

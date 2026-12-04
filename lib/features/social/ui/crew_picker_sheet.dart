@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
+import '../../../platform/push/push_notification_service.dart';
 import '../crew_preferences.dart';
 
 /// The crew choice that the app uses for the next session.
@@ -141,6 +144,14 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
       for (final f in friends)
         if (_selected!.contains(f.userId)) f.userId,
     ];
+    if (ids.isNotEmpty) {
+      // Ask for push permission now. A failure must not break the Done action.
+      try {
+        unawaited(
+          ref.read(pushNotificationServiceProvider).requestAlertPermission(),
+        );
+      } catch (_) {}
+    }
     Navigator.of(context).pop(
       CrewChoice(memberIds: ids, hideTaskName: _hideTaskName ?? false),
     );
