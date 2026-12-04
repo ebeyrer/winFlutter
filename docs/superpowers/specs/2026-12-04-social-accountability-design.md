@@ -89,9 +89,9 @@ The user picked A.
 ### 7.4 Contacts match (email only)
 
 - The user taps "Find friends from contacts". The app asks for contacts permission at that point, not before.
-- The app reads the email addresses from the contacts. It normalizes each email (trim, lowercase) and hashes it with SHA-256 on the device.
-- The app sends the hashes to an RPC function. The function compares them with the hashes of the sign-in emails of other users, and returns the matched profiles (username and display name only).
-- The server does not store the contact hashes.
+- The app reads the email addresses from the contacts and normalizes each email (trim, lowercase).
+- The app sends the emails to an RPC function. The function compares them with the sign-in emails of other users, and returns the matched profiles (username and display name only). See section 7.9.
+- The server does not store the contact emails.
 - The RPC has a rate limit. Use the `rate_limits` table that exists.
 
 ### 7.5 Crew per session
@@ -138,7 +138,7 @@ The app cannot send an alert in some cases: the phone is offline, the user signs
 ### 7.8 Block, report and declined requests
 
 - A user can block another user from that user's profile or from a request. A block removes the friendship, hides each user from the other in search and contacts match, and stops new requests in both directions. New table `blocks`: `blocker_id`, `blocked_id`.
-- A user can report a username or display name. The report goes to the `user_feedback` table that exists, with a `type` of `user_report`. The admin dashboard shows it.
+- A user can report a username or display name. The report goes to the `user_feedback` table that exists, with a `kind` of `user_report`. The admin dashboard shows it.
 - A declined request deletes the row. The addressee gets no push for a new request from the same requester for 7 days.
 
 ### 7.9 Calls made after the builder check
@@ -147,7 +147,7 @@ These are the builder's calls. The owner can change them:
 
 - **Emergency unlocks:** out of scope (no UI exists).
 - **Remote start:** a session that starts from another device (`remote_focus_command_handler.dart`) uses the last crew and the last "Hide task name" value. When the session starts, the iPhone shows a local notification: "Crew: Sam, Jo will know if you quit." This closes the back door and the user still knows who is on the crew.
-- **Contacts match privacy:** a "Let friends find me by email" setting on `profiles`, on by default. The username screen explains it in one line. The match RPC returns only users with the setting on. Hashes use a server-side pepper (a Vault secret) in addition to SHA-256: the app sends normalized emails over TLS, and the RPC hashes them with the pepper, compares, and stores nothing. The `rate_limits` table limits calls.
+- **Contacts match privacy:** a "Let friends find me by email" setting on `profiles`, on by default. The username screen explains it in one line. The match RPC returns only users with the setting on. The app sends normalized emails over TLS, not unsalted hashes (those are easy to reverse). The RPC compares them with `auth.users.email` and stores nothing. The `rate_limits` table limits calls.
 - **Block and report:** in scope (section 7.8), because App Store Guideline 1.2 expects them for user-generated names.
 
 ### 7.10 Security (RLS)
