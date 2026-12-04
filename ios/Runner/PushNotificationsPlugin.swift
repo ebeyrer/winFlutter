@@ -116,9 +116,15 @@ final class PushNotificationsPlugin: NSObject, FlutterPlugin {
   }
 
   static func handleNotificationTap(route: String) {
-    // Keep the route for a cold start. Also tell Flutter if it already listens.
-    pendingNotificationRoute = route
-    channel?.invokeMethod("onNotificationTap", arguments: ["route": route])
+    // If Flutter can receive the call, send it now. Otherwise keep the route
+    // for `getPendingNotificationRoute` (cold start). A delivered route is
+    // not kept, so a later read cannot open it again.
+    if let channel = channel {
+      pendingNotificationRoute = nil
+      channel.invokeMethod("onNotificationTap", arguments: ["route": route])
+    } else {
+      pendingNotificationRoute = route
+    }
   }
 }
 
