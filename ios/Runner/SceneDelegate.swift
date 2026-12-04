@@ -5,6 +5,9 @@ import Flutter
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
 
+  /// Invite route from the link that launched the app. Dart reads it once.
+  private var initialInviteRoute: String?
+
   func scene(
     _ scene: UIScene,
     willConnectTo session: UISceneSession,
@@ -13,6 +16,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // When using UIScene + a storyboard-defined FlutterViewController, register plugins
     // here (after the root VC exists) to avoid nil/invalid messenger crashes during
     // AppDelegate didFinishLaunching.
+    //
+    // Cold start: keep the invite route. The Dart side cannot receive a call yet,
+    // so it asks for the route with the "getInitialRoute" method.
+    initialInviteRoute = inviteRouteFromConnectionOptions(connectionOptions)
+
     guard let flutterViewController = window?.rootViewController as? FlutterViewController else {
       return
     }
@@ -28,6 +36,81 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     if let registrar = flutterViewController.registrar(forPlugin: "PushNotificationsPlugin") {
       PushNotificationsPlugin.register(with: registrar)
     }
+
+    // Deep link channel: Dart asks here for the route of a cold start link.
+    let deepLinkChannel = FlutterMethodChannel(
+      name: "win_flutter/deep_link",
+      binaryMessenger: flutterViewController.binaryMessenger
+    )
+    deepLinkChannel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "getInitialRoute" {
+        let route = self?.initialInviteRoute
+        self?.initialInviteRoute = nil
+        result(route)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  // MARK: - Invite links
+
+  /// Return the route `/add/<username>` for an invite URL, or nil for any other URL.
+  ///
+  /// Accepted forms:
+  /// - https://<any host>/add/<username>
+  /// - wintheyear://add/<username>
+  /// The username must match [A-Za-z0-9_]{3,20}. The route uses lowercase.
+  private func inviteRoute(from url: URL) -> String? {
+    let components = url.pathComponents.filter { $0 != "/" }
+    let username: String
+    switch url.scheme?.lowercased() {
+    case "https":
+      guard components.count == 2, components[0] == "add" else { return nil }
+      username = components[1]
+    case "wintheyear":
+      guard url.host?.lowercased() == "add", components.count == 1 else { return nil }
+      username = components[0]
+    default:
+      return nil
+    }
+
+    let isValid = (3...20).contains(username.count) && username.unicodeScalars.allSatisfy {
+      ($0.value >= 48 && $0.value <= 57)      // 0-9
+        || ($0.value >= 65 && $0.value <= 90)   // A-Z
+        || ($0.value >= 97 && $0.value <= 122)  // a-z
+        || $0.value == 95                       // _
+    }
+    guard isValid else { return nil }
+    return "/add/" + username.lowercased()
+  }
+
+  private func inviteRouteFromConnectionOptions(_ options: UIScene.ConnectionOptions) -> String? {
+    for activity in options.userActivities where activity.activityType == NSUserActivityTypeBrowsingWeb {
+      if let url = activity.webpageURL, let route = inviteRoute(from: url) {
+        return route
+      }
+    }
+    for context in options.urlContexts {
+      if let route = inviteRoute(from: context.url) {
+        return route
+      }
+    }
+    return nil
+  }
+
+  /// Send a route to Dart while the app is running.
+  private func sendRouteToFlutter(_ route: String) {
+    guard let flutterViewController = window?.rootViewController as? FlutterViewController else {
+      // The window is not ready. Keep the route for the "getInitialRoute" call.
+      initialInviteRoute = route
+      return
+    }
+    let channel = FlutterMethodChannel(
+      name: "win_flutter/deep_link",
+      binaryMessenger: flutterViewController.binaryMessenger
+    )
+    channel.invokeMethod("onDeepLink", arguments: ["route": route])
   }
 
   // Forward deep links to Flutter plugins when using a SceneDelegate.
@@ -35,6 +118,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   // scene(_:openURLContexts:) automatically.)
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
     guard let url = URLContexts.first?.url else { return }
+
+    // Invite links: wintheyear://add/<username>
+    if let route = inviteRoute(from: url) {
+      sendRouteToFlutter(route)
+      return
+    }
     
     // Handle wintheyear:// deep links for shield navigation
     if handleWinTheYearDeepLink(url) {
@@ -87,6 +176,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   }
 
   func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    // Universal Links: https://<domain>/add/<username>
+    if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+      let url = userActivity.webpageURL,
+      let route = inviteRoute(from: url) {
+      sendRouteToFlutter(route)
+      return
+    }
+
     _ = UIApplication.shared.delegate?.application?(
       UIApplication.shared,
       continue: userActivity,
