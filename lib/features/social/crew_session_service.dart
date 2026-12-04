@@ -1,0 +1,359 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+
+import '../../app/theme.dart' show sharedPreferencesProvider;
+import '../../data/social/social_models.dart';
+import '../../data/social/social_providers.dart';
+import '../../data/social/social_repository.dart';
+import '../../domain/focus/focus_session.dart';
+import '../../domain/tasks/task.dart';
+import '../../platform/restriction_engine/restriction_engine.dart';
+import '../../utils/ymd_utils.dart';
+import '../focus/focus_providers.dart';
+import '../focus/focus_session_controller.dart';
+import '../today/today_controller.dart';
+import 'crew_preferences.dart';
+
+/// Returns the title of the task for the crew push, or null.
+///
+/// Tests override this provider. The default reads the Today data.
+final crewTaskTitleReaderProvider = Provider<String? Function()>((ref) {
+  return () => _todayTaskTitle(ref);
+});
+
+String? _todayTaskTitle(Ref ref) {
+  try {
+    final today = ref.read(todayControllerProvider(formatYmd(DateTime.now())));
+    bool open(Task t) => !t.isDeleted && !t.completed;
+
+    final focusId = (today.focusTaskId ?? '').trim();
+    if (focusId.isNotEmpty) {
+      for (final t in today.tasks) {
+        if (t.id == focusId && open(t)) return t.title;
+      }
+    }
+    for (final t in today.tasks) {
+      if (t.type == TaskType.mustWin && open(t)) return t.title;
+    }
+    for (final t in today.tasks) {
+      if (open(t)) return t.title;
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+final crewSessionServiceProvider = Provider<CrewSessionService>((ref) {
+  final service = CrewSessionService(
+    prefs: ref.watch(sharedPreferencesProvider),
+    repository: () => ref.read(socialRepositoryProvider),
+    crewPreferences: () => ref.read(crewPreferencesProvider),
+    takePendingChoice: () {
+      final choice = ref.read(pendingCrewChoiceProvider);
+      if (choice != null) {
+        ref.read(pendingCrewChoiceProvider.notifier).state = null;
+      }
+      return choice;
+    },
+    taskTitle: () => ref.read(crewTaskTitleReaderProvider)(),
+    engine: () => ref.read(restrictionEngineProvider),
+    endFocusSessionEarly: () async {
+      // Read the controller lazily. This prevents a provider cycle.
+      await ref.read(activeFocusSessionProvider.future);
+      await ref
+          .read(activeFocusSessionProvider.notifier)
+          .endSession(reason: FocusSessionEndReason.userEarlyExit);
+    },
+  );
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+/// Returns the text of the local notification after a remote start.
+///
+/// It uses the friend labels. If a member is not a known friend, it uses a
+/// count of the crew members.
+String crewStartNotificationBody(
+  List<String> memberIds,
+  List<Profile> friends,
+) {
+  final byId = {for (final f in friends) f.userId: f};
+  final labels = [
+    for (final id in memberIds)
+      if (byId[id] != null) byId[id]!.label,
+  ];
+  if (labels.length == memberIds.length && labels.isNotEmpty) {
+    return 'Crew: ${labels.join(', ')} will know if you quit.';
+  }
+  final n = memberIds.length;
+  return 'Crew: $n ${n == 1 ? 'friend' : 'friends'} will know if you quit.';
+}
+
+/// Reports the crew session of a focus session to the server.
+///
+/// The server alerts the crew when the user quits early or goes dark.
+/// No method of this class throws. A failure never stops a focus session.
+class CrewSessionService {
+  CrewSessionService({
+    required SharedPreferences prefs,
+    required SocialRepository? Function() repository,
+    required CrewPreferences Function() crewPreferences,
+    required CrewChoice? Function() takePendingChoice,
+    required String? Function() taskTitle,
+    required RestrictionEngine Function() engine,
+    required Future<void> Function() endFocusSessionEarly,
+  })  : _prefs = prefs,
+        _repository = repository,
+        _crewPreferences = crewPreferences,
+        _takePendingChoice = takePendingChoice,
+        _taskTitle = taskTitle,
+        _engine = engine,
+        _endFocusSessionEarly = endFocusSessionEarly,
+        _activeId = prefs.getString(activeSessionKey);
+
+  static const String activeSessionKey = 'social.activeCrewSession';
+  static const String pendingEndsKey = 'social.pendingEnds';
+  static const Duration heartbeatInterval = Duration(minutes: 5);
+
+  final SharedPreferences _prefs;
+  final SocialRepository? Function() _repository;
+  final CrewPreferences Function() _crewPreferences;
+  final CrewChoice? Function() _takePendingChoice;
+  final String? Function() _taskTitle;
+  final RestrictionEngine Function() _engine;
+  final Future<void> Function() _endFocusSessionEarly;
+
+  /// The focus session id of the crew session that the server accepted.
+  String? _activeId;
+  List<String> _activeMemberIds = const [];
+  Timer? _heartbeat;
+
+  String? _startingId;
+  Future<void>? _starting;
+  bool _flushing = false;
+
+  /// The focus session id of the active crew session, or null.
+  String? get activeSessionId => _activeId;
+
+  Future<void> onSessionStarted(FocusSession s, {String? taskTitle}) {
+    final future = _start(s, taskTitle);
+    _startingId = s.id;
+    _starting = future;
+    return future;
+  }
+
+  Future<void> _start(FocusSession s, String? taskTitle) async {
+    try {
+      // Always clear the pending choice, also when no repository exists.
+      final pending = _takePendingChoice();
+      final repo = _repository();
+      if (repo == null) return;
+
+      final prefs = _crewPreferences();
+      final choice = pending ?? await prefs.load();
+      if (pending != null) await prefs.save(pending);
+      if (choice.memberIds.isEmpty) return;
+
+      try {
+        await repo.startCrewSession(
+          sessionId: s.id,
+          plannedEndAt: s.plannedEndAt,
+          memberIds: choice.memberIds,
+          taskTitle: taskTitle ?? _taskTitle(),
+          hideTaskName: choice.hideTaskName,
+        );
+      } catch (e) {
+        // Do not retry. A member can be no longer a friend.
+        debugPrint('Crew session start failed: ${_describe(e)}');
+        return;
+      }
+
+      _activeId = s.id;
+      _activeMemberIds = List.unmodifiable(choice.memberIds);
+      await _prefs.setString(activeSessionKey, s.id);
+      _startHeartbeat();
+    } catch (e) {
+      debugPrint('Crew session start failed: ${_describe(e)}');
+    }
+  }
+
+  /// Returns the crew member ids if the crew session of [sessionId] started.
+  ///
+  /// It waits for a start that is in progress.
+  Future<List<String>?> startedCrew(String sessionId) async {
+    if (_startingId == sessionId) await _starting;
+    if (_activeId != sessionId) return null;
+    return _activeMemberIds;
+  }
+
+  Future<void> onSessionEnded(FocusSession s, FocusSessionEndReason r) async {
+    try {
+      if (_startingId == s.id) await _starting;
+      // Check and clear in one synchronous step. Thus a second call for the
+      // same session does nothing.
+      if (_activeId == null || _activeId != s.id) return;
+      _activeId = null;
+      _activeMemberIds = const [];
+      _heartbeat?.cancel();
+      _heartbeat = null;
+      await _prefs.remove(activeSessionKey);
+
+      final completed = r == FocusSessionEndReason.completed;
+      final repo = _repository();
+      if (repo == null) {
+        await _enqueueEnd(s.id, completed);
+        return;
+      }
+      try {
+        await repo.endCrewSession(s.id, completed: completed);
+      } catch (e) {
+        if (_isServerRejection(e)) {
+          debugPrint('Crew session end rejected: ${_describe(e)}');
+          return;
+        }
+        await _enqueueEnd(s.id, completed);
+      }
+    } catch (e) {
+      debugPrint('Crew session end failed: ${_describe(e)}');
+    }
+  }
+
+  /// Call this once when the app starts.
+  Future<void> onAppStarted() => _resume(checkScreenTime: false);
+
+  /// Call this each time the app comes back to the foreground.
+  Future<void> onAppResumed() => _resume(checkScreenTime: true);
+
+  Future<void> _resume({required bool checkScreenTime}) async {
+    try {
+      await _flushPendingEnds();
+
+      final id = _activeId;
+      if (id == null) return;
+      if (_heartbeat == null) _startHeartbeat();
+      await _sendHeartbeat();
+
+      if (checkScreenTime && await _screenTimeRevoked()) {
+        await _endFocusSessionEarly();
+      }
+    } catch (e) {
+      debugPrint('Crew session resume failed: ${_describe(e)}');
+    }
+  }
+
+  Future<bool> _screenTimeRevoked() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+    try {
+      final permissions = await _engine().getPermissions();
+      return permissions.isSupported && !permissions.isAuthorized;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _startHeartbeat() {
+    _heartbeat?.cancel();
+    _heartbeat = Timer.periodic(heartbeatInterval, (_) {
+      unawaited(_sendHeartbeat());
+    });
+  }
+
+  Future<void> _sendHeartbeat() async {
+    final id = _activeId;
+    final repo = _repository();
+    if (id == null || repo == null) return;
+    try {
+      await repo.heartbeat(id);
+    } catch (_) {
+      // Ignore. The next tick tries again.
+    }
+  }
+
+  List<_PendingEnd> _readPendingEnds() {
+    final raw = _prefs.getString(pendingEndsKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<Object?>;
+      return [
+        for (final item in list)
+          if (item is Map<String, Object?> && item['id'] is String)
+            _PendingEnd(item['id']! as String, item['completed'] == true),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _writePendingEnds(List<_PendingEnd> ends) async {
+    if (ends.isEmpty) {
+      await _prefs.remove(pendingEndsKey);
+      return;
+    }
+    await _prefs.setString(
+      pendingEndsKey,
+      jsonEncode([
+        for (final e in ends) {'id': e.id, 'completed': e.completed},
+      ]),
+    );
+  }
+
+  Future<void> _enqueueEnd(String id, bool completed) async {
+    final ends = _readPendingEnds()..removeWhere((e) => e.id == id);
+    ends.add(_PendingEnd(id, completed));
+    await _writePendingEnds(ends);
+  }
+
+  Future<void> _flushPendingEnds() async {
+    if (_flushing) return;
+    final repo = _repository();
+    if (repo == null) return;
+    _flushing = true;
+    try {
+      for (final end in _readPendingEnds()) {
+        try {
+          await repo.endCrewSession(end.id, completed: end.completed);
+        } catch (e) {
+          // Keep the end for the next try, unless the server rejected it.
+          if (!_isServerRejection(e)) continue;
+        }
+        final rest = _readPendingEnds()..removeWhere((x) => x.id == end.id);
+        await _writePendingEnds(rest);
+      }
+    } finally {
+      _flushing = false;
+    }
+  }
+
+  void dispose() {
+    _heartbeat?.cancel();
+    _heartbeat = null;
+  }
+
+  /// True if Postgres or PostgREST rejected the call. A retry cannot succeed.
+  ///
+  /// A network error or an HTTP status without a Postgres code is false.
+  static bool _isServerRejection(Object e) {
+    if (e is! PostgrestException) return false;
+    final code = e.code ?? '';
+    return RegExp(r'^[0-9A-Z]{5}$').hasMatch(code) || code.startsWith('PGRST');
+  }
+
+  /// Describes an error with no personal data.
+  static String _describe(Object e) {
+    if (e is PostgrestException) return 'PostgrestException(${e.code})';
+    return e.runtimeType.toString();
+  }
+}
+
+class _PendingEnd {
+  const _PendingEnd(this.id, this.completed);
+
+  final String id;
+  final bool completed;
+}
