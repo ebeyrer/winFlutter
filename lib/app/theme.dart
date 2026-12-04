@@ -142,7 +142,7 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
       thickness: 1,
       space: 1,
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       elevation: kElevationNone,
       color: scheme.surfaceContainerHighest
           .withOpacity(brightness == Brightness.dark ? 0.35 : 0.7),
