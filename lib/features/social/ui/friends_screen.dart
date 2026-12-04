@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/env.dart';
 import '../../../data/social/social_models.dart';
@@ -10,6 +11,7 @@ import '../../../data/social/social_providers.dart';
 import '../../../ui/app_scaffold.dart';
 import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
+import '../contacts_reader.dart';
 import 'user_profile_sheet.dart';
 
 /// Returns the invite link for [username].
@@ -32,6 +34,12 @@ final shareTextProvider = Provider<ShareText>(
 const Duration _searchDebounce = Duration(milliseconds: 300);
 const int _minSearchLength = 2;
 
+/// The server raises an error for more emails than this.
+const int _maxContactEmails = 2000;
+
+const String _noMatchText = 'No contacts use Win the Year yet.';
+const String _deniedText = 'Allow Contacts access in Settings to find friends.';
+
 /// The friends screen: search, requests, sent requests and friends.
 class FriendsScreen extends ConsumerStatefulWidget {
   const FriendsScreen({super.key, this.addUsername});
@@ -49,6 +57,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   int _searchToken = 0;
   List<Profile> _results = const [];
   bool _searching = false;
+
+  // The state of the contacts match.
+  bool _matching = false;
+  String? _contactsMessage;
+  List<Profile> _contactMatches = const [];
+  final Set<String> _requestedIds = {};
 
   @override
   void initState() {
@@ -142,6 +156,97 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     container.invalidate(friendEdgesProvider);
     if (!mounted) return;
     _toast(message);
+  }
+
+  /// Finds the contacts that use the app. An exception never leaves it.
+  ///
+  /// The permission request happens here, on the tap, and not before.
+  Future<void> _findFromContacts() async {
+    final repo = ref.read(socialRepositoryProvider);
+    if (repo == null || _matching) return;
+    final reader = ref.read(contactsReaderProvider);
+    setState(() {
+      _matching = true;
+      _contactsMessage = null;
+      _contactMatches = const [];
+    });
+    String? message;
+    String? toast;
+    var matches = const <Profile>[];
+    try {
+      final raw = await reader.readEmails();
+      if (raw == null) {
+        message = _deniedText;
+      } else {
+        final emails = normalizeEmails(raw).take(_maxContactEmails).toList();
+        if (emails.isEmpty) {
+          message = _noMatchText;
+        } else {
+          final found = await repo.matchContacts(emails);
+          final hidden = await _hiddenProfileIds();
+          matches = [
+            for (final p in found)
+              if (!hidden.contains(p.userId)) p,
+          ];
+          if (matches.isEmpty) message = _noMatchText;
+        }
+      }
+    } catch (e) {
+      if (e is PostgrestException && e.code == 'PT429') {
+        toast = 'Too many tries. Try again later.';
+      } else {
+        toast = socialErrorMessage(e);
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _matching = false;
+      _contactsMessage = message;
+      _contactMatches = matches;
+      _requestedIds.clear();
+    });
+    if (toast != null) _toast(toast);
+  }
+
+  /// Returns the ids of my profile and of each profile with a friend edge.
+  Future<Set<String>> _hiddenProfileIds() async {
+    final ids = <String>{};
+    final me = await _safeMyProfile();
+    if (me != null) ids.add(me.userId);
+    try {
+      final edges = await ref.read(friendEdgesProvider.future);
+      for (final e in edges) {
+        ids.add(e.other.userId);
+      }
+    } catch (_) {
+      // Use the last known edges if the refresh fails.
+      final edges = ref.read(friendEdgesProvider).valueOrNull ?? const [];
+      for (final e in edges) {
+        ids.add(e.other.userId);
+      }
+    }
+    return ids;
+  }
+
+  /// Sends a request to a contact match. An exception never leaves it.
+  Future<void> _addContact(Profile profile) async {
+    final repo = ref.read(socialRepositoryProvider);
+    if (repo == null) return;
+    // Capture the container first. The screen can close during the await.
+    final container = ProviderScope.containerOf(context);
+    String? toast;
+    try {
+      await repo.sendRequest(profile.userId);
+      container.invalidate(friendEdgesProvider);
+    } catch (e) {
+      toast = socialErrorMessage(e);
+    }
+    if (!mounted) return;
+    if (toast != null) {
+      _toast(toast);
+      return;
+    }
+    setState(() => _requestedIds.add(profile.userId));
   }
 
   Future<void> _share() async {
@@ -304,7 +409,34 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
             ),
           ),
         Gap.h16,
-        // Task 7 adds the "Find friends from contacts" button here.
+        OutlinedButton.icon(
+          onPressed: repo == null || _matching ? null : _findFromContacts,
+          icon: const Icon(Icons.contacts_outlined),
+          label: const Text('Find friends from contacts'),
+        ),
+        if (_matching)
+          const Padding(
+            padding: EdgeInsets.all(AppSpace.s8),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          ),
+        if (_contactsMessage case final text?)
+          Padding(
+            padding: const EdgeInsets.all(AppSpace.s8),
+            child: Text(text, textAlign: TextAlign.center),
+          ),
+        for (final p in _contactMatches)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(p.label),
+            subtitle: Text('@${p.username}'),
+            trailing: _requestedIds.contains(p.userId)
+                ? const Text('Requested')
+                : FilledButton(
+                    onPressed: repo == null ? null : () => _addContact(p),
+                    child: const Text('Add'),
+                  ),
+          ),
+        Gap.h8,
         OutlinedButton.icon(
           onPressed: repo == null ? null : _share,
           icon: const Icon(Icons.ios_share),

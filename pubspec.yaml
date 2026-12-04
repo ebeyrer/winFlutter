@@ -55,6 +55,7 @@ dependencies:
   supabase_flutter: ^2.5.11
   flutter_secure_storage_platform_interface: ^1.1.2
   share_plus: ^12.0.2
+  flutter_contacts: ^2.1.0
 
 dev_dependencies:
   flutter_test:

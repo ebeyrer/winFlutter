@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:win_flutter/app/env.dart';
 import 'package:win_flutter/app/theme.dart' show sharedPreferencesProvider;
 import 'package:win_flutter/data/social/social_models.dart';
 import 'package:win_flutter/data/social/social_providers.dart';
 import 'package:win_flutter/data/social/social_repository.dart';
+import 'package:win_flutter/features/social/contacts_reader.dart';
 import 'package:win_flutter/features/social/ui/friends_screen.dart';
 
 import 'fake_social_repository.dart';
@@ -65,11 +67,38 @@ class _SlowRepository extends FakeSocialRepository {
   }
 }
 
+/// A contacts reader that returns a fixed list. Null means denied.
+class _FakeContactsReader implements ContactsReader {
+  _FakeContactsReader(this.emails);
+
+  final List<String>? emails;
+  int reads = 0;
+
+  @override
+  Future<List<String>?> readEmails() async {
+    reads++;
+    return emails;
+  }
+}
+
+/// A fake whose contacts match call throws [error].
+class _FailingMatchRepository extends FakeSocialRepository {
+  _FailingMatchRepository(this.error);
+
+  final Object error;
+
+  @override
+  Future<List<Profile>> matchContacts(List<String> normalizedEmails) async {
+    throw error;
+  }
+}
+
 Future<void> _pump(
   WidgetTester tester,
   SocialRepository repo, {
   String? addUsername,
   List<String>? shared,
+  ContactsReader? contacts,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -81,6 +110,8 @@ Future<void> _pump(
         shareTextProvider.overrideWithValue((text) async {
           shared?.add(text);
         }),
+        if (contacts != null)
+          contactsReaderProvider.overrideWithValue(contacts),
       ],
       child: MaterialApp(home: FriendsScreen(addUsername: addUsername)),
     ),
@@ -269,6 +300,129 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(repo.calls, contains('respond:f-in:true'));
+  });
+
+  test('normalize_emails_trims_lowercases_and_dedupes', () {
+    expect(
+      normalizeEmails([' A@B.com', 'a@b.com', '', 'nope']),
+      ['a@b.com'],
+    );
+  });
+
+  group('contacts', () {
+    final sam = _profile('sam-id', 'sam', name: 'Sam Match');
+
+    Future<void> tapFind(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Find friends from contacts'));
+      await tester.tap(find.text('Find friends from contacts'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('contacts_match_lists_results', (tester) async {
+      final repo = FakeSocialRepository(matchResults: [sam]);
+      final reader = _FakeContactsReader(['a@x.com', 'b@x.com']);
+      await _pump(tester, repo, contacts: reader);
+      expect(reader.reads, 0); // No permission request before the tap.
+
+      await tapFind(tester);
+
+      expect(repo.calls, contains('match:2'));
+      expect(find.text('Sam Match'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Add'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+
+      expect(repo.calls, contains('request:sam-id'));
+      expect(find.text('Requested'), findsOneWidget);
+      expect(find.text('Add'), findsNothing);
+    });
+
+    testWidgets('contacts_permission_denied_shows_settings_hint',
+        (tester) async {
+      final repo = FakeSocialRepository(matchResults: [sam]);
+      await _pump(tester, repo, contacts: _FakeContactsReader(null));
+
+      await tapFind(tester);
+
+      expect(
+        find.text('Allow Contacts access in Settings to find friends.'),
+        findsOneWidget,
+      );
+      expect(repo.calls.where((c) => c.startsWith('match:')), isEmpty);
+    });
+
+    testWidgets('contacts_with_no_emails_skips_the_server', (tester) async {
+      final repo = FakeSocialRepository(matchResults: [sam]);
+      await _pump(tester, repo, contacts: _FakeContactsReader(['', 'nope']));
+
+      await tapFind(tester);
+
+      expect(find.text('No contacts use Win the Year yet.'), findsOneWidget);
+      expect(repo.calls.where((c) => c.startsWith('match:')), isEmpty);
+    });
+
+    testWidgets('contacts_zero_matches_shows_message', (tester) async {
+      final repo = FakeSocialRepository();
+      await _pump(tester, repo, contacts: _FakeContactsReader(['a@x.com']));
+
+      await tapFind(tester);
+
+      expect(repo.calls, contains('match:1'));
+      expect(find.text('No contacts use Win the Year yet.'), findsOneWidget);
+    });
+
+    testWidgets('contacts_hides_friends_pending_and_me', (tester) async {
+      final me = _profile('me-id', 'me_x', name: 'Me Myself');
+      final repo = FakeSocialRepository(
+        me: me,
+        edges: _edges(),
+        matchResults: [_ana, _bo, _cy, me, sam],
+      );
+      await _pump(tester, repo, contacts: _FakeContactsReader(['a@x.com']));
+
+      await tapFind(tester);
+
+      expect(find.text('Sam Match'), findsOneWidget);
+      expect(find.text('Me Myself'), findsNothing);
+      // Each of these shows once, in its normal section only.
+      expect(find.text('Ana Incoming'), findsOneWidget);
+      expect(find.text('Bo Outgoing'), findsOneWidget);
+      expect(find.text('Cy Friend'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Add'), findsOneWidget);
+    });
+
+    testWidgets('contacts_rate_limit_shows_try_later', (tester) async {
+      final repo = _FailingMatchRepository(
+        const PostgrestException(message: 'rate', code: 'PT429'),
+      );
+      await _pump(tester, repo, contacts: _FakeContactsReader(['a@x.com']));
+
+      await tapFind(tester);
+
+      expect(find.text('Too many tries. Try again later.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('contacts_other_error_shows_generic_message', (tester) async {
+      final repo = _FailingMatchRepository(StateError('boom'));
+      await _pump(tester, repo, contacts: _FakeContactsReader(['a@x.com']));
+
+      await tapFind(tester);
+
+      expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('contacts_sends_at_most_2000_emails', (tester) async {
+      final repo = FakeSocialRepository();
+      final emails = [for (var i = 0; i < 2500; i++) 'u$i@x.com'];
+      await _pump(tester, repo, contacts: _FakeContactsReader(emails));
+
+      await tapFind(tester);
+
+      expect(repo.calls, contains('match:2000'));
+    });
   });
 
   test('invite_link_format', () {
