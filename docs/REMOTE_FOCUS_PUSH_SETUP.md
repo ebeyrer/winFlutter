@@ -171,23 +171,32 @@ The migrations are:
 
 The migrations enable these extensions:
 - `citext` (migration 1)
-- `pg_cron` (migration 2, only if the project offers it)
 - `pg_net` and `supabase_vault` (migration 3)
 
-### 6.2 Enable `pg_cron` and confirm the `detect_went_dark` job
+File names: the three files use the version prefix `20261204`, followed by `_00000N`. The existing files `20260131_000001` and `20260131_000002` use the same form.
+At the first `supabase db reset` (or `db push`), make sure that the CLI accepts these names and applies the files in the correct order. If the CLI rejects a name, rename the files.
 
-The job finds sessions with no heartbeat for 15 minutes. It runs each minute.
-If `pg_cron` is not available, migration 2 skips the job and prints a notice.
+### 6.2 The `detect_went_dark` job is OFF
+
+The migrations do not schedule the went-dark job. Do not turn it on before you read this section.
+
+Reason: the app sends the heartbeat from a timer that runs only in the foreground. iOS suspends the app soon after the phone locks. A locked phone is the normal state in a focus session. Thus the job sends a false "went dark" alert for almost every session.
+
+The function `public.detect_went_dark` exists, and the pgTAP tests check it. It ignores sessions with a planned end more than 1 day ago.
+When you have a reliable signal for "the user left the session", turn the job on:
 
 1. Open Dashboard, then **Database**, then **Extensions**. Enable `pg_cron`.
-2. If you enabled `pg_cron` after `db push`, run the `cron.schedule` command from the end of `20261204_000002_crew_sessions.sql` in the SQL Editor.
-3. Run this query in the SQL Editor:
+2. Run this statement in the SQL Editor:
+
+```sql
+select cron.schedule('detect_went_dark', '* * * * *', $$select public.detect_went_dark()$$);
+```
+
+3. Run this query to make sure that the job is active:
 
 ```sql
 select jobname, schedule, active from cron.job where jobname = 'detect_went_dark';
 ```
-
-4. Make sure the result has one row with schedule `* * * * *` and `active` set to `true`.
 
 ### 6.3 Vault secrets
 
@@ -203,20 +212,23 @@ If a secret is missing, the trigger does nothing. Inserts still succeed, but no 
 
 ### 6.4 Function secrets for `social_push`
 
-The `social_push` function reads these environment variables:
+Supabase injects `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` into each Edge Function automatically. Do not set them as function secrets.
+The function accepts only a request that has the service role key as its bearer token.
+You must set only the Vault copies (section 6.3) and the `APNS_*` secrets below:
 
 | Secret | Description |
 |--------|-------------|
-| `SUPABASE_URL` | Your project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role key. The function accepts only a request that has this key as its bearer token. |
 | `APNS_TEAM_ID` | Apple Team ID |
 | `APNS_KEY_ID` | APNs key ID |
 | `APNS_PRIVATE_KEY_P8` | Full contents of the `.p8` file |
 | `APNS_BUNDLE_ID` | iOS bundle ID. It is the APNs topic. |
 | `APNS_USE_SANDBOX` | `true` for development, `false` for production |
 
-These are the same secrets as in section 3. Edge Function secrets are shared by all functions in the project.
+These are the same `APNS_*` secrets as in section 3. Edge Function secrets are shared by all functions in the project.
 If the secrets from section 3 exist, do nothing. If not, set them with `supabase secrets set` as in section 3.
+
+Device rows: a sign-out does not delete the `user_devices` row. Thus one push token can have rows for more than one user on the same iPhone.
+`social_push` sends to a token only if the recipient has the newest row for that token. Owner follow-up: delete the device row at sign-out.
 
 ### 6.5 Deploy `social_push`
 
@@ -226,7 +238,7 @@ The owner runs this command. It is not part of the repo scripts.
 supabase functions deploy social_push
 ```
 
-Run the unit tests of the message text first:
+Run the unit tests of the message text and the recipient rules first:
 
 ```bash
 deno test supabase/functions/social_push
@@ -244,7 +256,7 @@ The tests are in `supabase/tests/social_graph_test.sql` and `supabase/tests/crew
 5. Run `supabase test db`.
 6. Make sure all tests pass. If a test fails, fix the SQL before you push the migrations.
 
-The local stack may not have `pg_cron`. Then the job is not scheduled and the tests still run.
+The tests do not need `pg_cron`. They call `detect_went_dark` directly.
 
 ### 6.7 Build the iOS app
 
@@ -340,12 +352,12 @@ Quit alert and reaction:
 6. On device B, open the alert and send a reaction.
 7. Make sure device A gets "NAME reacted to your quit: LABEL".
 
-Went dark:
+Went dark: skip this check. The job is off (section 6.2). If you turn the job on later, use these steps:
 
 1. On device A, start a focus session with device B as crew.
 2. Put device A in airplane mode for 16 minutes.
 3. Make sure device B gets "NAME went dark N min into focus."
-4. Run this query to check the job if no push arrives:
+4. If no push arrives, run this query to check the job:
 
 ```sql
 select status, return_message, start_time from cron.job_run_details order by start_time desc limit 5;
@@ -363,7 +375,8 @@ Once all of the above are done, inserting a `remote_focus_commands` row for that
 
 Social accountability (section 6):
 
-- [ ] Three social migrations applied; `pg_cron` enabled; job `detect_went_dark` is active
+- [ ] Three social migrations applied; the CLI accepted the `20261204_00000N` file names
+- [ ] Job `detect_went_dark` stays off (section 6.2)
 - [ ] `social_push` deployed: `supabase functions deploy social_push`
 - [ ] pgTAP tests pass: `supabase test db`
 - [ ] `pod install` and Xcode build pass

@@ -17,9 +17,12 @@ import UIKit
     // FlutterViewController exists.
     let didFinish = super.application(application, didFinishLaunchingWithOptions: launchOptions)
 
-    // Flutter sets this object as the notification center delegate during the
-    // call above. Put the social delegate in front of it. The social delegate
-    // passes local notifications on to the previous delegate.
+    // Install the social delegate as the notification center delegate.
+    // It keeps the delegate that was set before, and it passes each
+    // notification with no social route to that delegate if one exists.
+    // The Flutter engine does not set this delegate (the app must do it).
+    // Thus the previous delegate is usually nil. Then the social delegate
+    // completes those notifications with no presentation and no action.
     PushNotificationsPlugin.installNotificationCenterDelegate()
     return didFinish
   }
