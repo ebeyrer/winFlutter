@@ -116,14 +116,14 @@ The user picked A.
 
 The app cannot send an alert in some cases: the phone is offline, the user signs out, the user deletes the app, or the user turns off Screen Time access. The server must catch these cases.
 
-- During a session with a crew, the app sends a heartbeat to the server every 5 minutes (builder can tune the interval). The heartbeat updates `focus_active_sessions` or a new `last_heartbeat_at` column.
-- The app also sends the heartbeat when it comes to the foreground, and it reports when Screen Time access is revoked.
-- A `pg_cron` job runs each minute. If a session with a crew has no heartbeat for 15 minutes, the session is before its `planned_end_at`, and no `completed` end arrived, the job inserts a `quit_alerts` row with `kind` = `went_dark`.
-- Push text: "Evan went dark 25 min into focus."
-- If the app comes back and the session is still active and valid, no alert goes out for that gap. If the alert already went out, it stays.
-- If the app reports `completed` late (for example, the phone was offline at the planned end), the server accepts it when the end time is at or after `planned_end_at`, and no alert fires.
-- The server inserts these rows with the service role. The RLS rule "only the owner can insert" applies to the app only.
-- If the app cannot write an early-exit alert (no network), it keeps the alert in a local queue and retries. If the retry fails, the `went_dark` check sends an alert.
+The first design used a heartbeat gap. The build showed that iOS suspends the app when the phone locks, so the heartbeat stops in almost every session. The owner picked a check-in rule instead (2026-12-04):
+
+- If a crew session has no end report 30 minutes after `planned_end_at`, a `pg_cron` job (each minute) inserts a `quit_alerts` row with `kind` = `went_dark`.
+- Push text: "Evan never checked in from focus." plus the task suffix if the task is not hidden.
+- A late `completed` report ends the session. If the alert already went out, it stays.
+- Known limit: a phone that stays offline for more than 30 minutes after the planned end causes a false alert.
+- The app still sends a heartbeat in the foreground. The server does not use it for alerts.
+- If the app cannot write an end report (no network), it keeps the report in a local queue and retries.
 
 ### 7.7 Reactions
 

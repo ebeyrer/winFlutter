@@ -1,4 +1,4 @@
--- pgTAP tests for crew sessions, quit alerts, reactions and the went-dark job (Task 2).
+-- pgTAP tests for crew sessions, quit alerts, reactions and the went-dark job (Task 2, check-in rule).
 --
 -- Run with: supabase test db
 --
@@ -426,7 +426,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- late_completed_sends_no_alert (s5: end 3 h ago, heartbeat 1 min before the end)
+-- late_completed_within_grace_sends_no_alert (s5: end 20 min ago, no end report yet)
 -- ---------------------------------------------------------------------------
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
 select lives_ok(
@@ -437,33 +437,33 @@ select lives_ok(
 
 reset role;
 update public.crew_sessions
-set started_at = now() - interval '4 hours',
-    planned_end_at = now() - interval '3 hours',
-    last_heartbeat_at = now() - interval '3 hours 1 minute'
+set started_at = now() - interval '80 minutes',
+    planned_end_at = now() - interval '20 minutes',
+    last_heartbeat_at = now() - interval '75 minutes'
 where session_id = 's5';
 
--- Open sessions now: s1 (heartbeat at T) and s5 (gap after the planned end).
+-- Open sessions now: s1 (end in the future) and s5 (end 20 min ago, inside the 30 min grace).
 select is(
   public.detect_went_dark(now()),
   0,
-  'detect_went_dark ignores s1 (fresh heartbeat) and s5 (gap after the planned end)'
+  'detect_went_dark ignores s1 (end in the future) and s5 (inside the 30 min grace)'
 );
 
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
 select ok(
   public.end_crew_session('s5', 'completed') is null,
-  'late_completed_sends_no_alert: the RPC returns null'
+  'late_completed_within_grace_sends_no_alert: the RPC returns null'
 );
 
 reset role;
 select is(
   pg_temp.alert_count('s5'),
   0::bigint,
-  'late_completed_sends_no_alert: no alert row'
+  'late_completed_within_grace_sends_no_alert: no alert row'
 );
 
 -- ---------------------------------------------------------------------------
--- detect_went_dark_fires_after_15_min_gap (s1: started T-20 min, heartbeat T, end T+60 min)
+-- detect_went_dark_fires_30_min_after_planned_end (s1: started T-20 min, end T+60 min)
 -- ---------------------------------------------------------------------------
 update public.crew_sessions
 set started_at = now() - interval '20 minutes',
@@ -472,24 +472,24 @@ set started_at = now() - interval '20 minutes',
 where session_id = 's1';
 
 select is(
-  public.detect_went_dark(now() + interval '14 minutes'),
+  public.detect_went_dark(now() + interval '89 minutes'),
   0,
-  'detect_went_dark makes no alert after a 14 min gap'
+  'detect_went_dark makes no alert 29 min after the planned end'
 );
 select is(
-  public.detect_went_dark(now() + interval '16 minutes'),
+  public.detect_went_dark(now() + interval '91 minutes'),
   1,
-  'detect_went_dark_fires_after_15_min_gap: returns 1'
+  'detect_went_dark_fires_30_min_after_planned_end: returns 1'
 );
 select is(
   (select kind from public.quit_alerts where session_id = 's1'),
   'went_dark',
-  'detect_went_dark_fires_after_15_min_gap: kind is went_dark'
+  'detect_went_dark_fires_30_min_after_planned_end: kind is went_dark'
 );
 select is(
   (select minutes_in from public.quit_alerts where session_id = 's1'),
-  20,
-  'detect_went_dark_fires_after_15_min_gap: minutes_in is 20 (started_at to last_heartbeat_at)'
+  80,
+  'detect_went_dark_fires_30_min_after_planned_end: minutes_in is 80 (the planned length)'
 );
 select is(
   (select task_title from public.quit_alerts where session_id = 's1'),
@@ -511,7 +511,7 @@ select ok(
 -- detect_went_dark_once_only
 -- ---------------------------------------------------------------------------
 select is(
-  public.detect_went_dark(now() + interval '17 minutes'),
+  public.detect_went_dark(now() + interval '92 minutes'),
   0,
   'detect_went_dark_once_only: a second run returns 0'
 );
@@ -543,7 +543,7 @@ select ok(
 );
 
 -- ---------------------------------------------------------------------------
--- detect_went_dark_ignores_gap_after_planned_end (s6: heartbeat at end - 5 min)
+-- detect_went_dark_ignores_heartbeat_gap_before_end (s6: no heartbeat for 50 min, end T+60 min)
 -- ---------------------------------------------------------------------------
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
 select lives_ok(
@@ -554,15 +554,15 @@ select lives_ok(
 
 reset role;
 update public.crew_sessions
-set started_at = now(),
-    last_heartbeat_at = now() + interval '55 minutes',
+set started_at = now() - interval '50 minutes',
+    last_heartbeat_at = now() - interval '50 minutes',
     planned_end_at = now() + interval '60 minutes'
 where session_id = 's6';
 
 select is(
-  public.detect_went_dark(now() + interval '80 minutes'),
+  public.detect_went_dark(now() + interval '30 minutes'),
   0,
-  'detect_went_dark_ignores_gap_after_planned_end: returns 0'
+  'detect_went_dark_ignores_heartbeat_gap_before_end: returns 0'
 );
 
 -- ---------------------------------------------------------------------------
@@ -576,7 +576,7 @@ select lives_ok(
 );
 
 reset role;
--- Without the 1-day bound, this gap makes an alert (the gap ends before the planned end).
+-- Without the 1-day bound, this session makes an alert (no end report after the planned end).
 update public.crew_sessions
 set started_at = now() - interval '3 days',
     last_heartbeat_at = now() - interval '3 days',

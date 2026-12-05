@@ -173,26 +173,20 @@ The migrations enable these extensions:
 - `citext` (migration 1)
 - `pg_net` and `supabase_vault` (migration 3)
 
-File names: the three files use the version prefix `20261204`, followed by `_00000N`. The existing files `20260131_000001` and `20260131_000002` use the same form.
+File names: the four files use the version prefix `20261204`, followed by `_00000N`. The existing files `20260131_000001` and `20260131_000002` use the same form.
 At the first `supabase db reset` (or `db push`), make sure that the CLI accepts these names and applies the files in the correct order. If the CLI rejects a name, rename the files.
 
-### 6.2 The `detect_went_dark` job is OFF
+### 6.2 The `detect_went_dark` job (check-in rule)
 
-The migrations do not schedule the went-dark job. Do not turn it on before you read this section.
+The migration `20261204_000004_went_dark_check_in.sql` enables `pg_cron` and schedules the job `detect_went_dark` each minute.
 
-Reason: the app sends the heartbeat from a timer that runs only in the foreground. iOS suspends the app soon after the phone locks. A locked phone is the normal state in a focus session. Thus the job sends a false "went dark" alert for almost every session.
+Rule: if a crew session has no end report 30 minutes after its planned end, the crew gets "NAME never checked in from focus." This catches a deleted app, a sign-out, Screen Time access that is off, and a phone that stays offline.
 
-The function `public.detect_went_dark` exists, and the pgTAP tests check it. It ignores sessions with a planned end more than 1 day ago.
-When you have a reliable signal for "the user left the session", turn the job on:
+The server does not use the heartbeat for this rule. iOS suspends the app when the phone locks, so a heartbeat gap is not a reliable signal.
 
-1. Open Dashboard, then **Database**, then **Extensions**. Enable `pg_cron`.
-2. Run this statement in the SQL Editor:
+Known limit: if the phone is offline for more than 30 minutes after the planned end, the crew gets the alert even if the session completed. The late "completed" report ends the session, but the alert stays.
 
-```sql
-select cron.schedule('detect_went_dark', '* * * * *', $$select public.detect_went_dark()$$);
-```
-
-3. Run this query to make sure that the job is active:
+Make sure that the job is active:
 
 ```sql
 select jobname, schedule, active from cron.job where jobname = 'detect_went_dark';
@@ -352,11 +346,11 @@ Quit alert and reaction:
 6. On device B, open the alert and send a reaction.
 7. Make sure device A gets "NAME reacted to your quit: LABEL".
 
-Went dark: skip this check. The job is off (section 6.2). If you turn the job on later, use these steps:
+Never checked in (section 6.2):
 
-1. On device A, start a focus session with device B as crew.
-2. Put device A in airplane mode for 16 minutes.
-3. Make sure device B gets "NAME went dark N min into focus."
+1. On device A, start a 5-minute focus session with device B as crew.
+2. Put device A in airplane mode before the session ends. Keep it offline for 36 minutes.
+3. Make sure device B gets "NAME never checked in from focus."
 4. If no push arrives, run this query to check the job:
 
 ```sql
@@ -375,8 +369,8 @@ Once all of the above are done, inserting a `remote_focus_commands` row for that
 
 Social accountability (section 6):
 
-- [ ] Three social migrations applied; the CLI accepted the `20261204_00000N` file names
-- [ ] Job `detect_went_dark` stays off (section 6.2)
+- [ ] Four social migrations applied; the CLI accepted the `20261204_00000N` file names
+- [ ] Job `detect_went_dark` is active (section 6.2)
 - [ ] `social_push` deployed: `supabase functions deploy social_push`
 - [ ] pgTAP tests pass: `supabase test db`
 - [ ] `pod install` and Xcode build pass

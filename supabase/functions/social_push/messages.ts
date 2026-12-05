@@ -52,7 +52,7 @@ export function buildMessage(input: MessageInput): string {
         return `${name} quit focus ${n} min early.${taskSuffix(input.taskTitle)}`;
       }
       if (input.kind === "went_dark") {
-        return `${name} went dark ${n} min into focus.${taskSuffix(input.taskTitle)}`;
+        return `${name} never checked in from focus.${taskSuffix(input.taskTitle)}`;
       }
       throw new Error("unknown_alert_kind");
     }

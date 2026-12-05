@@ -17,7 +17,7 @@ String alertHeaderText(QuitAlert alert) {
       if (left == null) return '$name quit focus early.';
       return '$name quit focus $left min early.';
     case AlertKind.wentDark:
-      return '$name went dark ${alert.minutesIn} min into focus.';
+      return '$name never checked in from focus.';
   }
 }
 

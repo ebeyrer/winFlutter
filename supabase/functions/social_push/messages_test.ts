@@ -21,14 +21,14 @@ Deno.test("early exit without task", () => {
   );
 });
 
-Deno.test("went dark without task", () => {
+Deno.test("never checked in without task", () => {
   assertEquals(
     buildMessage({ type: "quit_alert", actorName: "@evan", kind: "went_dark", minutes: 25 }),
-    "@evan went dark 25 min into focus.",
+    "@evan never checked in from focus.",
   );
 });
 
-Deno.test("went dark with task", () => {
+Deno.test("never checked in with task", () => {
   assertEquals(
     buildMessage({
       type: "quit_alert",
@@ -37,7 +37,7 @@ Deno.test("went dark with task", () => {
       minutes: 25,
       taskTitle: "Deep work",
     }),
-    "@evan went dark 25 min into focus. Task: Deep work.",
+    "@evan never checked in from focus. Task: Deep work.",
   );
 });
 

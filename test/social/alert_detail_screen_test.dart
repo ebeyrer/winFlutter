@@ -172,7 +172,7 @@ void main() {
     );
     await _pump(tester, repo);
 
-    expect(find.text('@evan went dark 25 min into focus.'), findsOneWidget);
+    expect(find.text('@evan never checked in from focus.'), findsOneWidget);
   });
 
   testWidgets('missing_alert_shows_not_found', (tester) async {

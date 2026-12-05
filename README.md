@@ -260,7 +260,7 @@ Friends can watch your focus sessions. If you quit early, they get a push messag
 - You add friends with a search, an invite link or a contacts match.
 - You pick a crew (a group of friends) before a focus session starts.
 - If you quit early, each crew member gets this push: "{name} quit focus {n} min early."
-- The went-dark alert is OFF. The server has a `detect_went_dark` function, but no job runs it. The app sends its heartbeat only in the foreground, and iOS suspends the app when the phone locks. Thus the job would send false alerts. Section 6.2 of `docs/REMOTE_FOCUS_PUSH_SETUP.md` tells how to turn it on.
+- If no end report arrives 30 minutes after the planned end, each crew member gets this push: "{name} never checked in from focus." A job on the server (`detect_went_dark`) checks each minute. See section 6.2 of `docs/REMOTE_FOCUS_PUSH_SETUP.md`.
 - A crew member can answer a quit alert with one of 8 image reactions.
 - The push messages are visible APNs pushes. The version supports iOS only. Other platforms do nothing.
 
@@ -268,7 +268,7 @@ Friends can watch your focus sessions. If you quit early, they get a push messag
 1. Open **Settings**, then **Friends** (or **Alerts**) in the **Social** section. If you have no username yet, the app redirects you to the username screen. Choose a username.
 2. Add a friend. The friend accepts the request.
 3. Start a focus session. Pick the crew in the crew sheet and tap **Done**.
-4. While the app is in the foreground, it sends a heartbeat every 5 minutes. iOS stops the heartbeat when it suspends the app.
+4. While the app is in the foreground, it sends a heartbeat every 5 minutes. The server does not use the heartbeat for alerts.
 5. If you quit early, the crew gets the alert. Each member can send a reaction.
 6. You get a push when a friend reacts to your quit.
 
@@ -278,7 +278,7 @@ Friends can watch your focus sessions. If you quit early, they get a push messag
 - `lib/platform/push/`: push permission and tap routing.
 - `lib/platform/deep_link/`: invite link and Universal Link routing.
 - `ios/Runner/PushNotificationsPlugin.swift` and `ios/Runner/SceneDelegate.swift`: native push and link code.
-- `supabase/migrations/20261204_000001_social_graph.sql`, `20261204_000002_crew_sessions.sql`, `20261204_000003_social_push_triggers.sql`: tables, RPCs, the `detect_went_dark` function (not scheduled) and the push triggers.
+- `supabase/migrations/20261204_000001_social_graph.sql`, `20261204_000002_crew_sessions.sql`, `20261204_000003_social_push_triggers.sql`, `20261204_000004_went_dark_check_in.sql`: tables, RPCs, the `detect_went_dark` function (not scheduled) and the push triggers.
 - `supabase/functions/social_push/`: the Edge Function that sends the pushes.
 - `supabase/tests/`: pgTAP tests.
 - `web_invite/`: the invite web page and the `apple-app-site-association` file.
