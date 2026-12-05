@@ -13,7 +13,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(76);
+select plan(83);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -565,6 +565,30 @@ select is(
   'detect_went_dark_ignores_gap_after_planned_end: returns 0'
 );
 
+-- ---------------------------------------------------------------------------
+-- detect_went_dark_ignores_old_sessions (s7: planned end 2 days ago)
+-- ---------------------------------------------------------------------------
+select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
+select lives_ok(
+  $$select public.start_crew_session('s7', now() + interval '60 minutes',
+      array['22222222-2222-2222-2222-222222222222']::uuid[], null, false)$$,
+  'A starts s7'
+);
+
+reset role;
+-- Without the 1-day bound, this gap makes an alert (the gap ends before the planned end).
+update public.crew_sessions
+set started_at = now() - interval '3 days',
+    last_heartbeat_at = now() - interval '3 days',
+    planned_end_at = now() - interval '2 days'
+where session_id = 's7';
+
+select is(
+  public.detect_went_dark(now()),
+  0,
+  'detect_went_dark_ignores_old_sessions: a planned end more than 1 day ago makes no alert'
+);
+
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
 select throws_ok(
   $$select public.detect_went_dark()$$,
@@ -655,8 +679,15 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- A block stops reactions (A blocks B; alert of s3)
+-- A block stops reactions and hides the session (A blocks B; alert of s3)
 -- ---------------------------------------------------------------------------
+select pg_temp.login_as('22222222-2222-2222-2222-222222222222');
+select is(
+  (select count(*) from public.quit_alerts where session_id = 's3'),
+  1::bigint,
+  'before the block, the member B sees the alert of s3'
+);
+
 reset role;
 insert into public.blocks (blocker_id, blocked_id)
 values ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
@@ -666,6 +697,28 @@ select throws_ok(
   $$select public.react_to_alert(current_setting('test.alert_s3')::uuid, 'clown')$$,
   '42501', 'not_allowed',
   'a member cannot react when a block exists between the member and the owner'
+);
+select is(
+  (select count(*) from public.crew_sessions where session_id = 's3'),
+  0::bigint,
+  'blocked_member_cannot_read: B sees no row of s3 after A blocks B'
+);
+select is(
+  (select count(*) from public.crew_members where session_id = 's3'),
+  0::bigint,
+  'blocked_member_cannot_read: B sees no crew row of s3'
+);
+select is(
+  (select count(*) from public.quit_alerts where session_id = 's3'),
+  0::bigint,
+  'blocked_member_cannot_read: B sees no alert of s3'
+);
+
+select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
+select is(
+  (select count(*) from public.quit_alerts where session_id = 's3'),
+  1::bigint,
+  'the owner A still sees the alert of s3 after the block'
 );
 
 -- The anon role cannot read alerts.

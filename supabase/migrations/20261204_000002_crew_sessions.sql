@@ -5,12 +5,15 @@
 -- - Record one quit alert for each session that ends early or goes dark (quit_alerts).
 -- - Let each crew member send one reaction for each alert (reactions).
 -- - Find sessions with no heartbeat for 15 minutes before the planned end
---   (detect_went_dark). pg_cron runs this function each minute.
+--   (detect_went_dark). This migration does not schedule the function.
+--   See the section "Schedule" at the end of this file.
 --   A later migration adds triggers on quit_alerts and reactions for the push.
 --
 -- Security:
 -- - The owner and the crew members read crew_sessions, crew_members and quit_alerts.
 -- - The alert owner and the reactor read reactions.
+-- - A block in either direction between a member and the owner hides the
+--   session, the crew rows and the alert from that member.
 -- - Clients write only through the RPCs below. Only postgres (pg_cron) runs detect_went_dark.
 --
 -- Apply with Supabase CLI:
@@ -110,6 +113,9 @@ as $$
   );
 $$;
 
+-- True only if the caller is a crew member of the session and no block exists
+-- in either direction between the caller and the session owner.
+-- Thus a block hides the session, the crew rows and the alert from the member.
 create or replace function public.is_crew_member(p_session_id text)
 returns boolean
 language sql
@@ -120,8 +126,15 @@ as $$
   select exists (
     select 1
     from public.crew_members m
+    join public.crew_sessions s on s.session_id = m.session_id
     where m.session_id = p_session_id
       and m.member_id = auth.uid()
+      and not exists (
+        select 1
+        from public.blocks b
+        where (b.blocker_id = s.owner_id and b.blocked_id = m.member_id)
+           or (b.blocker_id = m.member_id and b.blocked_id = s.owner_id)
+      )
   );
 $$;
 
@@ -488,6 +501,8 @@ $$;
 -- Make a went_dark alert for each open session with no alert, when the last
 -- heartbeat is 15 minutes old or more, and the 15 minutes end at or before
 -- planned_end_at. A gap after the planned end makes no alert.
+-- The scan ignores sessions with a planned end more than 1 day before p_now.
+-- Thus the job does not read old abandoned sessions again and again.
 -- The function sets alert_id and leaves ended_at null. Thus a later
 -- end_crew_session ends the session and makes no second alert.
 -- minutes_in = whole minutes from started_at to last_heartbeat_at.
@@ -511,6 +526,7 @@ begin
       and s.alert_id is null
       and v_now >= s.last_heartbeat_at + interval '15 minutes'
       and s.last_heartbeat_at + interval '15 minutes' <= s.planned_end_at
+      and s.planned_end_at > v_now - interval '1 day'
     for update skip locked
   loop
     insert into public.quit_alerts (session_id, owner_id, kind, minutes_left, minutes_in, task_title)
@@ -558,18 +574,13 @@ grant execute on function public.end_crew_session(text, text) to authenticated;
 grant execute on function public.react_to_alert(uuid, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Schedule: detect_went_dark each minute
+-- Schedule: detect_went_dark is OFF
 -- ---------------------------------------------------------------------------
 
--- cron.schedule with a known job name updates that job. Thus a second run is safe.
--- If pg_cron is not available (for example in some local stacks), skip the schedule.
-do $$
-begin
-  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
-    create extension if not exists pg_cron;
-    perform cron.schedule('detect_went_dark', '* * * * *', $job$select public.detect_went_dark()$job$);
-  else
-    raise notice 'pg_cron is not available. The detect_went_dark job is not scheduled.';
-  end if;
-end
-$$;
+-- This migration does not schedule detect_went_dark.
+-- Reason: the heartbeat is a foreground timer in the app. iOS suspends the app
+-- soon after the phone locks, which is the normal state in a focus session.
+-- Thus a schedule sends a false "went dark" alert for almost every session.
+-- When the owner has a reliable signal, turn the job on with this statement
+-- (it needs the pg_cron extension):
+--   select cron.schedule('detect_went_dark', '* * * * *', $$select public.detect_went_dark()$$);
