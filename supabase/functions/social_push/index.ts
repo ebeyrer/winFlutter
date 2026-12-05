@@ -23,6 +23,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { importPKCS8, SignJWT } from "npm:jose@6.1.3";
 import { buildMessage, REACTION_LABELS, type ReactionKey } from "./messages.ts";
+import { type BlockRow, currentDevices, type DeviceRow, withoutBlocked } from "./recipients.ts";
 
 type PushType = "friend_request" | "quit_alert" | "reaction";
 
@@ -116,6 +117,16 @@ async function actorName(db: Db, userId: string): Promise<string> {
   return username ? `@${username}` : "A friend";
 }
 
+/// Returns all block rows where the user is the blocker or the blocked user.
+async function blocksOf(db: Db, userId: string): Promise<BlockRow[]> {
+  const { data, error } = await db
+    .from("blocks")
+    .select("blocker_id, blocked_id")
+    .or(`blocker_id.eq.${userId},blocked_id.eq.${userId}`);
+  if (error) throw new Error(`block_query_failed: ${error.message}`);
+  return (data ?? []) as BlockRow[];
+}
+
 /// Returns a plan, or null when the source row does not exist.
 async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null> {
   if (type === "friend_request") {
@@ -147,8 +158,11 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
       .select("member_id")
       .eq("session_id", alert.session_id);
     const minutes = alert.kind === "early_exit" ? alert.minutes_left : alert.minutes_in;
+    // A block in either direction between a member and the owner stops the push.
+    // A member that is no longer a friend (with no block) still gets the push.
+    const memberIds = (members ?? []).map((m: { member_id: string }) => m.member_id);
     return {
-      recipientIds: (members ?? []).map((m: { member_id: string }) => m.member_id),
+      recipientIds: withoutBlocked(memberIds, alert.owner_id, await blocksOf(db, alert.owner_id)),
       message: buildMessage({
         type,
         actorName: await actorName(db, alert.owner_id),
@@ -176,8 +190,9 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
     .eq("id", alertId)
     .maybeSingle();
   if (!alert) return null;
+  // A block in either direction between the reactor and the owner stops the push.
   return {
-    recipientIds: [alert.owner_id],
+    recipientIds: withoutBlocked([alert.owner_id], reactorId, await blocksOf(db, reactorId)),
     message: buildMessage({
       type,
       actorName: await actorName(db, reactorId),
@@ -239,7 +254,7 @@ Deno.serve(async (req: Request) => {
 
   const devicesRes = await db
     .from("user_devices")
-    .select("id, push_token, platform")
+    .select("id, user_id, push_token, platform, last_seen_at, updated_at, created_at")
     .in("user_id", plan.recipientIds)
     .eq("push_provider", "apns")
     .eq("platform", "ios");
@@ -247,9 +262,22 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(500, { error: "device_query_failed", details: devicesRes.error.message });
   }
 
-  const devices = (devicesRes.data ?? []).filter(
+  const recipientDevices: DeviceRow[] = (devicesRes.data ?? []).filter(
     (d: { push_token: unknown }) => typeof d.push_token === "string" && d.push_token.length > 0,
   );
+  if (recipientDevices.length === 0) return jsonResponse(200, { sent: 0 });
+
+  // A sign-out does not delete the device row. Thus a token can also have rows
+  // of other users. Send only to devices where the recipient is the newest user.
+  const tokenRowsRes = await db
+    .from("user_devices")
+    .select("id, user_id, push_token, last_seen_at, updated_at, created_at")
+    .in("push_token", recipientDevices.map((d) => d.push_token))
+    .eq("push_provider", "apns");
+  if (tokenRowsRes.error) {
+    return jsonResponse(500, { error: "device_query_failed", details: tokenRowsRes.error.message });
+  }
+  const devices = currentDevices(recipientDevices, tokenRowsRes.data ?? []);
   if (devices.length === 0) return jsonResponse(200, { sent: 0 });
 
   const jwt = await makeApnsJwt({ teamId, keyId, privateKeyP8 });
