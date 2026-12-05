@@ -189,9 +189,10 @@ void main() {
       session(),
       FocusSessionEndReason.userEarlyExit,
     );
-    expect(pendingEnds(), [
-      {'id': 's1', 'completed': false},
+    expect(pendingEnds().map((e) => (e['id'], e['completed'])), [
+      ('s1', false),
     ]);
+    expect(pendingEnds().single['queuedAt'], isA<String>());
     expect(repo.calls, isNot(contains('end:s1:early')));
 
     repo.offline = false;
@@ -212,6 +213,136 @@ void main() {
     );
 
     expect(pendingEnds(), isEmpty);
+  });
+
+  test('end_with_expired_token_stays_queued', () async {
+    final failing = _FailingEndRepository()
+      ..endError = const PostgrestException(
+        message: 'JWT expired',
+        code: 'PGRST303',
+      );
+    await setUpContainer(repository: failing);
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+    await service().onSessionStarted(session());
+
+    await service().onSessionEnded(
+      session(),
+      FocusSessionEndReason.userEarlyExit,
+    );
+    expect(pendingEnds().map((e) => e['id']), ['s1']);
+
+    // The flush keeps the end for each failure that a retry can fix.
+    for (final error in const [
+      PostgrestException(message: 'JWT expired', code: 'PGRST301'),
+      PostgrestException(message: 'not_authenticated', code: '42501'),
+      PostgrestException(message: 'serialization', code: '40001'),
+      PostgrestException(message: 'timeout', code: '57014'),
+      PostgrestException(message: 'connection', code: '08006'),
+    ]) {
+      failing.endError = error;
+      await service().onAppResumed();
+      expect(pendingEnds().map((e) => e['id']), ['s1'], reason: error.code);
+    }
+
+    failing.endError = null;
+    await service().onAppResumed();
+    expect(failing.calls, contains('end:s1:early'));
+    expect(pendingEnds(), isEmpty);
+  });
+
+  test('queued_end_with_a_permanent_error_is_dropped', () async {
+    final failing = _FailingEndRepository();
+    await setUpContainer(
+      repository: failing,
+      initialPrefs: {
+        'social.pendingEnds': jsonEncode([
+          {
+            'id': 's1',
+            'completed': false,
+            'queuedAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        ]),
+      },
+    );
+
+    failing.endError = const PostgrestException(
+      message: 'invalid_reason',
+      code: '22023',
+    );
+    await service().onAppResumed();
+
+    expect(pendingEnds(), isEmpty);
+  });
+
+  test('queued_end_expires_after_7_days', () async {
+    final now = DateTime.now().toUtc();
+    await setUpContainer(
+      initialPrefs: {
+        'social.pendingEnds': jsonEncode([
+          {
+            'id': 'old',
+            'completed': false,
+            'queuedAt':
+                now.subtract(const Duration(days: 8)).toIso8601String(),
+          },
+          {
+            'id': 'new',
+            'completed': false,
+            'queuedAt':
+                now.subtract(const Duration(days: 6)).toIso8601String(),
+          },
+        ]),
+      },
+    );
+
+    await service().onAppResumed();
+
+    expect(repo.calls, ['end:new:early']);
+    expect(pendingEnds(), isEmpty);
+  });
+
+  test('start_with_an_ex_friend_retries_with_accepted_friends', () async {
+    final rejecting = _MemberCheckRepository(allowed: {'u2'});
+    await setUpContainer(repository: rejecting);
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+
+    await service().onSessionStarted(session());
+
+    expect(rejecting.calls, ['start:s1']);
+    expect(rejecting.lastStartMemberIds, ['u2']);
+    expect(rejecting.startAttempts, 2);
+    expect(service().activeSessionId, 's1');
+    expect(await service().startedCrew('s1'), ['u2']);
+    final saved = await container.read(crewPreferencesProvider).load();
+    expect(saved.memberIds, ['u2']);
+  });
+
+  test('start_with_no_friend_left_starts_no_crew_session', () async {
+    final rejecting = _MemberCheckRepository(allowed: {});
+    await setUpContainer(repository: rejecting);
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+
+    await service().onSessionStarted(session());
+
+    expect(rejecting.startAttempts, 1);
+    expect(rejecting.calls, isEmpty);
+    expect(service().activeSessionId, isNull);
+    expect(await service().startedCrew('s1'), isNull);
+    final saved = await container.read(crewPreferencesProvider).load();
+    expect(saved.memberIds, isEmpty);
+  });
+
+  test('start_retries_only_once', () async {
+    // u3 is an accepted friend, but the server still rejects it.
+    final rejecting = _MemberCheckRepository(allowed: {'u2'})
+      ..alwaysReject = true;
+    await setUpContainer(repository: rejecting);
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+
+    await service().onSessionStarted(session());
+
+    expect(rejecting.startAttempts, 2);
+    expect(service().activeSessionId, isNull);
   });
 
   test('failed_start_makes_no_heartbeat_and_no_end', () async {
@@ -314,6 +445,78 @@ class _RejectingRepository extends FakeSocialRepository {
   @override
   Future<void> endCrewSession(String sessionId, {required bool completed}) {
     throw const PostgrestException(message: 'session_not_found', code: 'P0002');
+  }
+}
+
+class _FailingEndRepository extends FakeSocialRepository {
+  PostgrestException? endError;
+
+  @override
+  Future<void> endCrewSession(String sessionId, {required bool completed}) {
+    final e = endError;
+    if (e != null) throw e;
+    return super.endCrewSession(sessionId, completed: completed);
+  }
+}
+
+/// The server rejects a crew with a member that is not in [allowed].
+class _MemberCheckRepository extends FakeSocialRepository {
+  _MemberCheckRepository({required Set<String> allowed})
+      : _allowed = allowed,
+        super(
+          edges: [
+            for (final id in allowed)
+              FriendEdge(
+                id: 'f_$id',
+                other: Profile(
+                  userId: id,
+                  username: 'user_$id',
+                  displayName: null,
+                  discoverableByEmail: true,
+                ),
+                status: FriendStatus.accepted,
+                incoming: false,
+              ),
+            const FriendEdge(
+              id: 'f_pending',
+              other: Profile(
+                userId: 'u3',
+                username: 'user_u3',
+                displayName: null,
+                discoverableByEmail: true,
+              ),
+              status: FriendStatus.pending,
+              incoming: true,
+            ),
+          ],
+        );
+
+  final Set<String> _allowed;
+  int startAttempts = 0;
+  bool alwaysReject = false;
+
+  @override
+  Future<void> startCrewSession({
+    required String sessionId,
+    required DateTime plannedEndAt,
+    required List<String> memberIds,
+    String? taskTitle,
+    required bool hideTaskName,
+  }) {
+    startAttempts++;
+    if (alwaysReject || !memberIds.every(_allowed.contains)) {
+      throw const PostgrestException(
+        message: 'member_not_allowed',
+        code: '42501',
+      );
+    }
+    return super.startCrewSession(
+      sessionId: sessionId,
+      plannedEndAt: plannedEndAt,
+      memberIds: memberIds,
+      taskTitle: taskTitle,
+      hideTaskName: hideTaskName,
+    );
   }
 }
 

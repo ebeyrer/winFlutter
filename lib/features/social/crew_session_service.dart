@@ -97,7 +97,7 @@ String crewStartNotificationBody(
 
 /// Reports the crew session of a focus session to the server.
 ///
-/// The server alerts the crew when the user quits early or goes dark.
+/// The server alerts the crew when the user quits early.
 /// No method of this class throws. A failure never stops a focus session.
 class CrewSessionService {
   CrewSessionService({
@@ -120,6 +120,9 @@ class CrewSessionService {
   static const String activeSessionKey = 'social.activeCrewSession';
   static const String pendingEndsKey = 'social.pendingEnds';
   static const Duration heartbeatInterval = Duration(minutes: 5);
+
+  /// The service drops a queued end that is older than this.
+  static const Duration pendingEndMaxAge = Duration(days: 7);
 
   final SharedPreferences _prefs;
   final SocialRepository? Function() _repository;
@@ -156,22 +159,48 @@ class CrewSessionService {
       if (repo == null) return;
 
       final prefs = _crewPreferences();
-      final choice = pending ?? await prefs.load();
+      var choice = pending ?? await prefs.load();
       if (pending != null) await prefs.save(pending);
       if (choice.memberIds.isEmpty) return;
 
+      final title = taskTitle ?? _taskTitle();
+      Future<void> start(CrewChoice c) => repo.startCrewSession(
+            sessionId: s.id,
+            plannedEndAt: s.plannedEndAt,
+            memberIds: c.memberIds,
+            taskTitle: title,
+            hideTaskName: c.hideTaskName,
+          );
+
       try {
-        await repo.startCrewSession(
-          sessionId: s.id,
-          plannedEndAt: s.plannedEndAt,
-          memberIds: choice.memberIds,
-          taskTitle: taskTitle ?? _taskTitle(),
-          hideTaskName: choice.hideTaskName,
-        );
+        await start(choice);
       } catch (e) {
-        // Do not retry. A member can be no longer a friend.
-        debugPrint('Crew session start failed: ${_describe(e)}');
-        return;
+        if (!_isMemberNotAllowed(e)) {
+          // Do not retry other failures.
+          debugPrint('Crew session start failed: ${_describe(e)}');
+          return;
+        }
+        // A saved member is no longer an accepted friend (or a block exists).
+        // Keep only the accepted friends, save that crew and try once more.
+        try {
+          final edges = await repo.friendEdges();
+          final friends = {
+            for (final edge in edges)
+              if (edge.status == FriendStatus.accepted) edge.other.userId,
+          };
+          choice = CrewChoice(
+            memberIds: List.unmodifiable(
+              choice.memberIds.where(friends.contains),
+            ),
+            hideTaskName: choice.hideTaskName,
+          );
+          await prefs.save(choice);
+          if (choice.memberIds.isEmpty) return;
+          await start(choice);
+        } catch (e) {
+          debugPrint('Crew session start failed: ${_describe(e)}');
+          return;
+        }
       }
 
       _activeId = s.id;
@@ -213,7 +242,7 @@ class CrewSessionService {
       try {
         await repo.endCrewSession(s.id, completed: completed);
       } catch (e) {
-        if (_isServerRejection(e)) {
+        if (_isPermanentEndError(e)) {
           debugPrint('Crew session end rejected: ${_describe(e)}');
           return;
         }
@@ -283,7 +312,13 @@ class CrewSessionService {
       return [
         for (final item in list)
           if (item is Map<String, Object?> && item['id'] is String)
-            _PendingEnd(item['id']! as String, item['completed'] == true),
+            _PendingEnd(
+              item['id']! as String,
+              item['completed'] == true,
+              // An entry with no time (or a bad time) counts as new.
+              DateTime.tryParse(item['queuedAt'] as String? ?? '') ??
+                  DateTime.now().toUtc(),
+            ),
       ];
     } catch (_) {
       return [];
@@ -298,14 +333,19 @@ class CrewSessionService {
     await _prefs.setString(
       pendingEndsKey,
       jsonEncode([
-        for (final e in ends) {'id': e.id, 'completed': e.completed},
+        for (final e in ends)
+          {
+            'id': e.id,
+            'completed': e.completed,
+            'queuedAt': e.queuedAt.toUtc().toIso8601String(),
+          },
       ]),
     );
   }
 
   Future<void> _enqueueEnd(String id, bool completed) async {
     final ends = _readPendingEnds()..removeWhere((e) => e.id == id);
-    ends.add(_PendingEnd(id, completed));
+    ends.add(_PendingEnd(id, completed, DateTime.now().toUtc()));
     await _writePendingEnds(ends);
   }
 
@@ -316,11 +356,15 @@ class CrewSessionService {
     _flushing = true;
     try {
       for (final end in _readPendingEnds()) {
-        try {
-          await repo.endCrewSession(end.id, completed: end.completed);
-        } catch (e) {
-          // Keep the end for the next try, unless the server rejected it.
-          if (!_isServerRejection(e)) continue;
+        final expired =
+            DateTime.now().toUtc().difference(end.queuedAt) > pendingEndMaxAge;
+        if (!expired) {
+          try {
+            await repo.endCrewSession(end.id, completed: end.completed);
+          } catch (e) {
+            // Keep the end for the next try, unless a retry cannot succeed.
+            if (!_isPermanentEndError(e)) continue;
+          }
         }
         final rest = _readPendingEnds()..removeWhere((x) => x.id == end.id);
         await _writePendingEnds(rest);
@@ -335,13 +379,24 @@ class CrewSessionService {
     _heartbeat = null;
   }
 
-  /// True if Postgres or PostgREST rejected the call. A retry cannot succeed.
+  /// True only for the errors that end_crew_session raises on purpose and
+  /// that a retry cannot fix:
+  /// - P0002 session_not_found
+  /// - 22023 invalid_reason
   ///
-  /// A network error or an HTTP status without a Postgres code is false.
-  static bool _isServerRejection(Object e) {
+  /// All other errors are false. Examples: a network error, an expired token
+  /// (PGRST301, PGRST303), 42501 not_authenticated, and transient codes.
+  static bool _isPermanentEndError(Object e) {
     if (e is! PostgrestException) return false;
-    final code = e.code ?? '';
-    return RegExp(r'^[0-9A-Z]{5}$').hasMatch(code) || code.startsWith('PGRST');
+    return e.code == 'P0002' || e.code == '22023';
+  }
+
+  /// True if start_crew_session rejected a member (not an accepted friend,
+  /// or a block exists).
+  static bool _isMemberNotAllowed(Object e) {
+    return e is PostgrestException &&
+        e.code == '42501' &&
+        e.message.contains('member_not_allowed');
   }
 
   /// Describes an error with no personal data.
@@ -352,8 +407,11 @@ class CrewSessionService {
 }
 
 class _PendingEnd {
-  const _PendingEnd(this.id, this.completed);
+  const _PendingEnd(this.id, this.completed, this.queuedAt);
 
   final String id;
   final bool completed;
+
+  /// The time (UTC) when the service put the end in the queue.
+  final DateTime queuedAt;
 }
