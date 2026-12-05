@@ -378,13 +378,33 @@ void main() {
   group('contacts', () {
     final sam = _profile('sam-id', 'sam', name: 'Sam Match');
 
+    // The contacts button shows only on iOS.
+    void iosWidgets(String name, WidgetTesterCallback body) => testWidgets(
+          name,
+          body,
+          variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+        );
+
+    testWidgets(
+      'contacts_button_is_hidden_off_ios',
+      (tester) async {
+        await _pump(
+          tester,
+          FakeSocialRepository(),
+          contacts: _FakeContactsReader(['a@x.com']),
+        );
+        expect(find.text('Find friends from contacts'), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
     Future<void> tapFind(WidgetTester tester) async {
       await tester.ensureVisible(find.text('Find friends from contacts'));
       await tester.tap(find.text('Find friends from contacts'));
       await tester.pumpAndSettle();
     }
 
-    testWidgets('contacts_match_lists_results', (tester) async {
+    iosWidgets('contacts_match_lists_results', (tester) async {
       final repo = FakeSocialRepository(matchResults: [sam]);
       final reader = _FakeContactsReader(['a@x.com', 'b@x.com']);
       await _pump(tester, repo, contacts: reader);
@@ -404,7 +424,7 @@ void main() {
       expect(find.text('Add'), findsNothing);
     });
 
-    testWidgets('contacts_permission_denied_shows_settings_hint',
+    iosWidgets('contacts_permission_denied_shows_settings_hint',
         (tester) async {
       final repo = FakeSocialRepository(matchResults: [sam]);
       await _pump(tester, repo, contacts: _FakeContactsReader(null));
@@ -418,7 +438,7 @@ void main() {
       expect(repo.calls.where((c) => c.startsWith('match:')), isEmpty);
     });
 
-    testWidgets('contacts_with_no_emails_skips_the_server', (tester) async {
+    iosWidgets('contacts_with_no_emails_skips_the_server', (tester) async {
       final repo = FakeSocialRepository(matchResults: [sam]);
       await _pump(tester, repo, contacts: _FakeContactsReader(['', 'nope']));
 
@@ -428,7 +448,7 @@ void main() {
       expect(repo.calls.where((c) => c.startsWith('match:')), isEmpty);
     });
 
-    testWidgets('contacts_zero_matches_shows_message', (tester) async {
+    iosWidgets('contacts_zero_matches_shows_message', (tester) async {
       final repo = FakeSocialRepository();
       await _pump(tester, repo, contacts: _FakeContactsReader(['a@x.com']));
 
@@ -438,7 +458,7 @@ void main() {
       expect(find.text('No contacts use Win the Year yet.'), findsOneWidget);
     });
 
-    testWidgets('contacts_hides_friends_pending_and_me', (tester) async {
+    iosWidgets('contacts_hides_friends_pending_and_me', (tester) async {
       final me = _profile('me-id', 'me_x', name: 'Me Myself');
       final repo = FakeSocialRepository(
         me: me,
@@ -458,7 +478,7 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Add'), findsOneWidget);
     });
 
-    testWidgets('contacts_rate_limit_shows_try_later', (tester) async {
+    iosWidgets('contacts_rate_limit_shows_try_later', (tester) async {
       final repo = _FailingMatchRepository(
         const PostgrestException(message: 'rate', code: 'PT429'),
       );
@@ -470,7 +490,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('contacts_other_error_shows_generic_message', (tester) async {
+    iosWidgets('contacts_other_error_shows_generic_message', (tester) async {
       final repo = _FailingMatchRepository(StateError('boom'));
       await _pump(tester, repo, contacts: _FakeContactsReader(['a@x.com']));
 
@@ -480,7 +500,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('contacts_sends_at_most_2000_emails', (tester) async {
+    iosWidgets('contacts_sends_at_most_2000_emails', (tester) async {
       final repo = FakeSocialRepository();
       final emails = [for (var i = 0; i < 2500; i++) 'u$i@x.com'];
       await _pump(tester, repo, contacts: _FakeContactsReader(emails));

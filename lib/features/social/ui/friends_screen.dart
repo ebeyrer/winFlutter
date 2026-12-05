@@ -425,11 +425,13 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
             ),
           ),
         Gap.h16,
-        OutlinedButton.icon(
-          onPressed: repo == null || _matching ? null : _findFromContacts,
-          icon: const Icon(Icons.contacts_outlined),
-          label: const Text('Find friends from contacts'),
-        ),
+        // Contacts work only on iOS in this version.
+        if (contactsSupported)
+          OutlinedButton.icon(
+            onPressed: repo == null || _matching ? null : _findFromContacts,
+            icon: const Icon(Icons.contacts_outlined),
+            label: const Text('Find friends from contacts'),
+          ),
         if (_matching)
           const Padding(
             padding: EdgeInsets.all(AppSpace.s8),

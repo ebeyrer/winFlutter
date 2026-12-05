@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,13 @@ abstract interface class ContactsReader {
   /// Returns an empty list if the device has no contact with an email.
   Future<List<String>?> readEmails();
 }
+
+/// True if this platform can read the contacts. Only iOS in this version.
+///
+/// Other platforms have no contacts usage text. On macOS, a contacts read
+/// with no usage text stops the app.
+bool get contactsSupported =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
 /// Returns the emails in trimmed, lowercase form.
 ///
@@ -33,6 +41,8 @@ class FlutterContactsReader implements ContactsReader {
 
   @override
   Future<List<String>?> readEmails() async {
+    // Do not touch the plugin off iOS.
+    if (!contactsSupported) return null;
     try {
       final status = await FlutterContacts.permissions.request(
         PermissionType.read,
