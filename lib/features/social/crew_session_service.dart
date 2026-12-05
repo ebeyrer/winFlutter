@@ -50,8 +50,10 @@ String? _todayTaskTitle(Ref ref) {
 }
 
 final crewSessionServiceProvider = Provider<CrewSessionService>((ref) {
+  // A user change makes a new service with the keys of the new user.
   final service = CrewSessionService(
     prefs: ref.watch(sharedPreferencesProvider),
+    userId: ref.watch(socialUserIdProvider),
     repository: () => ref.read(socialRepositoryProvider),
     crewPreferences: () => ref.read(crewPreferencesProvider),
     takePendingChoice: () {
@@ -102,6 +104,7 @@ String crewStartNotificationBody(
 class CrewSessionService {
   CrewSessionService({
     required SharedPreferences prefs,
+    String? userId,
     required SocialRepository? Function() repository,
     required CrewPreferences Function() crewPreferences,
     required CrewChoice? Function() takePendingChoice,
@@ -115,8 +118,13 @@ class CrewSessionService {
         _taskTitle = taskTitle,
         _engine = engine,
         _endFocusSessionEarly = endFocusSessionEarly,
-        _activeId = prefs.getString(activeSessionKey);
+        _activeKey = userScopedKey(activeSessionKey, userId),
+        _pendingEndsKey = userScopedKey(pendingEndsKey, userId) {
+    _activeId = prefs.getString(_activeKey);
+  }
 
+  /// The base keys. The service adds the user id (see [userScopedKey]).
+  /// Thus the queue of user A is sent only when user A is signed in.
   static const String activeSessionKey = 'social.activeCrewSession';
   static const String pendingEndsKey = 'social.pendingEnds';
   static const Duration heartbeatInterval = Duration(minutes: 5);
@@ -131,6 +139,8 @@ class CrewSessionService {
   final String? Function() _taskTitle;
   final RestrictionEngine Function() _engine;
   final Future<void> Function() _endFocusSessionEarly;
+  final String _activeKey;
+  final String _pendingEndsKey;
 
   /// The focus session id of the crew session that the server accepted.
   String? _activeId;
@@ -205,7 +215,7 @@ class CrewSessionService {
 
       _activeId = s.id;
       _activeMemberIds = List.unmodifiable(choice.memberIds);
-      await _prefs.setString(activeSessionKey, s.id);
+      await _prefs.setString(_activeKey, s.id);
       _startHeartbeat();
     } catch (e) {
       debugPrint('Crew session start failed: ${_describe(e)}');
@@ -231,7 +241,7 @@ class CrewSessionService {
       _activeMemberIds = const [];
       _heartbeat?.cancel();
       _heartbeat = null;
-      await _prefs.remove(activeSessionKey);
+      await _prefs.remove(_activeKey);
 
       final completed = r == FocusSessionEndReason.completed;
       final repo = _repository();
@@ -305,7 +315,7 @@ class CrewSessionService {
   }
 
   List<_PendingEnd> _readPendingEnds() {
-    final raw = _prefs.getString(pendingEndsKey);
+    final raw = _prefs.getString(_pendingEndsKey);
     if (raw == null || raw.isEmpty) return [];
     try {
       final list = jsonDecode(raw) as List<Object?>;
@@ -327,11 +337,11 @@ class CrewSessionService {
 
   Future<void> _writePendingEnds(List<_PendingEnd> ends) async {
     if (ends.isEmpty) {
-      await _prefs.remove(pendingEndsKey);
+      await _prefs.remove(_pendingEndsKey);
       return;
     }
     await _prefs.setString(
-      pendingEndsKey,
+      _pendingEndsKey,
       jsonEncode([
         for (final e in ends)
           {
