@@ -411,6 +411,33 @@ void main() {
     expect(repo.calls, ['start:$id', 'heartbeat:$id', 'end:$id:early']);
   });
 
+  test('end_orphaned_session_sends_an_early_exit', () async {
+    await setUpContainer(initialPrefs: {'social.activeCrewSession': 's1'});
+    expect(service().activeSessionId, 's1');
+
+    await service().endOrphanedSession();
+
+    expect(repo.calls, ['end:s1:early']);
+    expect(service().activeSessionId, isNull);
+    expect(prefs.getString('social.activeCrewSession'), isNull);
+
+    // A second call does nothing.
+    await service().endOrphanedSession();
+    expect(repo.calls, ['end:s1:early']);
+  });
+
+  test('end_with_no_focus_session_ends_the_orphaned_crew_session', () async {
+    await setUpContainer(initialPrefs: {'social.activeCrewSession': 's1'});
+    final controller = container.read(activeFocusSessionProvider.notifier);
+    expect(await container.read(activeFocusSessionProvider.future), isNull);
+
+    await controller.endSession(reason: FocusSessionEndReason.userEarlyExit);
+    await pumpEventQueue();
+
+    expect(repo.calls, ['end:s1:early']);
+    expect(service().activeSessionId, isNull);
+  });
+
   test('crew_start_notification_body_uses_labels_or_a_count', () {
     const friends = [
       Profile(

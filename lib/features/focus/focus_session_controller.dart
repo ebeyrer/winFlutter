@@ -118,6 +118,8 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
   Future<void> endSession({required FocusSessionEndReason reason}) async {
     final active = state.valueOrNull;
     if (active == null) {
+      // A crew session can still be active (for example, after a crash).
+      _crewOrphanEnded();
       // Best-effort: still clear platform restrictions.
       await _engine.endSession();
       await _sessions.clearActiveSession();
@@ -192,6 +194,16 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
   void _crewSessionStarted(FocusSession session) {
     try {
       unawaited(ref.read(crewSessionServiceProvider).onSessionStarted(session));
+    } catch (_) {
+      // Ignore. The crew session is optional.
+    }
+  }
+
+  /// Ends a crew session that has no local focus session. It never blocks
+  /// or fails the end.
+  void _crewOrphanEnded() {
+    try {
+      unawaited(ref.read(crewSessionServiceProvider).endOrphanedSession());
     } catch (_) {
       // Ignore. The crew session is optional.
     }

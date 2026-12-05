@@ -232,31 +232,44 @@ class CrewSessionService {
   }
 
   Future<void> onSessionEnded(FocusSession s, FocusSessionEndReason r) async {
+    if (_startingId == s.id) await _starting;
+    await _end(s.id, completed: r == FocusSessionEndReason.completed);
+  }
+
+  /// Ends the active crew session as an early exit when no local focus
+  /// session exists (for example, the app stopped during a session).
+  ///
+  /// It does nothing if no crew session is active.
+  Future<void> endOrphanedSession() async {
+    final id = _activeId;
+    if (id == null) return;
+    await _end(id, completed: false);
+  }
+
+  Future<void> _end(String id, {required bool completed}) async {
     try {
-      if (_startingId == s.id) await _starting;
       // Check and clear in one synchronous step. Thus a second call for the
       // same session does nothing.
-      if (_activeId == null || _activeId != s.id) return;
+      if (_activeId == null || _activeId != id) return;
       _activeId = null;
       _activeMemberIds = const [];
       _heartbeat?.cancel();
       _heartbeat = null;
       await _prefs.remove(_activeKey);
 
-      final completed = r == FocusSessionEndReason.completed;
       final repo = _repository();
       if (repo == null) {
-        await _enqueueEnd(s.id, completed);
+        await _enqueueEnd(id, completed);
         return;
       }
       try {
-        await repo.endCrewSession(s.id, completed: completed);
+        await repo.endCrewSession(id, completed: completed);
       } catch (e) {
         if (_isPermanentEndError(e)) {
           debugPrint('Crew session end rejected: ${_describe(e)}');
           return;
         }
-        await _enqueueEnd(s.id, completed);
+        await _enqueueEnd(id, completed);
       }
     } catch (e) {
       debugPrint('Crew session end failed: ${_describe(e)}');
