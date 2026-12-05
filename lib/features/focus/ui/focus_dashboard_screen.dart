@@ -31,6 +31,7 @@ import 'widgets/hold_to_confirm_button.dart';
 import 'widgets/task_unlock_picker_sheet.dart';
 import '../../../ui/components/clown_cam_gate_sheet.dart';
 import '../../../ui/components/shame_delay_sheet.dart';
+import '../../social/ui/crew_picker_sheet.dart';
 
 class FocusDashboardScreen extends ConsumerStatefulWidget {
   const FocusDashboardScreen({super.key});
@@ -716,6 +717,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
             ),
           ),
         ],
+        const CrewRow(),
         Row(
           children: [
             Expanded(

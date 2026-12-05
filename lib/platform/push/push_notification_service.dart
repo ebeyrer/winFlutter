@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
 import '../../app/auth.dart';
 import '../../app/supabase.dart';
+import '../deep_link/deep_link_handler.dart';
 
 /// The most recent remote focus command id delivered via silent push.
 ///
@@ -58,6 +59,9 @@ class PushNotificationService {
           pendingId.trim();
     }
 
+    // If the user tapped a push before Flutter booted, open its route now.
+    _openRoute(await _safeInvoke<String>('getPendingNotificationRoute'));
+
     // Re-sync token on auth changes (e.g., user signs in later).
     _authSub ??= _ref.listen<AsyncValue<AuthState>>(authStateProvider,
         (previous, next) {
@@ -79,6 +83,23 @@ class PushNotificationService {
   Future<void> clearPendingRemoteFocusCommandId() async {
     _ref.read(pendingRemoteFocusCommandIdProvider.notifier).state = null;
     await _safeInvoke<void>('clearPendingRemoteFocusCommandId');
+  }
+
+  /// Asks the user for permission to show alerts and sounds (iOS only).
+  ///
+  /// Returns true if the user allows it. Returns false on other platforms,
+  /// if the native plugin is missing, or on any error. It never throws.
+  Future<bool> requestAlertPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+    return (await _safeInvoke<bool>('requestAlertPermission')) ?? false;
+  }
+
+  /// Opens the route of a tapped push. It ignores a route that is not valid.
+  /// A valid route is a string that starts with "/".
+  void _openRoute(String? route) {
+    final value = route?.trim();
+    if (value == null || !value.startsWith('/')) return;
+    _ref.read(pendingDeepLinkRouteProvider.notifier).state = value;
   }
 
   Future<T?> _safeInvoke<T>(String method, [Object? args]) async {
@@ -107,6 +128,11 @@ class PushNotificationService {
           _ref.read(pendingRemoteFocusCommandIdProvider.notifier).state =
               id.trim();
         }
+        return;
+
+      case 'onNotificationTap':
+        final route = (call.arguments as Map?)?['route'];
+        _openRoute(route is String ? route : null);
         return;
     }
   }

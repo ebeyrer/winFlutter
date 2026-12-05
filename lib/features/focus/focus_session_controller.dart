@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../../domain/focus/focus_session.dart';
 import '../../platform/notifications/notification_service.dart';
 import '../../platform/restriction_engine/restriction_engine.dart';
 import 'focus_providers.dart';
+import '../social/crew_session_service.dart';
 
 final activeFocusSessionProvider =
     AsyncNotifierProvider<ActiveFocusSessionController, FocusSession?>(
@@ -94,6 +96,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
 
       await _sessions.saveActiveSession(session);
       state = AsyncData(session);
+      _crewSessionStarted(session);
 
       // Schedule a local notification when the dumb phone session ends.
       final notificationService = ref.read(notificationServiceProvider);
@@ -115,12 +118,16 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
   Future<void> endSession({required FocusSessionEndReason reason}) async {
     final active = state.valueOrNull;
     if (active == null) {
+      // A crew session can still be active (for example, after a crash).
+      _crewOrphanEnded();
       // Best-effort: still clear platform restrictions.
       await _engine.endSession();
       await _sessions.clearActiveSession();
       state = const AsyncData(null);
       return;
     }
+
+    _crewSessionEnded(active, reason);
 
     // Cancel the "session complete" notification if they ended early.
     // ignore: unawaited_futures
@@ -177,6 +184,45 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     );
     await _sessions.saveActiveSession(updated);
     state = AsyncData(updated);
+  }
+
+  /// The focus session id for which the crew end was already reported.
+  String? _crewEndedSessionId;
+
+  /// Reports the start to the crew service. It never blocks or fails the
+  /// focus session.
+  void _crewSessionStarted(FocusSession session) {
+    try {
+      unawaited(ref.read(crewSessionServiceProvider).onSessionStarted(session));
+    } catch (_) {
+      // Ignore. The crew session is optional.
+    }
+  }
+
+  /// Ends a crew session that has no local focus session. It never blocks
+  /// or fails the end.
+  void _crewOrphanEnded() {
+    try {
+      unawaited(ref.read(crewSessionServiceProvider).endOrphanedSession());
+    } catch (_) {
+      // Ignore. The crew session is optional.
+    }
+  }
+
+  /// Reports the end to the crew service once for each focus session.
+  ///
+  /// A UI tap and a remote stop can both call [endSession]. Only the first
+  /// call reports the end.
+  void _crewSessionEnded(FocusSession session, FocusSessionEndReason reason) {
+    if (_crewEndedSessionId == session.id) return;
+    _crewEndedSessionId = session.id;
+    try {
+      unawaited(
+        ref.read(crewSessionServiceProvider).onSessionEnded(session, reason),
+      );
+    } catch (_) {
+      // Ignore. The crew session is optional.
+    }
   }
 }
 

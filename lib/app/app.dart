@@ -28,6 +28,16 @@ class AppRoot extends ConsumerWidget {
       ref.read(pendingDeepLinkRouteProvider.notifier).state = null;
     });
 
+    // A cold start tap sets the route before this widget exists. The listener
+    // above sees only later changes, so read the current value once after the
+    // first frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pending = ref.read(pendingDeepLinkRouteProvider);
+      if (pending == null || pending.trim().isEmpty) return;
+      ref.read(pendingDeepLinkRouteProvider.notifier).state = null;
+      router.go(pending);
+    });
+
     return MaterialApp.router(
       title: 'Win the Year',
       theme: themeFor(themeSettings.palette, Brightness.light),

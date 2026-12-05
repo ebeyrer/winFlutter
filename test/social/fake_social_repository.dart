@@ -1,0 +1,215 @@
+import 'dart:io';
+
+import 'package:win_flutter/data/social/social_models.dart';
+import 'package:win_flutter/data/social/social_repository.dart';
+
+/// In-memory [SocialRepository] for tests.
+///
+/// Each method call adds one entry to [calls]. Set [offline] to make
+/// each method throw a [SocketException].
+class FakeSocialRepository implements SocialRepository {
+  FakeSocialRepository({
+    this.me,
+    Map<String, Profile>? users,
+    List<FriendEdge>? edges,
+    List<QuitAlert>? alertList,
+    Map<String, List<Reaction>>? reactionsByAlert,
+    List<Profile>? matchResults,
+  })  : users = users ?? {},
+        edges = edges ?? [],
+        alertList = alertList ?? [],
+        reactionsByAlert = reactionsByAlert ?? {},
+        matchResults = matchResults ?? [];
+
+  Profile? me;
+  Map<String, Profile> users;
+  List<FriendEdge> edges;
+  List<QuitAlert> alertList;
+  Map<String, List<Reaction>> reactionsByAlert;
+  List<Profile> matchResults;
+
+  final List<String> calls = [];
+  bool offline = false;
+
+  List<String>? lastStartMemberIds;
+  String? lastStartTaskTitle;
+  bool? lastStartHideTaskName;
+  DateTime? lastStartPlannedEndAt;
+
+  void _enter(String? call) {
+    if (offline) throw const SocketException('offline');
+    if (call != null) calls.add(call);
+  }
+
+  @override
+  Future<Profile?> myProfile() async {
+    _enter(null);
+    return me;
+  }
+
+  @override
+  Future<Profile> claimUsername(String username, {String? displayName}) async {
+    _enter('claim:$username');
+    final p = Profile(
+      userId: me?.userId ?? 'me',
+      username: username.trim().toLowerCase(),
+      displayName: displayName,
+      discoverableByEmail: me?.discoverableByEmail ?? true,
+    );
+    me = p;
+    return p;
+  }
+
+  @override
+  Future<void> setDiscoverable(bool value) async {
+    _enter('discoverable:$value');
+    final p = me;
+    if (p != null) {
+      me = Profile(
+        userId: p.userId,
+        username: p.username,
+        displayName: p.displayName,
+        discoverableByEmail: value,
+      );
+    }
+  }
+
+  @override
+  Future<List<Profile>> search(String query) async {
+    _enter('search:$query');
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return [];
+    return users.values
+        .where(
+          (p) =>
+              p.username.contains(q) ||
+              (p.displayName?.toLowerCase().contains(q) ?? false),
+        )
+        .toList();
+  }
+
+  @override
+  Future<Profile?> profileByUsername(String username) async {
+    _enter('profile:$username');
+    return users[username.trim().toLowerCase()];
+  }
+
+  @override
+  Future<List<FriendEdge>> friendEdges() async {
+    _enter(null);
+    return List.of(edges);
+  }
+
+  @override
+  Future<void> sendRequest(String userId) async {
+    _enter('request:$userId');
+  }
+
+  @override
+  Future<void> respond(String friendshipId, {required bool accept}) async {
+    _enter('respond:$friendshipId:$accept');
+    final i = edges.indexWhere((e) => e.id == friendshipId);
+    if (i < 0) return;
+    if (accept) {
+      edges[i] = edges[i].copyWith(status: FriendStatus.accepted);
+    } else {
+      edges.removeAt(i);
+    }
+  }
+
+  @override
+  Future<void> removeFriend(String userId) async {
+    _enter('remove:$userId');
+    edges.removeWhere((e) => e.other.userId == userId);
+  }
+
+  @override
+  Future<void> block(String userId) async {
+    _enter('block:$userId');
+    edges.removeWhere((e) => e.other.userId == userId);
+  }
+
+  @override
+  Future<void> unblock(String userId) async {
+    _enter('unblock:$userId');
+  }
+
+  @override
+  Future<void> report(String userId, String reason) async {
+    _enter('report:$userId:$reason');
+  }
+
+  @override
+  Future<List<Profile>> matchContacts(List<String> normalizedEmails) async {
+    _enter('match:${normalizedEmails.length}');
+    return List.of(matchResults);
+  }
+
+  @override
+  Future<void> startCrewSession({
+    required String sessionId,
+    required DateTime plannedEndAt,
+    required List<String> memberIds,
+    String? taskTitle,
+    required bool hideTaskName,
+  }) async {
+    _enter('start:$sessionId');
+    lastStartMemberIds = List.of(memberIds);
+    lastStartTaskTitle = taskTitle;
+    lastStartHideTaskName = hideTaskName;
+    lastStartPlannedEndAt = plannedEndAt;
+  }
+
+  @override
+  Future<void> heartbeat(String sessionId) async {
+    _enter('heartbeat:$sessionId');
+  }
+
+  @override
+  Future<void> endCrewSession(
+    String sessionId, {
+    required bool completed,
+  }) async {
+    _enter('end:$sessionId:${completed ? 'completed' : 'early'}');
+  }
+
+  @override
+  Future<List<QuitAlert>> alerts() async {
+    _enter(null);
+    final list = List.of(alertList)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  @override
+  Future<QuitAlert?> alert(String id) async {
+    _enter(null);
+    for (final a in alertList) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+
+  @override
+  Future<List<Reaction>> reactions(String alertId) async {
+    _enter(null);
+    return List.of(reactionsByAlert[alertId] ?? const []);
+  }
+
+  @override
+  Future<void> react(String alertId, ReactionKey key) async {
+    _enter('react:$alertId:${key.wire}');
+    final self = me;
+    if (self == null) return;
+    final list = reactionsByAlert.putIfAbsent(alertId, () => []);
+    list.removeWhere((r) => r.reactor.userId == self.userId);
+    list.add(
+      Reaction(
+        alertId: alertId,
+        reactor: self,
+        key: key,
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+}

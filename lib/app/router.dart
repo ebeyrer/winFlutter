@@ -8,6 +8,7 @@ import '../features/focus/ui/focus_entry_screen.dart';
 import '../features/focus/ui/focus_history_screen.dart';
 import '../features/focus/ui/focus_policies_screen.dart';
 import '../features/focus/ui/focus_policy_editor_screen.dart';
+import '../data/social/social_providers.dart';
 import '../features/projects/projects_screen.dart';
 import '../features/projects/secret_notes_screen.dart';
 import '../features/rollups/rollups_screen.dart';
@@ -15,6 +16,10 @@ import '../features/settings/settings_screen.dart';
 import '../features/settings/trackers/tracker_editor_screen.dart';
 import '../features/settings/trackers/trackers_screen.dart';
 import '../features/setup/setup_screen.dart';
+import '../features/social/ui/alert_detail_screen.dart';
+import '../features/social/ui/alerts_screen.dart';
+import '../features/social/ui/friends_screen.dart';
+import '../features/social/ui/username_screen.dart';
 import '../features/admin/admin_dashboard_screen.dart';
 import '../features/feedback/feedback_screen.dart';
 import '../features/notes/note_editor_screen.dart';
@@ -40,6 +45,20 @@ String? _safeRelativeLocationFromNextParam(String? nextParam) {
   if (uri.hasScheme || uri.hasAuthority) return null;
 
   return uri.toString();
+}
+
+/// Loads my social profile for the router.
+///
+/// The router waits for the load to finish. If the load fails, it returns
+/// [_profileUnknown] so that the router does not bounce the user.
+const _profileUnknown = Object();
+
+Future<Object?> _loadMyProfileForRouter(Ref ref) async {
+  try {
+    return await ref.read(myProfileProvider.future);
+  } catch (_) {
+    return _profileUnknown;
+  }
 }
 
 final _routerRefreshNotifierProvider = Provider<_RouterRefreshNotifier>((ref) {
@@ -89,9 +108,62 @@ final routerProvider = Provider<GoRouter>((ref) {
         return safeNext ?? '/today';
       }
 
+      // Social routes need a profile. Only the username screen is open.
+      // The redirect waits for the profile load, so a slow load does not
+      // send a user with a profile to the username screen.
+      final path = state.matchedLocation;
+      final isSocial = path == '/social' || path.startsWith('/social/');
+      if (isSocial && path != '/social/username') {
+        return _loadMyProfileForRouter(ref).then(
+          (profile) => profile == null ? '/social/username' : null,
+        );
+      }
+
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/social/username',
+        builder: (context, state) => UsernameScreen(
+          invitedBy: state.uri.queryParameters['invitedBy'],
+        ),
+      ),
+      GoRoute(
+        path: '/social/friends',
+        builder: (context, state) => FriendsScreen(
+          addUsername: state.uri.queryParameters['add'],
+        ),
+      ),
+      GoRoute(
+        path: '/social/alerts',
+        builder: (context, state) => const AlertsScreen(),
+        routes: [
+          GoRoute(
+            path: ':id',
+            builder: (context, state) => AlertDetailScreen(
+              alertId: state.pathParameters['id'] ?? '',
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        // Invite link. A user without a profile claims a username first.
+        path: '/add/:username',
+        redirect: (context, state) async {
+          final username = state.pathParameters['username'] ?? '';
+          final profile = await _loadMyProfileForRouter(ref);
+          final target = profile == null
+              ? Uri(
+                  path: '/social/username',
+                  queryParameters: {'invitedBy': username},
+                )
+              : Uri(
+                  path: '/social/friends',
+                  queryParameters: {'add': username},
+                );
+          return target.toString();
+        },
+      ),
       GoRoute(
         path: '/setup',
         builder: (context, state) => const SetupScreen(),

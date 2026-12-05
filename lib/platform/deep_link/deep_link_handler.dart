@@ -17,6 +17,7 @@ final pendingDeepLinkRouteProvider = StateProvider<String?>((ref) => null);
 class DeepLinkHandler {
   DeepLinkHandler(this._ref) {
     _setupChannel();
+    _readInitialRoute();
   }
 
   final Ref _ref;
@@ -32,5 +33,22 @@ class DeepLinkHandler {
         }
       }
     });
+  }
+
+  /// Ask native code for the link that launched the app.
+  ///
+  /// On a cold start, native code cannot call Dart yet. It keeps the route
+  /// until this call. Other platforms have no handler and return no route.
+  Future<void> _readInitialRoute() async {
+    try {
+      final route = await _channel.invokeMethod<String>('getInitialRoute');
+      if (route != null && route.isNotEmpty) {
+        _ref.read(pendingDeepLinkRouteProvider.notifier).state = route;
+      }
+    } on MissingPluginException {
+      // No native handler on this platform.
+    } on PlatformException {
+      // Best effort. A missing link must not stop the app.
+    }
   }
 }

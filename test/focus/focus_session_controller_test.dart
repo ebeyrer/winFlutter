@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:win_flutter/app/theme.dart' show sharedPreferencesProvider;
 import 'package:win_flutter/data/focus/focus_policy_repository.dart';
 import 'package:win_flutter/data/focus/focus_session_repository.dart';
 import 'package:win_flutter/domain/focus/app_identifier.dart';
@@ -9,8 +11,13 @@ import 'package:win_flutter/domain/focus/focus_session.dart';
 import 'package:win_flutter/features/focus/focus_policy_controller.dart';
 import 'package:win_flutter/features/focus/focus_providers.dart';
 import 'package:win_flutter/features/focus/focus_session_controller.dart';
+import 'package:win_flutter/data/social/social_providers.dart';
+import 'package:win_flutter/features/social/crew_preferences.dart';
+import 'package:win_flutter/features/social/crew_session_service.dart';
 import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
 import 'package:win_flutter/platform/notifications/notification_service.dart';
+
+import '../social/fake_social_repository.dart';
 
 void main() {
   test('startSession persists active and endSession moves it to history',
@@ -19,6 +26,7 @@ void main() {
     final sessions = _MemSessionRepo();
     final engine = _FakeEngine();
     final notifications = _FakeNotificationService();
+    final crew = _FakeCrewSessionService();
 
     final policy = FocusPolicy(
       id: 'p1',
@@ -38,6 +46,7 @@ void main() {
         focusSessionRepositoryProvider.overrideWithValue(sessions),
         restrictionEngineProvider.overrideWithValue(engine),
         notificationServiceProvider.overrideWithValue(notifications),
+        crewSessionServiceProvider.overrideWithValue(crew),
       ],
     );
     addTearDown(container.dispose);
@@ -54,6 +63,7 @@ void main() {
     expect(active, isNotNull);
     expect(sessions.active, isNotNull);
     expect(engine.started, true);
+    expect(crew.events, ['started:${active!.id}']);
 
     await container
         .read(activeFocusSessionProvider.notifier)
@@ -63,6 +73,10 @@ void main() {
     expect(sessions.active, isNull);
     expect(sessions.history, isNotEmpty);
     expect(engine.ended, true);
+    expect(crew.events, [
+      'started:${active.id}',
+      'ended:${active.id}:userEarlyExit',
+    ]);
   });
 
   test('startSession respects explicit endsAt', () async {
@@ -70,6 +84,7 @@ void main() {
     final sessions = _MemSessionRepo();
     final engine = _FakeEngine();
     final notifications = _FakeNotificationService();
+    final crew = _FakeCrewSessionService();
 
     final policy = FocusPolicy(
       id: 'p1',
@@ -89,6 +104,7 @@ void main() {
         focusSessionRepositoryProvider.overrideWithValue(sessions),
         restrictionEngineProvider.overrideWithValue(engine),
         notificationServiceProvider.overrideWithValue(notifications),
+        crewSessionServiceProvider.overrideWithValue(crew),
       ],
     );
     addTearDown(container.dispose);
@@ -109,6 +125,83 @@ void main() {
     expect(active?.plannedEndAt, endsAt);
     expect(engine.started, true);
   });
+
+  test('remote_stop_sends_one_early_exit', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final social = FakeSocialRepository();
+    final policies = _MemPolicyRepo();
+    final sessions = _MemSessionRepo();
+    final engine = _FakeEngine();
+
+    await policies.upsertPolicy(
+      FocusPolicy(
+        id: 'p1',
+        name: 'Policy',
+        allowedApps: const [
+          AppIdentifier(platform: AppPlatform.android, id: 'a'),
+        ],
+        friction: FocusFrictionSettings.defaults,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        focusPolicyRepositoryProvider.overrideWithValue(policies),
+        focusSessionRepositoryProvider.overrideWithValue(sessions),
+        restrictionEngineProvider.overrideWithValue(engine),
+        notificationServiceProvider
+            .overrideWithValue(_FakeNotificationService()),
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        socialRepositoryProvider.overrideWithValue(social),
+        crewTaskTitleReaderProvider.overrideWithValue(() => null),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(pendingCrewChoiceProvider.notifier).state =
+        const CrewChoice(memberIds: ['u2'], hideTaskName: false);
+    final notifier = container.read(activeFocusSessionProvider.notifier);
+    await container.read(activeFocusSessionProvider.future);
+    await notifier.startSession(
+      policyId: 'p1',
+      duration: const Duration(minutes: 25),
+    );
+    final id = container.read(activeFocusSessionProvider).valueOrNull!.id;
+
+    // The UI tap and the remote stop arrive at the same time.
+    await Future.wait([
+      notifier.endSession(reason: FocusSessionEndReason.userEarlyExit),
+      notifier.endSession(reason: FocusSessionEndReason.userEarlyExit),
+    ]);
+    await pumpEventQueue();
+
+    expect(social.calls.where((c) => c.startsWith('end:')), ['end:$id:early']);
+    expect(social.calls.first, 'start:$id');
+  });
+}
+
+class _FakeCrewSessionService implements CrewSessionService {
+  final List<String> events = [];
+
+  @override
+  Future<void> onSessionStarted(FocusSession s, {String? taskTitle}) async {
+    events.add('started:${s.id}');
+  }
+
+  @override
+  Future<void> onSessionEnded(
+    FocusSession s,
+    FocusSessionEndReason r,
+  ) async {
+    events.add('ended:${s.id}:${r.name}');
+  }
+
+  // The other members are not used by the controller.
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _MemPolicyRepo implements FocusPolicyRepository {

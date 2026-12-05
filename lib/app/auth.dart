@@ -32,6 +32,7 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
       AuthState.signedIn(
         isDemo: false,
         email: session.user.email,
+        userId: session.user.id,
         needsPasswordReset: needsPasswordReset,
       ),
     );
@@ -59,6 +60,7 @@ class AuthState {
     required this.isDemo,
     required this.needsSetup,
     required this.email,
+    required this.userId,
     required this.needsPasswordReset,
   });
 
@@ -66,11 +68,15 @@ class AuthState {
   final bool isDemo;
   final bool needsSetup;
   final String? email;
+
+  /// The Supabase user id. Null when signed out and in demo mode.
+  final String? userId;
   final bool needsPasswordReset;
 
   const AuthState.signedIn({
     required bool isDemo,
     String? email,
+    String? userId,
     bool needsPasswordReset = false,
   })
       : this._(
@@ -78,6 +84,7 @@ class AuthState {
           isDemo: isDemo,
           needsSetup: false,
           email: email,
+          userId: userId,
           needsPasswordReset: needsPasswordReset,
         );
 
@@ -87,6 +94,7 @@ class AuthState {
           isDemo: false,
           needsSetup: needsSetup,
           email: null,
+          userId: null,
           needsPasswordReset: false,
         );
 }

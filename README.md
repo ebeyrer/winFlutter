@@ -17,6 +17,7 @@ If you want the detailed product spec and scoring rules, start with `agentPrompt
 - **Setup**: [Demo vs Supabase mode](#demo-vs-supabase-mode), [Environment configuration](#environment-configuration), [Supabase](#supabase-setup)
 - **Assistant**: [AI Commands / Assistant](#ai-commands--assistant)
 - **Focus**: [Restriction engine (Focus / Dumb Phone Mode)](#restriction-engine-focus--dumb-phone-mode)
+- **Social**: [Social accountability](#social-accountability)
 - **Dev guide**: [Project structure](#project-structure), [Common commands](#common-commands), [Troubleshooting](#troubleshooting)
 - **Ops**: [Security & secrets](#security--secrets)
 
@@ -250,6 +251,56 @@ This feature is still evolving; expect behavior and UX to change as focus polici
 
 ---
 
+## Social accountability
+
+Friends can watch your focus sessions. If you quit early, they get a push message.
+
+### What it does
+- You choose a unique username (3 to 20 characters: `a-z`, `0-9`, `_`).
+- You add friends with a search, an invite link or a contacts match.
+- You pick a crew (a group of friends) before a focus session starts.
+- If you quit early, each crew member gets this push: "{name} quit focus {n} min early."
+- If no end report arrives 30 minutes after the planned end, each crew member gets this push: "{name} never checked in from focus." A job on the server (`detect_went_dark`) checks each minute. See section 6.2 of `docs/REMOTE_FOCUS_PUSH_SETUP.md`.
+- A crew member can answer a quit alert with one of 8 image reactions.
+- The push messages are visible APNs pushes. The version supports iOS only. Other platforms do nothing.
+
+### User flow
+1. Open **Settings**, then **Friends** (or **Alerts**) in the **Social** section. If you have no username yet, the app redirects you to the username screen. Choose a username.
+2. Add a friend. The friend accepts the request.
+3. Start a focus session. Pick the crew in the crew sheet and tap **Done**.
+4. While the app is in the foreground, it sends a heartbeat every 5 minutes. The server does not use the heartbeat for alerts.
+5. If you quit early, the crew gets the alert. Each member can send a reaction.
+6. You get a push when a friend reacts to your quit.
+
+### Where the code lives
+- `lib/features/social/` and `lib/features/social/ui/`: screens, crew picker, crew session service, contacts reader.
+- `lib/data/social/`: models, providers and the Supabase repository.
+- `lib/platform/push/`: push permission and tap routing.
+- `lib/platform/deep_link/`: invite link and Universal Link routing.
+- `ios/Runner/PushNotificationsPlugin.swift` and `ios/Runner/SceneDelegate.swift`: native push and link code.
+- `supabase/migrations/20261204_000001_social_graph.sql`, `20261204_000002_crew_sessions.sql`, `20261204_000003_social_push_triggers.sql`, `20261204_000004_went_dark_check_in.sql`: tables, RPCs, the `detect_went_dark` function (not scheduled) and the push triggers.
+- `supabase/functions/social_push/`: the Edge Function that sends the pushes.
+- `supabase/tests/`: pgTAP tests.
+- `web_invite/`: the invite web page and the `apple-app-site-association` file.
+- `tools/push_samples/quit_alert.apns` and `tools/gen_reaction_placeholders.py`: a test push and the placeholder art script.
+- `docs/superpowers/specs/2026-12-04-social-accountability-design.md`: the design.
+
+### Setup
+Follow section 6 of `docs/REMOTE_FOCUS_PUSH_SETUP.md`.
+
+### Placeholders that remain
+The owner must replace these values before release:
+- `INVITE_BASE_URL` (default `https://example.invalid/add/` in `lib/app/env.dart` and `assets/env.example`).
+- `applinks:example.invalid` in `ios/Runner/Runner.entitlements`.
+- `INVITE_DOMAIN` and `APP_STORE_URL` in `web_invite/index.html`.
+- The app ID in `web_invite/.well-known/apple-app-site-association`. It uses the dev bundle ID.
+- The 8 reaction images in `assets/reactions/`. They are placeholders.
+- The privacy policy. It must describe the contacts match.
+
+Some checks were never run: the pgTAP tests, the iOS build and the two-device test. Section 6 of `docs/REMOTE_FOCUS_PUSH_SETUP.md` lists them.
+
+---
+
 ## Project structure
 
 High-level layout:
@@ -258,7 +309,7 @@ High-level layout:
 - `lib/ui/`: shared UI primitives (scaffold, spacing, components)
 - `lib/assistant/`: assistant models/client/executor/matching
 - `lib/platform/`: platform abstractions and channels (restriction engine)
-- `supabase/functions/`: Supabase Edge Functions (assistant)
+- `supabase/functions/`: Supabase Edge Functions (assistant, remote focus push, social push)
 - `assets/`: local env + any bundled assets
 - `docs/`: assistant docs and implementation requirements
 - `test/`: unit/widget tests
