@@ -411,19 +411,19 @@ void main() {
     expect(repo.calls, ['start:$id', 'heartbeat:$id', 'end:$id:early']);
   });
 
-  test('end_orphaned_session_sends_an_early_exit', () async {
+  test('end_orphaned_session_lets_the_server_decide_the_reason', () async {
     await setUpContainer(initialPrefs: {'social.activeCrewSession': 's1'});
     expect(service().activeSessionId, 's1');
 
     await service().endOrphanedSession();
 
-    expect(repo.calls, ['end:s1:early']);
+    expect(repo.calls, ['end:s1:completed']);
     expect(service().activeSessionId, isNull);
     expect(prefs.getString('social.activeCrewSession'), isNull);
 
     // A second call does nothing.
     await service().endOrphanedSession();
-    expect(repo.calls, ['end:s1:early']);
+    expect(repo.calls, ['end:s1:completed']);
   });
 
   test('end_with_no_focus_session_ends_the_orphaned_crew_session', () async {
@@ -434,7 +434,7 @@ void main() {
     await controller.endSession(reason: FocusSessionEndReason.userEarlyExit);
     await pumpEventQueue();
 
-    expect(repo.calls, ['end:s1:early']);
+    expect(repo.calls, ['end:s1:completed']);
     expect(service().activeSessionId, isNull);
   });
 

@@ -236,14 +236,18 @@ class CrewSessionService {
     await _end(s.id, completed: r == FocusSessionEndReason.completed);
   }
 
-  /// Ends the active crew session as an early exit when no local focus
-  /// session exists (for example, the app stopped during a session).
+  /// Ends the active crew session when no local focus session exists (for
+  /// example, the app stopped during a session).
   ///
+  /// The service does not know the planned end of that session. Thus it
+  /// sends 'completed', and the server decides: an end more than 60 seconds
+  /// before the planned end becomes an early exit with an alert. An end after
+  /// the planned end makes no false "0 min early" alert.
   /// It does nothing if no crew session is active.
   Future<void> endOrphanedSession() async {
     final id = _activeId;
     if (id == null) return;
-    await _end(id, completed: false);
+    await _end(id, completed: true);
   }
 
   Future<void> _end(String id, {required bool completed}) async {
