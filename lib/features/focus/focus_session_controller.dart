@@ -7,9 +7,12 @@ import '../../data/focus/focus_policy_repository.dart';
 import '../../data/focus/focus_session_repository.dart';
 import '../../domain/focus/focus_friction.dart';
 import '../../domain/focus/focus_session.dart';
+import '../../domain/tasks/task.dart';
 import '../../platform/notifications/notification_service.dart';
 import '../../platform/restriction_engine/restriction_engine.dart';
 import 'focus_providers.dart';
+import '../today/today_controller.dart';
+import '../../utils/ymd_utils.dart';
 import '../social/crew_session_service.dart';
 
 final activeFocusSessionProvider =
@@ -28,6 +31,38 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
   FocusPolicyRepository get _policies =>
       ref.read(focusPolicyRepositoryProvider);
   RestrictionEngine get _engine => ref.read(restrictionEngineProvider);
+
+  String? _topTaskTitleForShield() {
+    try {
+      final ymd = formatYmd(DateTime.now());
+      final today = ref.read(todayControllerProvider(ymd));
+
+      final focusId = (today.focusTaskId ?? '').trim();
+      if (focusId.isNotEmpty) {
+        for (final t in today.tasks) {
+          if (t.id == focusId && !t.isDeleted && !t.completed) {
+            return t.title;
+          }
+        }
+      }
+
+      // Prefer the next incomplete Must‑Win.
+      for (final t in today.tasks) {
+        if (t.type == TaskType.mustWin && !t.isDeleted && !t.completed) {
+          return t.title;
+        }
+      }
+
+      // Fallback: any incomplete task.
+      for (final t in today.tasks) {
+        if (!t.isDeleted && !t.completed) return t.title;
+      }
+
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<FocusSession?> build() async {
@@ -88,6 +123,16 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
         emergencyUnlocksUsed: 0,
       );
 
+      try {
+        await _engine.syncShieldConfig(
+          topTaskTitle: _topTaskTitleForShield(),
+          sessionEndsAt: session.plannedEndAt,
+          isSessionActive: true,
+        );
+      } catch (_) {
+        // ignore: optional, best-effort
+      }
+
       await _engine.startSession(
         endsAt: session.plannedEndAt,
         allowedApps: policy.allowedApps,
@@ -110,6 +155,16 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
 
       return true;
     } catch (e, st) {
+      // Best-effort: clear any stale shield state if we failed to start.
+      try {
+        await _engine.syncShieldConfig(
+          topTaskTitle: null,
+          sessionEndsAt: null,
+          isSessionActive: false,
+        );
+      } catch (_) {
+        // ignore
+      }
       state = AsyncError(e, st);
       return false;
     }
@@ -122,6 +177,15 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
       _crewOrphanEnded();
       // Best-effort: still clear platform restrictions.
       await _engine.endSession();
+      try {
+        await _engine.syncShieldConfig(
+          topTaskTitle: null,
+          sessionEndsAt: null,
+          isSessionActive: false,
+        );
+      } catch (_) {
+        // ignore: optional, best-effort
+      }
       await _sessions.clearActiveSession();
       state = const AsyncData(null);
       return;
@@ -140,6 +204,15 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     state = const AsyncLoading<FocusSession?>().copyWithPrevious(state);
     state = await AsyncValue.guard(() async {
       await _engine.endSession();
+      try {
+        await _engine.syncShieldConfig(
+          topTaskTitle: null,
+          sessionEndsAt: null,
+          isSessionActive: false,
+        );
+      } catch (_) {
+        // ignore: optional, best-effort
+      }
 
       final ended = FocusSession(
         id: active.id,

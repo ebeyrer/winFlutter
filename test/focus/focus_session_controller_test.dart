@@ -285,6 +285,13 @@ class _FakeEngine implements RestrictionEngine {
   Future<void> configureApps() async {}
 
   @override
+  Future<void> syncShieldConfig({
+    required String? topTaskTitle,
+    required DateTime? sessionEndsAt,
+    required bool isSessionActive,
+  }) async {}
+
+  @override
   Future<void> startEmergencyException({required Duration duration}) async {}
 
   @override

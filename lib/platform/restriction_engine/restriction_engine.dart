@@ -29,6 +29,19 @@ abstract class RestrictionEngine {
   /// apply Screen Time shields. On Android this is a no-op.
   Future<void> configureApps();
 
+  /// Optional: sync data used by iOS custom Screen Time shields.
+  ///
+  /// iOS shield extensions run out-of-process and can only read local shared
+  /// storage (App Group). This allows Flutter to push the current session/task
+  /// headline content to the native layer.
+  ///
+  /// On non-iOS platforms this should be a no-op.
+  Future<void> syncShieldConfig({
+    required String? topTaskTitle,
+    required DateTime? sessionEndsAt,
+    required bool isSessionActive,
+  });
+
   /// Apply restrictions for the duration of the current session.
   ///
   /// The product model is allowlist-based (allowed apps), plus friction settings
