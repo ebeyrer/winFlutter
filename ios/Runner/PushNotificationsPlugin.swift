@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 private let iosPushAppGroupId = "group.com-wintheyear-winFlutter-dev"
 
@@ -17,6 +18,13 @@ final class PushNotificationsPlugin: NSObject, FlutterPlugin {
   private static let pendingCommandTimestampKey = "pending_remote_focus_command_timestamp"
 
   private static var channel: FlutterMethodChannel?
+
+  /// Route of a tapped social push that Flutter has not read yet.
+  private static var pendingNotificationRoute: String?
+
+  /// The delegate for the notification center. The center keeps a weak
+  /// reference only, so this property keeps the object alive.
+  private static var notificationDelegate: SocialNotificationDelegate?
 
   private static var defaults: UserDefaults? {
     UserDefaults(suiteName: iosPushAppGroupId)
@@ -39,6 +47,18 @@ final class PushNotificationsPlugin: NSObject, FlutterPlugin {
 
     case "getToken":
       result(PushNotificationsPlugin.defaults?.string(forKey: Self.tokenKey))
+
+    case "requestAlertPermission":
+      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) {
+        granted, _ in
+        DispatchQueue.main.async { result(granted) }
+      }
+
+    case "getPendingNotificationRoute":
+      // Return the route one time only. A later launch must not reuse it.
+      let route = PushNotificationsPlugin.pendingNotificationRoute
+      PushNotificationsPlugin.pendingNotificationRoute = nil
+      result(route)
 
     case "getPendingRemoteFocusCommandId":
       result(PushNotificationsPlugin.defaults?.string(forKey: Self.pendingCommandIdKey))
@@ -75,5 +95,87 @@ final class PushNotificationsPlugin: NSObject, FlutterPlugin {
       setPendingRemoteFocusCommandId(id)
     }
   }
+
+  // MARK: - Visible pushes (social)
+
+  /// Returns the route of a social push, or nil if the payload has no valid route.
+  /// A valid route is a non-empty string that starts with "/".
+  static func socialRoute(from userInfo: [AnyHashable: Any]) -> String? {
+    guard let route = userInfo["route"] as? String, route.hasPrefix("/") else { return nil }
+    return route
+  }
+
+  /// Puts the social delegate in front of the current notification center delegate.
+  /// Call this after Flutter sets its own delegate (after `super.didFinishLaunching`).
+  static func installNotificationCenterDelegate() {
+    let center = UNUserNotificationCenter.current()
+    if center.delegate is SocialNotificationDelegate { return }
+    let delegate = SocialNotificationDelegate(next: center.delegate)
+    notificationDelegate = delegate
+    center.delegate = delegate
+  }
+
+  static func handleNotificationTap(route: String) {
+    // If Flutter can receive the call, send it now. Otherwise keep the route
+    // for `getPendingNotificationRoute` (cold start). A delivered route is
+    // not kept, so a later read cannot open it again.
+    if let channel = channel {
+      pendingNotificationRoute = nil
+      channel.invokeMethod("onNotificationTap", arguments: ["route": route])
+    } else {
+      pendingNotificationRoute = route
+    }
+  }
 }
 
+/// Handles pushes that carry a `route` key. It passes all other notifications
+/// (for example local notifications) to the delegate that was set before.
+final class SocialNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+  private let next: UNUserNotificationCenterDelegate?
+
+  init(next: UNUserNotificationCenterDelegate?) {
+    self.next = next
+    super.init()
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    let userInfo = notification.request.content.userInfo
+    if PushNotificationsPlugin.socialRoute(from: userInfo) != nil {
+      completionHandler([.banner, .sound])
+      return
+    }
+    if let next = next,
+      next.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:)))
+    {
+      next.userNotificationCenter?(
+        center, willPresent: notification, withCompletionHandler: completionHandler)
+    } else {
+      completionHandler([])
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let userInfo = response.notification.request.content.userInfo
+    if let route = PushNotificationsPlugin.socialRoute(from: userInfo) {
+      PushNotificationsPlugin.handleNotificationTap(route: route)
+      completionHandler()
+      return
+    }
+    if let next = next,
+      next.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:)))
+    {
+      next.userNotificationCenter?(
+        center, didReceive: response, withCompletionHandler: completionHandler)
+    } else {
+      completionHandler()
+    }
+  }
+}

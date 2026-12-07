@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Social Accountability: Friends, Crews and Quit Alerts — Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<style>
+  :root {
+    --bg:#f7f2ea;--panel:#fffdf9;--panel-2:#f2ece2;--border:#e4dacb;
+    --text:#2f2b27;--muted:#79706a;--heading:#1f1b18;--accent:#c4562f;
+    --accent-2:#3e7d5b;--warn:#b07a16;--code-bg:#f4eee4;--chip:#efe6d8;
+    --tint-accent:rgba(196,86,47,.09);--tint-good:rgba(62,125,91,.11);
+    --tint-warn:rgba(176,122,22,.12);--tint-bad:rgba(190,60,60,.10);
+    --shadow:0 1px 2px rgba(60,40,20,.05),0 10px 30px -18px rgba(60,40,20,.25);
+    --serif:"Fraunces","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --sans:"Source Sans 3",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+    --measure:800px;                 /* prose column */
+    --wide:min(1440px,94vw);         /* structural blocks break out to this */
+  }
+  :root[data-vp-width="narrow"]{--wide:var(--measure)}
+  :root[data-vp-width="full"]{--wide:calc(100vw - 48px)}
+  @media (max-width:900px){:root{--wide:100%}}
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#1c1916;--panel:#262220;--panel-2:#2e2926;--border:#3d3631;
+      --text:#e7dfd4;--muted:#a3988c;--heading:#f7f1e9;--accent:#ea946e;
+      --accent-2:#8fcaa6;--warn:#e3b45e;--code-bg:#17140f;--chip:#352e29;
+      --tint-accent:rgba(234,148,110,.12);--tint-good:rgba(143,202,166,.12);
+      --tint-warn:rgba(227,180,94,.13);--tint-bad:rgba(240,141,141,.12);
+      --shadow:0 1px 2px rgba(0,0,0,.25),0 12px 32px -18px rgba(0,0,0,.6);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:17px/1.7 var(--sans);-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(1200px 500px at 50% -200px,var(--tint-accent),transparent 70%);
+    background-repeat:no-repeat}
+  .wrap{max-width:var(--wide);margin:0 auto;padding:64px 24px 140px}
+  /* everything is prose-width by default; blocks opt out and span the wide track */
+  .wrap>*{max-width:var(--measure);margin-left:auto;margin-right:auto}
+  header.doc{padding:8px 0 28px;margin-bottom:28px;border-bottom:2px solid var(--heading);
+    position:relative}
+  @media (max-width:640px){.wrap{padding:40px 16px 100px}header.doc h1{font-size:34px}}
+  header.doc h1{margin:0 0 18px;font:600 44px/1.1 var(--serif);color:var(--heading);
+    letter-spacing:-.02em;font-variation-settings:"opsz" 144}
+  .chips{display:flex;flex-wrap:wrap;gap:8px 10px}
+  .chip{background:var(--chip);color:var(--text);padding:5px 13px;border-radius:999px;
+    font-size:14px;line-height:1.4}
+  .chip b{color:var(--heading);font-weight:600}
+  nav.toc{background:var(--panel-2);border-radius:16px;padding:22px 28px;margin-bottom:44px}
+  nav.toc h2{margin:0 0 10px;font:italic 500 15px/1 var(--serif);color:var(--muted);
+    border:0;padding:0;text-transform:none;letter-spacing:0}
+  nav.toc h2::before{display:none}
+  nav.toc ol{margin:0;padding-left:22px;columns:2;column-gap:36px;font-size:15.5px}
+  nav.toc li::marker{color:var(--accent);font-weight:600}
+  nav.toc a{color:var(--heading);text-decoration:none}
+  nav.toc a:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+  h2{color:var(--heading);font:600 30px/1.2 var(--serif);margin:56px 0 16px;
+    padding:0;border:0;letter-spacing:-.015em}
+  h2::before{content:"";display:block;width:40px;height:3px;background:var(--accent);
+    border-radius:2px;margin-bottom:14px}
+  h3{color:var(--heading);font:600 21px/1.3 var(--serif);margin:32px 0 10px}
+  h4{color:var(--heading);font:600 16px/1.4 var(--sans);margin:22px 0 6px}
+  p{margin:14px 0}
+  a{color:var(--accent);text-underline-offset:3px}
+  strong{color:var(--heading)}
+  em{color:var(--text)}
+  ul,ol{padding-left:26px}
+  li{margin:6px 0}
+  li::marker{color:var(--accent)}
+  code{background:var(--code-bg);border-radius:6px;padding:2px 7px;
+    font:14px/1.5 var(--mono);color:var(--heading)}
+  pre{background:var(--code-bg);border-radius:14px;padding:18px 20px;overflow-x:auto;
+    margin:16px 0;box-shadow:inset 0 0 0 1px var(--border)}
+  pre code{background:none;border:0;padding:0;color:var(--text)}
+  blockquote.callout{margin:20px 0;padding:14px 20px 14px 22px;border:0;
+    border-left:4px solid var(--warn);background:var(--tint-warn);border-radius:0 14px 14px 0}
+  blockquote.callout p{margin:6px 0}
+  table{border-collapse:separate;border-spacing:0;width:100%;margin:18px 0;font-size:15px;
+    background:var(--panel);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+  th,td{border:0;border-bottom:1px solid var(--border);padding:10px 14px;text-align:left;vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  th{background:var(--panel-2);color:var(--heading);font-weight:600}
+  hr{border:0;height:3px;width:60px;margin:48px auto;background:var(--accent);border-radius:2px;opacity:.5}
+  ul.checklist{list-style:none;padding-left:4px}
+  .cb{color:var(--warn);margin-right:8px;font-size:16px}
+  .cb.done{color:var(--accent-2)}
+  footer.doc{margin-top:72px;color:var(--muted);font-size:13.5px;text-align:center;
+    font-style:italic;font-family:var(--serif)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="doc">
+<h1>Social Accountability: Friends, Crews and Quit Alerts — Design</h1>
+
+</header>
+<nav class="toc"><h2>Contents</h2><ol><li><a href="#1-intent">1. Intent</a></li><li><a href="#2-goals">2. Goals</a></li><li><a href="#3-non-goals-this-version">3. Non-goals (this version)</a></li><li><a href="#4-anti-goals">4. Anti-goals</a></li><li><a href="#5-constraints-and-current-state">5. Constraints and current state</a></li><li><a href="#6-approaches">6. Approaches</a></li><li><a href="#7-decided-design">7. Decided design</a></li><li><a href="#8-left-to-the-builder">8. Left to the builder</a></li><li><a href="#9-open-items-for-the-owner">9. Open items for the owner</a></li><li><a href="#10-later">10. Later</a></li></ol></nav>
+<p>Date: 2026-12-04<br>Status: Draft, for approval</p>
+<h2 id="1-intent">1. Intent</h2>
+<p>Win the Year has focus sessions ("Dumb Phone Mode"). Today, a user can quit a session early. The app adds friction before the quit (the shame delay and the clown cam), but the quit stays private.</p>
+<p>This feature makes an early quit social. Users sign up, connect with friends, and pick a "crew" before each session. If the user quits early, the app sends a push alert to each crew member. The crew can then react with an image. The fear of that alert is a social punishment that stops users from quitting early.</p>
+<p>The feature also has marketing value. Each quit alert and each invite link shows the app to new people.</p>
+<h2 id="2-goals">2. Goals</h2>
+<ul><li>A user can create a unique <code>@username</code>.</li><li>A user can find friends by username, by an invite link, and by a contacts match.</li><li>A user can send, accept, decline and remove friend requests.</li><li>Before a session, a user can pick a crew of friends. The crew is optional.</li><li>If the session ends early, each crew member gets a visible push alert.</li><li>A crew member can react to the alert with one image from a fixed app set. The user who quit gets each reaction as a push.</li><li>An invite link from a non-user opens the App Store. After sign-up, the new user gets a friend request with the inviter.</li></ul>
+<h2 id="3-non-goals-this-version">3. Non-goals (this version)</h2>
+<ul><li>SMS alerts to contacts who do not use the app. (Deferred. See section 10.)</li><li>Phone-number contacts match. (Deferred with SMS, because both need verified phone numbers and Twilio.)</li><li>Android push (FCM). The <code>user_devices.push_provider</code> column already permits <code>fcm</code> later.</li><li>User-uploaded images, selfie reactions, GIFs, or free-text comments.</li><li>A public feed, leaderboards or streak comparisons.</li><li>Alerts to all friends. Alerts go only to the session crew.</li></ul>
+<h2 id="4-anti-goals">4. Anti-goals</h2>
+<p>The feature fails, even if it works technically, if:</p>
+<ul><li>Friends mute the alerts because they get too many or the alerts are noise.</li><li>A user can quit early with no alert through a back door (an emergency unlock, a remote stop from the Mac, a force-quit of the app).</li><li>The app leaks private data: a full contacts list on the server, task names to people outside the crew, or which contacts use the app to a person who does not have those contacts.</li><li>The user-generated content in the feature triggers App Store moderation rules. (This is why reactions come from a fixed set only.)</li></ul>
+<h2 id="5-constraints-and-current-state">5. Constraints and current state</h2>
+<ul><li>Stack: Flutter, Riverpod, go_router, Supabase (Postgres with RLS, Edge Functions in Deno, Vault, <code>pg_net</code>).</li><li>Sign-in: email (password or magic link) in <code>lib/features/auth/auth_screen.dart</code>. There is no <code>profiles</code> table and no phone number.</li><li>Push: <code>user_devices</code> stores APNs tokens per user. The Edge Function <code>remote_focus_push</code> signs an APNs JWT and sends a <strong>silent</strong> push. A trigger (<code>notify_remote_focus_command</code>) calls it through <code>pg_net</code> with secrets from Vault. The new alerts reuse this pattern but send <strong>visible</strong> pushes.</li><li>Session end: <code>ActiveFocusSessionController.endSession(reason:)</code> in <code>lib/features/focus/focus_session_controller.dart</code>. Session history is local. The active session syncs to <code>focus_active_sessions</code>.</li><li>End reasons: <code>completed</code>, <code>userEarlyExit</code>, <code>emergencyException</code>, <code>engineFailure</code>. A remote stop from another device (<code>remote_focus_command_handler.dart</code>) ends with <code>userEarlyExit</code>.</li><li><code>emergencyException</code> is a temporary unlock inside a session (with a maximum per session). It is not an end of the session.</li><li>The quit gates (shame delay, clown cam) run in <code>lib/features/focus/ui/focus_dashboard_screen.dart</code> before the quit.</li><li>Focus restrictions (Screen Time Shield) are iOS-only.</li></ul>
+<h2 id="6-approaches">6. Approaches</h2>
+<table><thead><tr><th></th><th>Approach</th><th>Trade-off</th><th>Decision</th></tr></thead><tbody><tr><td>A</td><td>Supabase tables and RLS, a DB trigger, and an Edge Function that sends visible APNs pushes</td><td>Builds on the push path that exists. iOS-only push.</td><td><strong>Picked</strong></td></tr><tr><td>B</td><td>Same as A, but push through Firebase Cloud Messaging</td><td>Android is easier later. Adds Firebase and replaces APNs code that works.</td><td>Rejected</td></tr><tr><td>C</td><td>A hosted social service (Stream, OneSignal)</td><td>A second backend and a monthly cost for features that Supabase already gives.</td><td>Rejected</td></tr></tbody></table>
+<p>The user picked A.</p>
+<h2 id="7-decided-design">7. Decided design</h2>
+<h3>7.1 Profiles and usernames</h3>
+<ul><li>New table <code>profiles</code>: <code>user_id</code> (PK, FK to <code>auth.users</code>), <code>username</code> (unique, case-insensitive), <code>display_name</code>, <code>created_at</code>.</li><li>Username rules: 3–20 characters, lowercase letters, digits and <code>_</code>.</li><li>After sign-in, if the user has no profile, the app shows a "pick your username" screen. The user cannot use the social features until they pick one. The rest of the app works without a profile.</li></ul>
+<h3>7.2 Friends</h3>
+<ul><li>New table <code>friendships</code>: <code>requester_id</code>, <code>addressee_id</code>, <code>status</code> (<code>pending</code>, <code>accepted</code>, <code>declined</code>), timestamps. One row per pair.</li><li>A user can send, accept, decline, cancel and remove. A remove deletes the row.</li><li>A new friend request sends a visible push to the addressee.</li><li>A Friends screen shows: the friends list, incoming requests, outgoing requests, a username search, the "Share invite link" button and the "Find friends from contacts" button.</li></ul>
+<h3>7.3 Invite link</h3>
+<ul><li>Each user has an invite link of the form <code>https://&lt;domain&gt;/add/&lt;username&gt;</code>.</li><li>The "Share invite link" button opens the iOS share sheet.</li><li>If the app is installed, the link opens the app (iOS Universal Link) and shows the inviter's profile with an "Add friend" button.</li><li>If the app is not installed, the link opens a web page that sends the user to the App Store.</li><li>After a new user signs up through a link, the app sends a friend request from the new user to the inviter.</li></ul>
+<h3>7.4 Contacts match (email only)</h3>
+<ul><li>The user taps "Find friends from contacts". The app asks for contacts permission at that point, not before.</li><li>The app reads the email addresses from the contacts. It normalizes each email (trim, lowercase) and hashes it with SHA-256 on the device.</li><li>The app sends the hashes to an RPC function. The function compares them with the hashes of the sign-in emails of other users, and returns the matched profiles (username and display name only).</li><li>The server does not store the contact hashes.</li><li>The RPC has a rate limit. Use the <code>rate_limits</code> table that exists.</li></ul>
+<h3>7.5 Crew per session</h3>
+<ul><li>On the session start screen, a "Crew" row shows the selected friends: "3 friends will know if you quit."</li><li>The default crew is the crew from the last session. One tap opens a picker to change it.</li><li>A crew of zero is permitted. Then the session works as it does today, with no alert.</li><li>A per-session switch "Hide task name" removes the task name from the alert.</li><li>When the session starts, the app writes a <code>session_crews</code> row set: <code>session_id</code>, <code>owner_id</code>, <code>member_id</code>, <code>hide_task_name</code>, <code>task_title</code> (null if hidden), <code>planned_end_at</code>.</li></ul>
+<h3>7.6 Quit alert</h3>
+<ul><li>The alert fires when a session ends with <code>userEarlyExit</code>. This includes a remote stop from another device.</li><li>The alert also fires on each <code>emergencyException</code>, with an "emergency" label. If emergency unlocks send no alert, users will use them to quit.</li><li>The alert fires after the shame delay and the clown cam, when the quit is final.</li><li>On the alert, the app writes one <code>quit_alerts</code> row: <code>id</code>, <code>session_id</code>, <code>owner_id</code>, <code>kind</code> (<code>early_exit</code> or <code>emergency</code>), <code>minutes_left</code>, <code>task_title</code> (null if hidden), <code>created_at</code>.</li><li>A DB trigger on <code>quit_alerts</code> calls a new Edge Function <code>social_push</code>. The function sends a visible APNs push to each crew member device.</li><li>Push text example: "Evan quit focus 18 min early. Task: Write Q1 plan." For an emergency: "Evan used an emergency unlock. Task: Write Q1 plan."</li><li>A tap on the push opens the alert screen in the app.</li></ul>
+<h3>7.7 Reactions</h3>
+<ul><li>The alert screen shows the quit details and a grid of 8 reaction images.</li><li>A crew member taps one image to react. Each member can send one reaction per alert. A new tap replaces the old one.</li><li>New table <code>reactions</code>: <code>alert_id</code>, <code>reactor_id</code>, <code>reaction_key</code>, <code>created_at</code>. Unique on (<code>alert_id</code>, <code>reactor_id</code>).</li><li>An insert on <code>reactions</code> triggers the <code>social_push</code> function. The function sends a visible push to the user who quit: "Sam reacted to your quit 🤡" with the image name.</li><li>The images ship in the app as assets. The database stores only a <code>reaction_key</code> (for example <code>clown</code>, <code>sad_trophy</code>, <code>weak</code>).</li><li>Use placeholder art for the first build. The final art will replace it later.</li><li>The user who quit can see all reactions on their alert in an "Alerts" list.</li></ul>
+<h3>7.8 Security (RLS)</h3>
+<ul><li><code>profiles</code>: any signed-in user can read username and display name. Only the owner can write.</li><li><code>friendships</code>: only the two users in a row can read it. Only the requester can insert. Only the addressee can accept or decline. Either user can delete.</li><li><code>session_crews</code>: only the owner can insert, and only with accepted friends as members. The owner and the members can read.</li><li><code>quit_alerts</code>: only the owner can insert. The owner and the crew members of that session can read.</li><li><code>reactions</code>: only crew members of the alert session can insert, as themselves. The owner of the alert and the reactor can read.</li><li>The push function uses the service role key from Vault, as <code>remote_focus_push</code> does.</li></ul>
+<h2 id="8-left-to-the-builder">8. Left to the builder</h2>
+<ul><li>Exact table columns, indexes and the names of RLS policies.</li><li>Riverpod provider structure and file layout under <code>lib/features/social/</code>.</li><li>The UI layout of the Friends, Alerts and crew picker screens. Use the existing design system (<code>lib/ui/design_system.dart</code>).</li><li>Whether <code>social_push</code> is one function with a <code>type</code> field or two functions.</li><li>The text of empty states and error messages.</li><li>APNs payload details (category, sound, badge).</li><li>The test plan.</li></ul>
+<h2 id="9-open-items-for-the-owner">9. Open items for the owner</h2>
+<p>These need an answer from the owner before release (not before the plan):</p>
+<ul><li>The domain for the invite link and the Universal Links file (<code>apple-app-site-association</code>).</li><li>The final art for the 8 reaction images.</li><li>An update to the privacy policy for the contacts match.</li></ul>
+<h2 id="10-later">10. Later</h2>
+<ul><li>SMS alerts and SMS invites to contacts who do not use the app, through Twilio, with an opt-in text ("Reply YES") and A2P 10DLC registration.</li><li>Verified phone numbers and phone-number contacts match (shares the Twilio work).</li><li>Android push through FCM.</li></ul>
+<footer class="doc">Generated from <code>2026-12-04-social-accountability-design.md</code></footer>
+</div>
+</body>
+</html>

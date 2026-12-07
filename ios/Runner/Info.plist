@@ -105,5 +105,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSContactsUsageDescription</key>
+	<string>Win the Year checks which of your contacts use the app. Contacts are not stored.</string>
 </dict>
 </plist>

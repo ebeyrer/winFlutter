@@ -58,6 +58,23 @@ class MethodChannelRestrictionEngine implements RestrictionEngine {
   }
 
   @override
+  Future<void> syncShieldConfig({
+    required String? topTaskTitle,
+    required DateTime? sessionEndsAt,
+    required bool isSessionActive,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('syncShieldConfig', {
+        'topTaskTitle': topTaskTitle,
+        'sessionEndsAtMillis': sessionEndsAt?.millisecondsSinceEpoch,
+        'isSessionActive': isSessionActive,
+      });
+    } on MissingPluginException {
+      // No-op.
+    }
+  }
+
+  @override
   Future<void> startSession({
     required DateTime endsAt,
     required List<AppIdentifier> allowedApps,

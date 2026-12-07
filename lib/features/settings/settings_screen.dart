@@ -149,6 +149,25 @@ class SettingsScreen extends ConsumerWidget {
           onTap: () => context.go('/settings/trackers'),
         ),
 
+        // -- Social Section --
+        const SectionHeader(title: 'Social'),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.group_outlined),
+          title: const Text('Friends'),
+          subtitle: const Text('Accountability friends and requests'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go('/social/friends'),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.notifications_active_outlined),
+          title: const Text('Alerts'),
+          subtitle: const Text('Quit alerts and reactions'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go('/social/alerts'),
+        ),
+
         // -- Projects & Notes Section --
         const SectionHeader(title: 'Projects & Notes'),
         ListTile(

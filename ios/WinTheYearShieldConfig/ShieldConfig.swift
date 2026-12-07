@@ -47,14 +47,20 @@ public extension ShieldConfig {
     /// Attempts to load a shared configuration for the shield.
     /// Replace this stub with real loading from an App Group or other shared storage if available.
     static func load() -> ShieldConfig? {
-        // TODO: Integrate with your shared data source. For now, return a sensible default
-        // so the extension compiles and presents a coherent UI.
+        guard let taskData = ShieldTaskData.load(), taskData.isSessionActive else {
+            return nil
+        }
+
+        let headline = ShieldTaskData.cheekyHeadline()
+        let closer = ShieldTaskData.closerMessage()
+        let featuredTask = taskData.topTaskTitle.map { Task(title: $0) }
+
         return ShieldConfig(
-            currentHeadline: "Nice try.",
+            currentHeadline: headline,
             currentTaskIntro: "While you're here… how about tackling this next?",
-            currentCloser: "One step at a time. You've got this.",
-            featuredTask: Task(title: "Review today's top priority"),
-            incompleteTasks: [Task(title: "Plan tomorrow"), Task(title: "Log a win for today")]
+            currentCloser: closer,
+            featuredTask: featuredTask,
+            incompleteTasks: []
         )
     }
 }

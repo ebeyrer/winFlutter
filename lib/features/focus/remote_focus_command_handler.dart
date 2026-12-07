@@ -7,8 +7,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/auth.dart';
 import '../../app/supabase.dart';
 import '../../data/focus/remote_focus_command_repository.dart';
+import '../../data/social/social_models.dart';
+import '../../data/social/social_providers.dart';
 import '../../domain/focus/focus_session.dart';
+import '../../platform/notifications/notification_service.dart';
 import '../../platform/push/push_notification_service.dart';
+import '../social/crew_session_service.dart';
 import 'focus_providers.dart';
 import 'focus_session_controller.dart';
 
@@ -129,6 +133,7 @@ class RemoteFocusCommandHandler {
         }
 
         await repo.markCompleted(id);
+        unawaited(_notifyCrew());
         return;
       }
 
@@ -154,6 +159,34 @@ class RemoteFocusCommandHandler {
       }
     } finally {
       _processing = false;
+    }
+  }
+
+  /// Tells the user which crew watches the session that a remote start made.
+  Future<void> _notifyCrew() async {
+    try {
+      final session = _ref.read(activeFocusSessionProvider).valueOrNull;
+      if (session == null) return;
+      final crew =
+          await _ref.read(crewSessionServiceProvider).startedCrew(session.id);
+      if (crew == null || crew.isEmpty) return;
+
+      var friends = const <Profile>[];
+      try {
+        friends = await _ref.read(acceptedFriendsProvider.future);
+      } catch (_) {
+        // Use the count form.
+      }
+
+      await _ref.read(notificationServiceProvider).scheduleFocusSessionComplete(
+            notificationId: notificationIdForFocusSession('crew:${session.id}'),
+            endsAt: DateTime.now().add(const Duration(seconds: 1)),
+            title: 'Focus session started',
+            body: crewStartNotificationBody(crew, friends),
+            route: '/focus',
+          );
+    } catch (_) {
+      // Ignore. The notification is optional.
     }
   }
 }

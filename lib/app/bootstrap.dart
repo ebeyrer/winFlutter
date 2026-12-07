@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'env.dart';
@@ -8,6 +9,7 @@ import '../platform/notifications/notification_service.dart';
 import '../platform/deep_link/deep_link_handler.dart';
 import '../platform/push/push_notification_service.dart';
 import '../features/focus/remote_focus_command_handler.dart';
+import '../features/social/crew_session_service.dart';
 import '../data/tasks/tasks_providers.dart';
 import '../data/tasks/tasks_schema_detector.dart';
 
@@ -45,4 +47,13 @@ Future<void> bootstrap(ProviderContainer container) async {
 
   // Start listening for remote focus commands (iOS).
   container.read(remoteFocusCommandHandlerProvider);
+
+  // Crew sessions: send queued ends and resume the heartbeat (non-blocking).
+  unawaited(container.read(crewSessionServiceProvider).onAppStarted());
+  // The binding keeps this listener for the life of the app.
+  AppLifecycleListener(
+    onResume: () {
+      unawaited(container.read(crewSessionServiceProvider).onAppResumed());
+    },
+  );
 }

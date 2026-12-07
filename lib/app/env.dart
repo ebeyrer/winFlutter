@@ -8,11 +8,18 @@ class Env {
     required this.supabaseUrl,
     required this.supabaseAnonKey,
     required this.demoMode,
+    this.inviteBaseUrl = defaultInviteBaseUrl,
   });
+
+  /// The owner must replace this placeholder with the real invite domain.
+  static const String defaultInviteBaseUrl = 'https://example.invalid/add/';
 
   final String supabaseUrl;
   final String supabaseAnonKey;
   final bool demoMode;
+
+  /// The start of an invite link. The username follows it.
+  final String inviteBaseUrl;
 
   bool get isSupabaseConfigured =>
       supabaseUrl.trim().isNotEmpty && supabaseAnonKey.trim().isNotEmpty;
@@ -22,6 +29,7 @@ class Env {
     const urlDefine = String.fromEnvironment('SUPABASE_URL');
     const keyDefine = String.fromEnvironment('SUPABASE_ANON_KEY');
     const demoDefine = String.fromEnvironment('DEMO_MODE');
+    const inviteDefine = String.fromEnvironment('INVITE_BASE_URL');
 
     String dotenvGet(String key) {
       try {
@@ -42,10 +50,16 @@ class Env {
         : (dotenvGet('DEMO_MODE').isEmpty ? 'false' : dotenvGet('DEMO_MODE'));
     final demoMode = demoRaw.toLowerCase().trim() == 'true';
 
+    final inviteRaw =
+        inviteDefine.isNotEmpty ? inviteDefine : dotenvGet('INVITE_BASE_URL');
+    final inviteBaseUrl =
+        inviteRaw.trim().isEmpty ? defaultInviteBaseUrl : inviteRaw.trim();
+
     return Env(
       supabaseUrl: supabaseUrl,
       supabaseAnonKey: supabaseAnonKey,
       demoMode: demoMode,
+      inviteBaseUrl: inviteBaseUrl,
     );
   }
 }

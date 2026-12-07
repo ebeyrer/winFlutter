@@ -15,7 +15,16 @@ import UIKit
     //
     // Plugin registration is performed in SceneDelegate once the window's root
     // FlutterViewController exists.
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    let didFinish = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+
+    // Install the social delegate as the notification center delegate.
+    // It keeps the delegate that was set before, and it passes each
+    // notification with no social route to that delegate if one exists.
+    // The Flutter engine does not set this delegate (the app must do it).
+    // Thus the previous delegate is usually nil. Then the social delegate
+    // completes those notifications with no presentation and no action.
+    PushNotificationsPlugin.installNotificationCenterDelegate()
+    return didFinish
   }
 
   // MARK: - APNs (Push Notifications)
