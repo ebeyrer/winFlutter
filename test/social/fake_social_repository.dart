@@ -35,6 +35,7 @@ class FakeSocialRepository implements SocialRepository {
   String? lastStartTaskTitle;
   bool? lastStartHideTaskName;
   DateTime? lastStartPlannedEndAt;
+  DateTime? lastEndedAt;
 
   void _enter(String? call) {
     if (offline) throw const SocketException('offline');
@@ -169,8 +170,10 @@ class FakeSocialRepository implements SocialRepository {
   Future<void> endCrewSession(
     String sessionId, {
     required bool completed,
+    DateTime? endedAt,
   }) async {
     _enter('end:$sessionId:${completed ? 'completed' : 'early'}');
+    lastEndedAt = endedAt;
   }
 
   @override

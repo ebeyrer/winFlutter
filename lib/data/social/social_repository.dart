@@ -14,6 +14,8 @@ abstract interface class SocialRepository {
 
   /// Returns my friend edges. It hides declined requests that I received.
   /// It shows a declined request that I sent as pending.
+  ///
+  /// It hides a declined request that I cancelled.
   Future<List<FriendEdge>> friendEdges();
   Future<void> sendRequest(String userId);
   Future<void> respond(String friendshipId, {required bool accept});
@@ -32,7 +34,14 @@ abstract interface class SocialRepository {
     required bool hideTaskName,
   });
   Future<void> heartbeat(String sessionId);
-  Future<void> endCrewSession(String sessionId, {required bool completed});
+
+  /// Ends the crew session. [endedAt] is the time of the end on this device.
+  /// If it is null, the server uses the time when it gets the call.
+  Future<void> endCrewSession(
+    String sessionId, {
+    required bool completed,
+    DateTime? endedAt,
+  });
 
   /// Returns the alerts where I am owner or crew member, newest first.
   Future<List<QuitAlert>> alerts();

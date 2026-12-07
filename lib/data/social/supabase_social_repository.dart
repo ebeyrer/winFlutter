@@ -100,12 +100,14 @@ class SupabaseSocialRepository implements SocialRepository {
     final me = _requireUserId();
     final data = await _client
         .from('friendships')
-        .select('id,requester_id,addressee_id,status')
+        .select('id,requester_id,addressee_id,status,requester_cancelled')
         .order('created_at', ascending: false);
     final rows = _rows(data).where((r) {
       // A decline stays silent for the requester. The addressee does not see it.
+      // A declined request that the requester cancelled is not visible.
       final declined = r['status'] == 'declined';
-      return !(declined && r['addressee_id'] == me);
+      if (declined && r['addressee_id'] == me) return false;
+      return !(declined && r['requester_cancelled'] == true);
     }).toList();
     final profiles = await _profilesByIds(
       rows.map(
@@ -205,6 +207,8 @@ class SupabaseSocialRepository implements SocialRepository {
         'p_member_ids': memberIds,
         'p_task_title': hideTaskName ? null : taskTitle,
         'p_hide_task_name': hideTaskName,
+        // The server corrects the device clock with this value.
+        'p_client_now': DateTime.now().toUtc().toIso8601String(),
       },
     );
   }
@@ -221,12 +225,18 @@ class SupabaseSocialRepository implements SocialRepository {
   Future<void> endCrewSession(
     String sessionId, {
     required bool completed,
+    DateTime? endedAt,
   }) async {
     await _client.rpc<dynamic>(
       'end_crew_session',
       params: {
         'p_session_id': sessionId,
         'p_reason': completed ? 'completed' : 'early_exit',
+        if (endedAt != null) ...{
+          'p_ended_at': endedAt.toUtc().toIso8601String(),
+          // The server corrects the device clock with this value.
+          'p_client_now': DateTime.now().toUtc().toIso8601String(),
+        },
       },
     );
   }

@@ -345,24 +345,57 @@ void main() {
     expect(service().activeSessionId, isNull);
   });
 
-  test('failed_start_makes_no_heartbeat_and_no_end', () async {
+  test('start_with_unknown_result_is_retried_then_tracked', () async {
     await setUpContainer();
     container.read(pendingCrewChoiceProvider.notifier).state = _crew;
     repo.offline = true;
 
-    fakeAsync((async) {
-      service().onSessionStarted(session()).ignore();
-      async.flushMicrotasks();
-      repo.offline = false;
-      async.elapse(const Duration(minutes: 11));
-      service()
-          .onSessionEnded(session(), FocusSessionEndReason.userEarlyExit)
-          .ignore();
-      async.flushMicrotasks();
-    });
+    // Both attempts fail with a network error. The server can have saved
+    // the session, thus the service keeps it and sends the end.
+    await service().onSessionStarted(session());
+    expect(service().activeSessionId, 's1');
+    expect(await service().startedCrew('s1'), isNull);
 
+    repo.offline = false;
+    await service().onSessionEnded(
+      session(),
+      FocusSessionEndReason.userEarlyExit,
+    );
+
+    expect(repo.calls, ['end:s1:early']);
+  });
+
+  test('start_rejected_by_the_server_is_not_tracked', () async {
+    final rejecting = _StartErrorRepository(
+      const PostgrestException(message: 'invalid_planned_end', code: '22023'),
+    );
+    await setUpContainer(repository: rejecting);
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+
+    await service().onSessionStarted(session());
+    await service().onSessionEnded(
+      session(),
+      FocusSessionEndReason.userEarlyExit,
+    );
+
+    expect(rejecting.startAttempts, 1);
+    expect(service().activeSessionId, isNull);
     expect(repo.calls, isEmpty);
     expect(pendingEnds(), isEmpty);
+  });
+
+  test('start_with_a_gateway_error_is_retried', () async {
+    final failing = _StartErrorRepository(
+      const PostgrestException(message: 'Gateway Timeout', code: '504'),
+      failures: 1,
+    );
+    await setUpContainer(repository: failing);
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+
+    await service().onSessionStarted(session());
+
+    expect(failing.startAttempts, 2);
+    expect(await service().startedCrew('s1'), ['u2', 'u3']);
   });
 
   test('app_restart_resumes_heartbeat_and_sends_end', () async {
@@ -409,6 +442,67 @@ void main() {
     expect(container.read(activeFocusSessionProvider).valueOrNull, isNull);
     expect(sessions.history.first.endReason, FocusSessionEndReason.userEarlyExit);
     expect(repo.calls, ['start:$id', 'heartbeat:$id', 'end:$id:early']);
+  });
+
+  test('screen_time_never_authorized_does_not_end_session', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await setUpContainer();
+    engine.authorized = false;
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+    final controller = container.read(activeFocusSessionProvider.notifier);
+    await container.read(activeFocusSessionProvider.future);
+    final started = await controller.startSession(
+      policyId: 'p1',
+      duration: const Duration(minutes: 25),
+    );
+    expect(started, isTrue);
+    await pumpEventQueue();
+    final id = container.read(activeFocusSessionProvider).valueOrNull!.id;
+
+    await service().onAppResumed();
+    await pumpEventQueue();
+
+    expect(container.read(activeFocusSessionProvider).valueOrNull, isNotNull);
+    expect(repo.calls, ['start:$id', 'heartbeat:$id']);
+  });
+
+  test('end_sends_the_end_time', () async {
+    await setUpContainer();
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+    await service().onSessionStarted(session());
+
+    final before = DateTime.now().toUtc();
+    await service().onSessionEnded(
+      session(),
+      FocusSessionEndReason.userEarlyExit,
+    );
+
+    expect(repo.lastEndedAt, isNotNull);
+    expect(repo.lastEndedAt!.isBefore(before), isFalse);
+  });
+
+  test('queued_end_sends_the_original_end_time', () async {
+    // A whole second: the ISO text keeps the value exact.
+    final now = DateTime.now().toUtc();
+    final endedAt = DateTime.utc(now.year, now.month, now.day, now.hour)
+        .subtract(const Duration(hours: 1));
+    await setUpContainer(
+      initialPrefs: {
+        'social.pendingEnds': jsonEncode([
+          {
+            'id': 's1',
+            'completed': false,
+            'queuedAt': endedAt.toIso8601String(),
+          },
+        ]),
+      },
+    );
+
+    await service().onAppStarted();
+
+    expect(repo.calls, ['end:s1:early']);
+    expect(repo.lastEndedAt, endedAt);
   });
 
   test('end_orphaned_session_lets_the_server_decide_the_reason', () async {
@@ -470,7 +564,11 @@ void main() {
 
 class _RejectingRepository extends FakeSocialRepository {
   @override
-  Future<void> endCrewSession(String sessionId, {required bool completed}) {
+  Future<void> endCrewSession(
+    String sessionId, {
+    required bool completed,
+    DateTime? endedAt,
+  }) {
     throw const PostgrestException(message: 'session_not_found', code: 'P0002');
   }
 }
@@ -479,10 +577,46 @@ class _FailingEndRepository extends FakeSocialRepository {
   PostgrestException? endError;
 
   @override
-  Future<void> endCrewSession(String sessionId, {required bool completed}) {
+  Future<void> endCrewSession(
+    String sessionId, {
+    required bool completed,
+    DateTime? endedAt,
+  }) {
     final e = endError;
     if (e != null) throw e;
-    return super.endCrewSession(sessionId, completed: completed);
+    return super.endCrewSession(
+      sessionId,
+      completed: completed,
+      endedAt: endedAt,
+    );
+  }
+}
+
+/// The first [failures] start calls throw [error].
+class _StartErrorRepository extends FakeSocialRepository {
+  _StartErrorRepository(this.error, {this.failures = 1 << 30});
+
+  final Object error;
+  final int failures;
+  int startAttempts = 0;
+
+  @override
+  Future<void> startCrewSession({
+    required String sessionId,
+    required DateTime plannedEndAt,
+    required List<String> memberIds,
+    String? taskTitle,
+    required bool hideTaskName,
+  }) {
+    startAttempts++;
+    if (startAttempts <= failures) throw error;
+    return super.startCrewSession(
+      sessionId: sessionId,
+      plannedEndAt: plannedEndAt,
+      memberIds: memberIds,
+      taskTitle: taskTitle,
+      hideTaskName: hideTaskName,
+    );
   }
 }
 

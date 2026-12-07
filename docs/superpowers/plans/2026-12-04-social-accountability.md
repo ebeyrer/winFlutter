@@ -42,9 +42,9 @@
 
 ```
 supabase/migrations/
-  20261204_000001_social_graph.sql         # profiles, friendships, blocks, RPCs
-  20261204_000002_crew_sessions.sql        # crew_sessions, crew_members, quit_alerts, reactions, RPCs, cron
-  20261204_000003_social_push_triggers.sql # pg_net triggers -> social_push
+  20261204000001_social_graph.sql         # profiles, friendships, blocks, RPCs
+  20261204000002_crew_sessions.sql        # crew_sessions, crew_members, quit_alerts, reactions, RPCs, cron
+  20261204000003_social_push_triggers.sql # pg_net triggers -> social_push
 supabase/tests/
   social_graph_test.sql                    # pgTAP
   crew_sessions_test.sql                   # pgTAP
@@ -86,7 +86,7 @@ test/social/
 ### Task 1: Social graph schema (profiles, friendships, blocks)
 
 **Files:**
-- Create: `supabase/migrations/20261204_000001_social_graph.sql`
+- Create: `supabase/migrations/20261204000001_social_graph.sql`
 - Test: `supabase/tests/social_graph_test.sql`
 
 **Interfaces:**
@@ -139,7 +139,7 @@ Expected: all `social_graph_test.sql` tests PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add supabase/migrations/20261204_000001_social_graph.sql supabase/tests/social_graph_test.sql
+git add supabase/migrations/20261204000001_social_graph.sql supabase/tests/social_graph_test.sql
 git commit -m "feat(social): add profiles, friendships and blocks schema"
 ```
 
@@ -148,7 +148,7 @@ git commit -m "feat(social): add profiles, friendships and blocks schema"
 ### Task 2: Crew sessions, quit alerts, reactions and the went-dark job
 
 **Files:**
-- Create: `supabase/migrations/20261204_000002_crew_sessions.sql`
+- Create: `supabase/migrations/20261204000002_crew_sessions.sql`
 - Test: `supabase/tests/crew_sessions_test.sql`
 
 **Interfaces:**
@@ -210,7 +210,7 @@ Expected: all tests PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add supabase/migrations/20261204_000002_crew_sessions.sql supabase/tests/crew_sessions_test.sql
+git add supabase/migrations/20261204000002_crew_sessions.sql supabase/tests/crew_sessions_test.sql
 git commit -m "feat(social): add crew sessions, quit alerts, reactions and went-dark job"
 ```
 
@@ -220,7 +220,7 @@ git commit -m "feat(social): add crew sessions, quit alerts, reactions and went-
 
 **Files:**
 - Create: `supabase/functions/social_push/messages.ts`, `supabase/functions/social_push/messages_test.ts`, `supabase/functions/social_push/index.ts`
-- Create: `supabase/migrations/20261204_000003_social_push_triggers.sql`
+- Create: `supabase/migrations/20261204000003_social_push_triggers.sql`
 
 **Interfaces:**
 - Consumes: tables from Tasks 1–2; `user_devices`; Vault secrets `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`; APNs env vars (same names as `remote_focus_push`).
@@ -272,7 +272,7 @@ Expected: all PASS. Then run `supabase functions serve social_push` and `curl` i
 - [ ] **Step 6: Commit**
 
 ```bash
-git add supabase/functions/social_push supabase/migrations/20261204_000003_social_push_triggers.sql
+git add supabase/functions/social_push supabase/migrations/20261204000003_social_push_triggers.sql
 git commit -m "feat(social): send visible APNs pushes for requests, alerts and reactions"
 ```
 

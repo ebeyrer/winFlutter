@@ -119,7 +119,8 @@ class CrewSessionService {
         _engine = engine,
         _endFocusSessionEarly = endFocusSessionEarly,
         _activeKey = userScopedKey(activeSessionKey, userId),
-        _pendingEndsKey = userScopedKey(pendingEndsKey, userId) {
+        _pendingEndsKey = userScopedKey(pendingEndsKey, userId),
+        _screenTimeKey = userScopedKey(screenTimeAtStartKey, userId) {
     _activeId = prefs.getString(_activeKey);
   }
 
@@ -127,6 +128,10 @@ class CrewSessionService {
   /// Thus the queue of user A is sent only when user A is signed in.
   static const String activeSessionKey = 'social.activeCrewSession';
   static const String pendingEndsKey = 'social.pendingEnds';
+
+  /// True if Screen Time was authorized when the active crew session started.
+  /// Only then does a revoke end the session early.
+  static const String screenTimeAtStartKey = 'social.crewScreenTimeAtStart';
   static const Duration heartbeatInterval = Duration(minutes: 5);
 
   /// The service drops a queued end that is older than this.
@@ -141,10 +146,14 @@ class CrewSessionService {
   final Future<void> Function() _endFocusSessionEarly;
   final String _activeKey;
   final String _pendingEndsKey;
+  final String _screenTimeKey;
 
   /// The focus session id of the crew session that the server accepted.
   String? _activeId;
   List<String> _activeMemberIds = const [];
+
+  /// False if the service does not know whether the server saved the start.
+  bool _activeConfirmed = true;
   Timer? _heartbeat;
 
   String? _startingId;
@@ -182,40 +191,65 @@ class CrewSessionService {
             hideTaskName: c.hideTaskName,
           );
 
+      var confirmed = true;
       try {
         await start(choice);
       } catch (e) {
         if (!_isMemberNotAllowed(e)) {
-          // Do not retry other failures.
-          debugPrint('Crew session start failed: ${_describe(e)}');
-          return;
-        }
-        // A saved member is no longer an accepted friend (or a block exists).
-        // Keep only the accepted friends, save that crew and try once more.
-        try {
-          final edges = await repo.friendEdges();
-          final friends = {
-            for (final edge in edges)
-              if (edge.status == FriendStatus.accepted) edge.other.userId,
-          };
-          choice = CrewChoice(
-            memberIds: List.unmodifiable(
-              choice.memberIds.where(friends.contains),
-            ),
-            hideTaskName: choice.hideTaskName,
-          );
-          await prefs.save(choice);
-          if (choice.memberIds.isEmpty) return;
-          await start(choice);
-        } catch (e) {
-          debugPrint('Crew session start failed: ${_describe(e)}');
-          return;
+          if (_isServerRejection(e)) {
+            // The server rejected the start and saved nothing.
+            debugPrint('Crew session start failed: ${_describe(e)}');
+            return;
+          }
+          // The result is not known (for example, a timeout). The server can
+          // have saved the session. start_crew_session is idempotent, thus
+          // send it again one time.
+          try {
+            await start(choice);
+          } catch (e) {
+            if (_isServerRejection(e)) {
+              debugPrint('Crew session start failed: ${_describe(e)}');
+              return;
+            }
+            // The result is still not known. Keep the session, so that the
+            // end goes to the server. If the server has no session, it
+            // rejects the end with P0002, and the service drops the end.
+            debugPrint('Crew session start not confirmed: ${_describe(e)}');
+            confirmed = false;
+          }
+        } else {
+          // A saved member is no longer an accepted friend (or a block exists).
+          // Keep only the accepted friends, save that crew and try once more.
+          try {
+            final edges = await repo.friendEdges();
+            final friends = {
+              for (final edge in edges)
+                if (edge.status == FriendStatus.accepted) edge.other.userId,
+            };
+            choice = CrewChoice(
+              memberIds: List.unmodifiable(
+                choice.memberIds.where(friends.contains),
+              ),
+              hideTaskName: choice.hideTaskName,
+            );
+            await prefs.save(choice);
+            if (choice.memberIds.isEmpty) return;
+            await start(choice);
+          } catch (e) {
+            debugPrint('Crew session start failed: ${_describe(e)}');
+            return;
+          }
         }
       }
 
       _activeId = s.id;
       _activeMemberIds = List.unmodifiable(choice.memberIds);
+      _activeConfirmed = confirmed;
       await _prefs.setString(_activeKey, s.id);
+      await _prefs.setBool(
+        _screenTimeKey,
+        await _screenTimeAuthorized() == true,
+      );
       _startHeartbeat();
     } catch (e) {
       debugPrint('Crew session start failed: ${_describe(e)}');
@@ -224,10 +258,11 @@ class CrewSessionService {
 
   /// Returns the crew member ids if the crew session of [sessionId] started.
   ///
-  /// It waits for a start that is in progress.
+  /// It waits for a start that is in progress. It returns null if the
+  /// server did not confirm the start.
   Future<List<String>?> startedCrew(String sessionId) async {
     if (_startingId == sessionId) await _starting;
-    if (_activeId != sessionId) return null;
+    if (_activeId != sessionId || !_activeConfirmed) return null;
     return _activeMemberIds;
   }
 
@@ -255,25 +290,29 @@ class CrewSessionService {
       // Check and clear in one synchronous step. Thus a second call for the
       // same session does nothing.
       if (_activeId == null || _activeId != id) return;
+      // The real end time. A later retry sends this time, not its own time.
+      final endedAt = DateTime.now().toUtc();
       _activeId = null;
       _activeMemberIds = const [];
+      _activeConfirmed = true;
       _heartbeat?.cancel();
       _heartbeat = null;
       await _prefs.remove(_activeKey);
+      await _prefs.remove(_screenTimeKey);
 
       final repo = _repository();
       if (repo == null) {
-        await _enqueueEnd(id, completed);
+        await _enqueueEnd(id, completed, endedAt);
         return;
       }
       try {
-        await repo.endCrewSession(id, completed: completed);
+        await repo.endCrewSession(id, completed: completed, endedAt: endedAt);
       } catch (e) {
         if (_isPermanentEndError(e)) {
           debugPrint('Crew session end rejected: ${_describe(e)}');
           return;
         }
-        await _enqueueEnd(id, completed);
+        await _enqueueEnd(id, completed, endedAt);
       }
     } catch (e) {
       debugPrint('Crew session end failed: ${_describe(e)}');
@@ -303,13 +342,26 @@ class CrewSessionService {
     }
   }
 
+  /// True only if Screen Time was authorized when the crew session started
+  /// and it is not authorized now.
+  ///
+  /// A session can start with no Screen Time authorization. Such a session
+  /// must not end on each resume.
   Future<bool> _screenTimeRevoked() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+    if (_prefs.getBool(_screenTimeKey) != true) return false;
+    return await _screenTimeAuthorized() == false;
+  }
+
+  /// Returns the Screen Time authorization, or null if this platform has no
+  /// Screen Time or the read fails.
+  Future<bool?> _screenTimeAuthorized() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
     try {
       final permissions = await _engine().getPermissions();
-      return permissions.isSupported && !permissions.isAuthorized;
+      if (!permissions.isSupported) return null;
+      return permissions.isAuthorized;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
@@ -370,9 +422,9 @@ class CrewSessionService {
     );
   }
 
-  Future<void> _enqueueEnd(String id, bool completed) async {
+  Future<void> _enqueueEnd(String id, bool completed, DateTime endedAt) async {
     final ends = _readPendingEnds()..removeWhere((e) => e.id == id);
-    ends.add(_PendingEnd(id, completed, DateTime.now().toUtc()));
+    ends.add(_PendingEnd(id, completed, endedAt.toUtc()));
     await _writePendingEnds(ends);
   }
 
@@ -387,7 +439,11 @@ class CrewSessionService {
             DateTime.now().toUtc().difference(end.queuedAt) > pendingEndMaxAge;
         if (!expired) {
           try {
-            await repo.endCrewSession(end.id, completed: end.completed);
+            await repo.endCrewSession(
+              end.id,
+              completed: end.completed,
+              endedAt: end.queuedAt,
+            );
           } catch (e) {
             // Keep the end for the next try, unless a retry cannot succeed.
             if (!_isPermanentEndError(e)) continue;
@@ -426,6 +482,15 @@ class CrewSessionService {
         e.message.contains('member_not_allowed');
   }
 
+  /// True if the server answered with an error. Then it saved nothing.
+  ///
+  /// A network error, a timeout or an HTTP 5xx status from the gateway is
+  /// false: the server can have saved the change.
+  static bool _isServerRejection(Object e) {
+    if (e is! PostgrestException) return false;
+    return !RegExp(r'^5\d\d$').hasMatch(e.code ?? '');
+  }
+
   /// Describes an error with no personal data.
   static String _describe(Object e) {
     if (e is PostgrestException) return 'PostgrestException(${e.code})';
@@ -439,6 +504,7 @@ class _PendingEnd {
   final String id;
   final bool completed;
 
-  /// The time (UTC) when the service put the end in the queue.
+  /// The time (UTC) of the end. The service sends it as the end time, and
+  /// it uses it for the maximum age of the queue.
   final DateTime queuedAt;
 }

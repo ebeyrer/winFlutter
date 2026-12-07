@@ -161,9 +161,9 @@ The feature sends visible pushes. It does not use silent pushes.
 ### 6.1 Apply the three migrations
 
 The migrations are:
-- `supabase/migrations/20261204_000001_social_graph.sql`
-- `supabase/migrations/20261204_000002_crew_sessions.sql`
-- `supabase/migrations/20261204_000003_social_push_triggers.sql`
+- `supabase/migrations/20261204000001_social_graph.sql`
+- `supabase/migrations/20261204000002_crew_sessions.sql`
+- `supabase/migrations/20261204000003_social_push_triggers.sql`
 
 1. Link the repo (see section 0).
 2. Run `supabase db push`.
@@ -178,7 +178,7 @@ At the first `supabase db reset` (or `db push`), make sure that the CLI accepts 
 
 ### 6.2 The `detect_went_dark` job (check-in rule)
 
-The migration `20261204_000004_went_dark_check_in.sql` enables `pg_cron` and schedules the job `detect_went_dark` each minute.
+The migration `20261204000004_went_dark_check_in.sql` enables `pg_cron` and schedules the job `detect_went_dark` each minute.
 
 Rule: if a crew session has no end report 30 minutes after its planned end, the crew gets "NAME never checked in from focus." This catches a deleted app, a sign-out, Screen Time access that is off, and a phone that stays offline.
 
@@ -369,7 +369,7 @@ Once all of the above are done, inserting a `remote_focus_commands` row for that
 
 Social accountability (section 6):
 
-- [ ] Four social migrations applied; the CLI accepted the `20261204_00000N` file names
+- [ ] Five social migrations applied (`20261204000001` to `20261204000005`). Each file has a unique version.
 - [ ] Job `detect_went_dark` is active (section 6.2)
 - [ ] `social_push` deployed: `supabase functions deploy social_push`
 - [ ] pgTAP tests pass: `supabase test db`

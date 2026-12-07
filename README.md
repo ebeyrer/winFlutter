@@ -278,7 +278,7 @@ Friends can watch your focus sessions. If you quit early, they get a push messag
 - `lib/platform/push/`: push permission and tap routing.
 - `lib/platform/deep_link/`: invite link and Universal Link routing.
 - `ios/Runner/PushNotificationsPlugin.swift` and `ios/Runner/SceneDelegate.swift`: native push and link code.
-- `supabase/migrations/20261204_000001_social_graph.sql`, `20261204_000002_crew_sessions.sql`, `20261204_000003_social_push_triggers.sql`, `20261204_000004_went_dark_check_in.sql`: tables, RPCs, the `detect_went_dark` function (not scheduled) and the push triggers.
+- `supabase/migrations/20261204000001_social_graph.sql`, `20261204000002_crew_sessions.sql`, `20261204000003_social_push_triggers.sql`, `20261204000004_went_dark_check_in.sql`: tables, RPCs, the `detect_went_dark` function (not scheduled) and the push triggers.
 - `supabase/functions/social_push/`: the Edge Function that sends the pushes.
 - `supabase/tests/`: pgTAP tests.
 - `web_invite/`: the invite web page and the `apple-app-site-association` file.
