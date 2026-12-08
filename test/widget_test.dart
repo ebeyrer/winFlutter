@@ -5,6 +5,7 @@
 // gestures. You can also use WidgetTester to find child widgets in the widget
 // tree, read text, and verify that the values of widget properties are correct.
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,7 +34,14 @@ void main() {
     await tester.pumpAndSettle();
 
     // App defaults to the Today screen (demo mode avoids auth/setup redirects).
-    // Today screen reliably includes the Quick add input.
-    expect(find.bySemanticsLabel('What’s the task?'), findsWidgets);
+    // Today screen reliably includes the Quick add input. The input can be
+    // below the first screen, so scroll to it.
+    final quickAdd = find.bySemanticsLabel('What’s the task?');
+    await tester.scrollUntilVisible(
+      quickAdd,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(quickAdd, findsWidgets);
   });
 }

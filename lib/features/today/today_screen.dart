@@ -863,19 +863,26 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextField(
-                          controller: _quickAddController,
-                          focusNode: _quickAddFocus,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _submitQuickAdd(controller),
-                          enabled: !_quickAddInFlight,
-                          decoration: InputDecoration(
-                            labelText: 'What’s the task?',
-                            hintText: 'e.g. Send the invoice',
-                            // The add action sits in the field, like a
-                            // message composer. The Voice button then
-                            // does not cover it.
-                            suffixIcon: Padding(
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _quickAddController,
+                                focusNode: _quickAddFocus,
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) => _submitQuickAdd(controller),
+                                enabled: !_quickAddInFlight,
+                                decoration: const InputDecoration(
+                                  labelText: 'What’s the task?',
+                                  hintText: 'e.g. Send the invoice',
+                                ),
+                              ),
+                            ),
+                            // The add action sits next to the field, like a
+                            // message composer. The Voice button then does
+                            // not cover it.
+                            Padding(
                               padding: const EdgeInsets.all(AppSpace.s4),
                               child: _quickAddInFlight
                                   ? const Padding(
@@ -895,7 +902,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                       icon: const Icon(Icons.arrow_upward),
                                     ),
                             ),
-                          ),
+                          ],
                         ),
                         Gap.h12,
                         Wrap(
