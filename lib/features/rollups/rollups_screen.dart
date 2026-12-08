@@ -1,57 +1,44 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../app/errors.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/components/empty_state_card.dart';
+import '../../ui/components/error_state.dart';
 import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
-import 'rollups_controller.dart';
+import '../../utils/ymd_utils.dart';
+import '../score/day_score.dart';
+import 'progress_providers.dart';
+import 'progress_stats.dart';
+import 'results_year_grid.dart';
 
-class RollupsScreen extends ConsumerStatefulWidget {
+/// The Progress screen: streaks, W–L counts and the year of results.
+class RollupsScreen extends ConsumerWidget {
   const RollupsScreen({super.key});
 
   @override
-  ConsumerState<RollupsScreen> createState() => _RollupsScreenState();
-}
-
-class _RollupsScreenState extends ConsumerState<RollupsScreen> {
-  var _range = RollupRange.week;
-
-  @override
-  Widget build(BuildContext context) {
-    final async = ref.watch(rollupsProvider(_range));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final todayYmd = formatYmd(DateTime.now());
+    final async = ref.watch(progressStatsProvider(todayYmd));
 
     return AppScaffold(
-      title: 'Rollups',
+      title: 'Progress',
       children: [
-        const SectionHeader(title: 'Range'),
-        SegmentedButton<RollupRange>(
-          segments: const [
-            ButtonSegment(value: RollupRange.week, label: Text('Week')),
-            ButtonSegment(value: RollupRange.month, label: Text('Month')),
-            ButtonSegment(value: RollupRange.year, label: Text('Year')),
-          ],
-          selected: {_range},
-          onSelectionChanged: (s) => setState(() => _range = s.first),
-        ),
-        Gap.h16,
         async.when(
-          data: (data) => _RollupsBody(data: data),
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.s16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Couldn’t load rollups',
-                      style: Theme.of(context).textTheme.titleMedium,),
-                  Gap.h8,
-                  Text('$e', style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
-            ),
+          data: (stats) => ProgressView(
+            stats: stats,
+            onGoToToday: () => context.go('/today'),
+          ),
+          loading: () => const Padding(
+            padding: EdgeInsets.all(AppSpace.s24),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (e, _) => ErrorState(
+            title: 'Couldn’t load your progress',
+            message: friendlyError(e),
+            onRetry: () => ref.invalidate(progressDayResultsProvider),
           ),
         ),
       ],
@@ -59,147 +46,169 @@ class _RollupsScreenState extends ConsumerState<RollupsScreen> {
   }
 }
 
-class _RollupsBody extends StatelessWidget {
-  const _RollupsBody({required this.data});
+/// The view of the Progress screen. Tests use it with fixed stats.
+class ProgressView extends StatelessWidget {
+  const ProgressView({super.key, required this.stats, this.onGoToToday});
 
-  final RollupsData data;
+  final ProgressStats stats;
+  final VoidCallback? onGoToToday;
 
   @override
   Widget build(BuildContext context) {
-    final hasAnyActivity = data.breakdown.any((d) =>
-        d.mustWinTotal > 0 || d.niceToDoTotal > 0 || d.habitsTotal > 0,);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _RollupSummaryCard(data: data),
-        Gap.h16,
-        const SectionHeader(title: 'Chart'),
-        _RollupBarChart(
-          values: data.chartValues,
-          labels: data.chartLabels,
-        ),
-        Gap.h16,
-        const SectionHeader(title: 'Daily breakdown'),
-        if (!hasAnyActivity)
-          const EmptyStateCard(
-            icon: Icons.insights,
-            title: 'No activity in this range',
-            description:
-                'Add a few Must‑Wins, Nice‑to‑Dos, or Habits and your rollups will appear here.',
+        if (stats.isEmpty)
+          EmptyStateCard(
+            icon: Icons.flag_outlined,
+            title: 'Your first W shows here.',
+            description: 'Finish every Must-Win on a day to win it.',
+            ctaLabel: onGoToToday == null ? null : 'Go to Today',
+            onCtaPressed: onGoToToday,
           )
-        else
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
-              child: Column(
-                children: [
-                  for (final d in data.breakdown) _RollupDayTile(day: d),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _RollupSummaryCard extends StatelessWidget {
-  const _RollupSummaryCard({required this.data});
-  final RollupsData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final start = DateTime.tryParse(data.window.startYmd);
-    final end = DateTime.tryParse(data.window.endYmd);
-    final rangeLabel = (start != null && end != null)
-        ? '${DateFormat('MMM d').format(start)} – ${DateFormat('MMM d').format(end)}'
-        : '${data.window.startYmd} – ${data.window.endYmd}';
-
-    final delta = data.deltaPercent;
-    final deltaText = delta == 0 ? '±0' : (delta > 0 ? '+$delta' : '$delta');
-    final scheme = Theme.of(context).colorScheme;
-
-    final deltaColor = delta > 0
-        ? scheme.primary
-        : delta < 0
-            ? scheme.error
-            : scheme.onSurfaceVariant;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.s16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${data.range.label} average',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            Gap.h4,
-            Text(rangeLabel, style: Theme.of(context).textTheme.bodySmall),
-            Gap.h12,
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '${data.averagePercent}%',
-                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+        else ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _StatTile(
+                  label: 'Current streak',
+                  value: '${stats.currentStreak}',
+                  detail: _days(stats.currentStreak),
+                  semanticsLabel:
+                      'Current streak: ${_days(stats.currentStreak, long: true)}',
                 ),
-                Gap.w12,
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'vs prev: $deltaText',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleSmall
-                        ?.copyWith(color: deltaColor),
-                  ),
+              ),
+              Gap.w12,
+              Expanded(
+                child: _StatTile(
+                  label: 'Best streak',
+                  value: '${stats.bestStreak}',
+                  detail: _days(stats.bestStreak),
+                  semanticsLabel:
+                      'Best streak: ${_days(stats.bestStreak, long: true)}',
+                ),
+              ),
+            ],
+          ),
+          Gap.h12,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _RecordTile(
+                  label: 'This month',
+                  wins: stats.monthWins,
+                  losses: stats.monthLosses,
+                ),
+              ),
+              Gap.w12,
+              Expanded(
+                child: _RecordTile(
+                  label: 'This year',
+                  wins: stats.yearWins,
+                  losses: stats.yearLosses,
+                ),
+              ),
+            ],
+          ),
+        ],
+        Gap.h24,
+        SectionHeader(title: '${stats.today.year}'),
+        Card(
+          // Keep the grid label and the today line as two nodes.
+          semanticContainer: false,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.s16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ResultsYearGrid(stats: stats),
+                Gap.h12,
+                Text(
+                  _todayLine(stats.todayTally),
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
+  }
+
+  static String _days(int n, {bool long = false}) {
+    final unit = n == 1 ? 'day' : 'days';
+    return long ? '$n $unit' : unit;
+  }
+
+  static String _todayLine(DayTally t) {
+    switch (t.todayState) {
+      case DayState.won:
+        return 'Today: W. All Must-Wins are done.';
+      case DayState.noPlan:
+        return 'Today: no Must-Wins yet.';
+      case DayState.open:
+      case DayState.lost:
+        final noun = t.total == 1 ? 'Must-Win' : 'Must-Wins';
+        return 'Today: ${t.done} of ${t.total} $noun done.';
+    }
   }
 }
 
-class _RollupBarChart extends StatelessWidget {
-  const _RollupBarChart({required this.values, required this.labels});
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.label,
+    required this.value,
+    required this.detail,
+    required this.semanticsLabel,
+  });
 
-  final List<int> values; // 0..100
-  final List<String> labels;
+  final String label;
+  final String value;
+  final String detail;
+  final String semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    const height = 110.0;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.s16),
-        child: SizedBox(
-          height: height,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      container: true,
+      label: semanticsLabel,
+      excludeSemantics: true,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.s16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (var i = 0; i < values.length; i++)
-                Expanded(
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: AppSpace.s4),
-                    child: _Bar(
-                      value: values[i],
-                      label: (i < labels.length) ? labels[i] : '',
-                      fill: scheme.primary,
-                      track: scheme.surfaceContainerHighest.withOpacity(0.5),
+              Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              Gap.h8,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    value,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
+                  Gap.w4,
+                  Text(
+                    detail,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -208,86 +217,56 @@ class _RollupBarChart extends StatelessWidget {
   }
 }
 
-class _Bar extends StatelessWidget {
-  const _Bar({
-    required this.value,
+class _RecordTile extends StatelessWidget {
+  const _RecordTile({
     required this.label,
-    required this.fill,
-    required this.track,
+    required this.wins,
+    required this.losses,
   });
 
-  final int value;
   final String label;
-  final Color fill;
-  final Color track;
+  final int wins;
+  final int losses;
 
   @override
   Widget build(BuildContext context) {
-    final v = value.clamp(0, 100);
-    final barHeight = 78.0 * (v / 100.0);
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: double.infinity,
-                height: 78,
-                color: track,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Container(
-                    height: barHeight,
-                    color: fill.withOpacity(v == 0 ? 0.25 : 1),
-                  ),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final rate = ProgressStats.winRate(wins, losses);
+    final rateText = rate == null ? 'No results yet' : '$rate% won';
+    return Semantics(
+      container: true,
+      label: '$label: $wins W, $losses L. $rateText.',
+      excludeSemantics: true,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.s16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
-            ),
+              Gap.h8,
+              Text(
+                '$wins–$losses',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Gap.h4,
+              Text(
+                rateText,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
-        Gap.h8,
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    );
-  }
-}
-
-class _RollupDayTile extends StatelessWidget {
-  const _RollupDayTile({required this.day});
-  final RollupDayBreakdown day;
-
-  @override
-  Widget build(BuildContext context) {
-    final dt = DateTime.tryParse(day.ymd);
-    final title = dt == null ? day.ymd : DateFormat('EEE, MMM d').format(dt);
-
-    final parts = <String>[];
-    if (day.mustWinTotal > 0) {
-      parts.add('Must‑Wins ${day.mustWinDone}/${day.mustWinTotal}');
-    }
-    if (day.niceToDoTotal > 0) {
-      parts.add('Nice‑to‑Dos ${day.niceToDoDone}/${day.niceToDoTotal}');
-    }
-    if (day.habitsTotal > 0) {
-      parts.add('Habits ${day.habitsDone}/${day.habitsTotal}');
-    }
-
-    return ListTile(
-      dense: true,
-      title: Text(title),
-      subtitle: parts.isEmpty ? const Text('No items') : Text(parts.join(' · ')),
-      trailing: Text(
-        '${day.percent}%',
-        style: Theme.of(context).textTheme.titleMedium,
       ),
     );
   }

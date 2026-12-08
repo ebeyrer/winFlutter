@@ -64,7 +64,7 @@ class _FocusActionLaneState extends ConsumerState<FocusActionLane> {
         if (!context.mounted) return;
         if (started) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('25‑minute timebox started')),
+            const SnackBar(content: Text('25-minute timebox started')),
           );
         }
       });
@@ -133,7 +133,7 @@ class _FocusActionLaneState extends ConsumerState<FocusActionLane> {
                   OutlinedButton.icon(
                     onPressed: widget.onScrollToQuickAdd,
                     icon: const Icon(Icons.add),
-                    label: const Text('Add a Must‑Win'),
+                    label: const Text('Add a Must-Win'),
                   ),
                 ],
               )
@@ -141,8 +141,8 @@ class _FocusActionLaneState extends ConsumerState<FocusActionLane> {
               if (focusTask == null)
                 Text(
                   widget.mustWins.isEmpty
-                      ? 'Add a Must‑Win, then focus on it.'
-                      : 'No Must‑Wins left. Nice work.',
+                      ? 'Add a Must-Win, then focus on it.'
+                      : 'No Must-Wins left. Nice work.',
                   style: theme.textTheme.titleSmall
                       ?.copyWith(fontWeight: FontWeight.w700),
                 )
@@ -158,7 +158,7 @@ class _FocusActionLaneState extends ConsumerState<FocusActionLane> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(AppSpace.s12),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(12),
                             color: theme.colorScheme.surfaceContainerHighest
                                 .withOpacity(0.20),
                             border: Border.all(
@@ -207,7 +207,7 @@ class _FocusActionLaneState extends ConsumerState<FocusActionLane> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(AppSpace.s12),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(12),
                             color: theme.colorScheme.errorContainer
                                 .withOpacity(0.20),
                             border: Border.all(
@@ -408,7 +408,7 @@ class _FocusActionLaneState extends ConsumerState<FocusActionLane> {
     if (incomplete.isEmpty) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No incomplete Must‑Wins')),
+        const SnackBar(content: Text('No incomplete Must-Wins')),
       );
       return;
     }
@@ -530,7 +530,7 @@ class _FocusTaskHeader extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.s12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         color: theme.colorScheme.primaryContainer.withOpacity(0.35),
         border: Border.all(color: theme.dividerColor.withOpacity(0.4)),
       ),
@@ -565,7 +565,7 @@ class _StarterStepBlock extends StatelessWidget {
       return OutlinedButton.icon(
         onPressed: onAddStarterStep,
         icon: const Icon(Icons.edit_outlined),
-        label: const Text('Add a 2‑minute starter step'),
+        label: const Text('Add a 2-minute starter step'),
       );
     }
 
@@ -573,7 +573,7 @@ class _StarterStepBlock extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.s12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         color: theme.colorScheme.surfaceContainerHighest.withOpacity(0.20),
         border: Border.all(color: theme.dividerColor.withOpacity(0.4)),
       ),
@@ -657,7 +657,7 @@ class _FocusTimerBlock extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.s12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         color: theme.colorScheme.surfaceContainerHighest.withOpacity(0.20),
         border: Border.all(color: theme.dividerColor.withOpacity(0.4)),
       ),
@@ -719,7 +719,7 @@ class _BreakTimerBlock extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.s12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         color: theme.colorScheme.secondaryContainer.withOpacity(0.25),
         border: Border.all(color: theme.dividerColor.withOpacity(0.4)),
       ),
@@ -917,17 +917,12 @@ String _formatRemaining(Duration d) {
 }
 
 Color _timerAccentColor(ThemeData theme, double remainingFraction) {
-  final brightness = theme.brightness;
-  final green =
-      brightness == Brightness.dark ? Colors.green.shade400 : Colors.green.shade600;
-  final yellow =
-      brightness == Brightness.dark ? Colors.amber.shade400 : Colors.amber.shade700;
-  final red =
-      brightness == Brightness.dark ? Colors.red.shade400 : Colors.red.shade600;
-
-  if (remainingFraction > 0.5) return green;
-  if (remainingFraction > 0.25) return yellow;
-  return red;
+  // Use theme colors only: the accent color, then the tertiary color, then
+  // the error color when the time is almost done.
+  final scheme = theme.colorScheme;
+  if (remainingFraction > 0.5) return scheme.primary;
+  if (remainingFraction > 0.25) return scheme.tertiary;
+  return scheme.error;
 }
 
 Future<bool> _openStarterStep(

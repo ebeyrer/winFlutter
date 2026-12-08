@@ -94,8 +94,8 @@ class _StarterStepSheetState extends ConsumerState<StarterStepSheet> {
               controller: _controller,
               maxLines: 2,
               decoration: InputDecoration(
-                labelText: '2‑minute starter step',
-                hintText: 'Ex: Open the doc and write the title',
+                labelText: '2-minute starter step',
+                hintText: 'e.g. Open the doc and write the title',
                 errorText: _error,
               ),
               enabled: !_saving,

@@ -17,6 +17,7 @@ import '../../utils/ymd_utils.dart';
 import '../focus/focus_providers.dart';
 import '../focus/focus_session_controller.dart';
 import '../today/today_controller.dart';
+import 'clown_photo_store.dart';
 import 'crew_preferences.dart';
 
 /// Returns the title of the task for the crew push, or null.
@@ -72,6 +73,7 @@ final crewSessionServiceProvider = Provider<CrewSessionService>((ref) {
           .read(activeFocusSessionProvider.notifier)
           .endSession(reason: FocusSessionEndReason.userEarlyExit);
     },
+    photoStore: ref.read(clownPhotoStoreProvider),
   );
   ref.onDispose(service.dispose);
   return service;
@@ -111,7 +113,9 @@ class CrewSessionService {
     required String? Function() taskTitle,
     required RestrictionEngine Function() engine,
     required Future<void> Function() endFocusSessionEarly,
+    ClownPhotoStore? photoStore,
   })  : _prefs = prefs,
+        _photoStore = photoStore ?? ClownPhotoStore(),
         _repository = repository,
         _crewPreferences = crewPreferences,
         _takePendingChoice = takePendingChoice,
@@ -120,14 +124,24 @@ class CrewSessionService {
         _endFocusSessionEarly = endFocusSessionEarly,
         _activeKey = userScopedKey(activeSessionKey, userId),
         _pendingEndsKey = userScopedKey(pendingEndsKey, userId),
-        _screenTimeKey = userScopedKey(screenTimeAtStartKey, userId) {
-    _activeId = prefs.getString(_activeKey);
+        _screenTimeKey = userScopedKey(screenTimeAtStartKey, userId),
+        _pendingPhotosKey = userScopedKey(pendingPhotosKey, userId) {
+    _activeId = _getString(_activeKey);
   }
 
   /// The base keys. The service adds the user id (see [userScopedKey]).
   /// Thus the queue of user A is sent only when user A is signed in.
+  /// With no user id, the service does not read or write these values.
   static const String activeSessionKey = 'social.activeCrewSession';
   static const String pendingEndsKey = 'social.pendingEnds';
+
+  /// The sessions with a clown photo that the server does not have yet.
+  static const String pendingPhotosKey = 'social.pendingPhotos';
+
+  /// The maximum time for one photo upload before the end goes out.
+  /// After this time the end goes out with no photo, and a later resume
+  /// sends the photo.
+  static const Duration photoUploadTimeout = Duration(seconds: 15);
 
   /// True if Screen Time was authorized when the active crew session started.
   /// Only then does a revoke end the session early.
@@ -144,9 +158,11 @@ class CrewSessionService {
   final String? Function() _taskTitle;
   final RestrictionEngine Function() _engine;
   final Future<void> Function() _endFocusSessionEarly;
-  final String _activeKey;
-  final String _pendingEndsKey;
-  final String _screenTimeKey;
+  final String? _activeKey;
+  final String? _pendingEndsKey;
+  final String? _screenTimeKey;
+  final String? _pendingPhotosKey;
+  final ClownPhotoStore _photoStore;
 
   /// The focus session id of the crew session that the server accepted.
   String? _activeId;
@@ -162,6 +178,24 @@ class CrewSessionService {
 
   /// The focus session id of the active crew session, or null.
   String? get activeSessionId => _activeId;
+
+  // A null key means that no user is signed in. Then these helpers do not
+  // read or write. Thus the data of one user never goes to a shared key.
+  String? _getString(String? key) => key == null ? null : _prefs.getString(key);
+
+  bool? _getBool(String? key) => key == null ? null : _prefs.getBool(key);
+
+  Future<void> _setString(String? key, String value) async {
+    if (key != null) await _prefs.setString(key, value);
+  }
+
+  Future<void> _setBool(String? key, bool value) async {
+    if (key != null) await _prefs.setBool(key, value);
+  }
+
+  Future<void> _remove(String? key) async {
+    if (key != null) await _prefs.remove(key);
+  }
 
   Future<void> onSessionStarted(FocusSession s, {String? taskTitle}) {
     final future = _start(s, taskTitle);
@@ -245,8 +279,8 @@ class CrewSessionService {
       _activeId = s.id;
       _activeMemberIds = List.unmodifiable(choice.memberIds);
       _activeConfirmed = confirmed;
-      await _prefs.setString(_activeKey, s.id);
-      await _prefs.setBool(
+      await _setString(_activeKey, s.id);
+      await _setBool(
         _screenTimeKey,
         await _screenTimeAuthorized() == true,
       );
@@ -289,7 +323,11 @@ class CrewSessionService {
     try {
       // Check and clear in one synchronous step. Thus a second call for the
       // same session does nothing.
-      if (_activeId == null || _activeId != id) return;
+      if (_activeId == null || _activeId != id) {
+        // No crew session: no person gets the photo. Delete it.
+        if (!completed && _activeId == null) await _discardPhoto(id);
+        return;
+      }
       // The real end time. A later retry sends this time, not its own time.
       final endedAt = DateTime.now().toUtc();
       _activeId = null;
@@ -297,14 +335,18 @@ class CrewSessionService {
       _activeConfirmed = true;
       _heartbeat?.cancel();
       _heartbeat = null;
-      await _prefs.remove(_activeKey);
-      await _prefs.remove(_screenTimeKey);
+      await _remove(_activeKey);
+      await _remove(_screenTimeKey);
 
       final repo = _repository();
       if (repo == null) {
+        if (!completed) await _queuePhotoIfPresent(id);
         await _enqueueEnd(id, completed, endedAt);
         return;
       }
+      // Send the photo before the end. Then the alert has the photo when
+      // the push goes out.
+      if (!completed) await _sendPhoto(repo, id, attach: false);
       try {
         await repo.endCrewSession(id, completed: completed, endedAt: endedAt);
       } catch (e) {
@@ -348,7 +390,7 @@ class CrewSessionService {
   /// A session can start with no Screen Time authorization. Such a session
   /// must not end on each resume.
   Future<bool> _screenTimeRevoked() async {
-    if (_prefs.getBool(_screenTimeKey) != true) return false;
+    if (_getBool(_screenTimeKey) != true) return false;
     return await _screenTimeAuthorized() == false;
   }
 
@@ -384,7 +426,7 @@ class CrewSessionService {
   }
 
   List<_PendingEnd> _readPendingEnds() {
-    final raw = _prefs.getString(_pendingEndsKey);
+    final raw = _getString(_pendingEndsKey);
     if (raw == null || raw.isEmpty) return [];
     try {
       final list = jsonDecode(raw) as List<Object?>;
@@ -406,10 +448,10 @@ class CrewSessionService {
 
   Future<void> _writePendingEnds(List<_PendingEnd> ends) async {
     if (ends.isEmpty) {
-      await _prefs.remove(_pendingEndsKey);
+      await _remove(_pendingEndsKey);
       return;
     }
-    await _prefs.setString(
+    await _setString(
       _pendingEndsKey,
       jsonEncode([
         for (final e in ends)
@@ -434,6 +476,12 @@ class CrewSessionService {
     if (repo == null) return;
     _flushing = true;
     try {
+      // Photos first. If the end of a session is still in the queue, the end
+      // attaches the photo. Else attach it now.
+      final queuedEnds = {for (final e in _readPendingEnds()) e.id};
+      for (final id in _readPendingPhotos().keys) {
+        await _sendPhoto(repo, id, attach: !queuedEnds.contains(id));
+      }
       for (final end in _readPendingEnds()) {
         final expired =
             DateTime.now().toUtc().difference(end.queuedAt) > pendingEndMaxAge;
@@ -454,6 +502,92 @@ class CrewSessionService {
       }
     } finally {
       _flushing = false;
+    }
+  }
+
+  Map<String, DateTime> _readPendingPhotos() {
+    final raw = _getString(_pendingPhotosKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final map = jsonDecode(raw) as Map<String, Object?>;
+      return {
+        for (final e in map.entries)
+          e.key: DateTime.tryParse(e.value as String? ?? '') ??
+              DateTime.now().toUtc(),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _writePendingPhotos(Map<String, DateTime> photos) async {
+    if (photos.isEmpty) {
+      await _remove(_pendingPhotosKey);
+      return;
+    }
+    await _setString(
+      _pendingPhotosKey,
+      jsonEncode({
+        for (final e in photos.entries) e.key: e.value.toUtc().toIso8601String(),
+      }),
+    );
+  }
+
+  Future<void> _queuePhotoIfPresent(String id) async {
+    try {
+      if (await _photoStore.pending(id) == null) return;
+      final photos = _readPendingPhotos();
+      photos.putIfAbsent(id, () => DateTime.now().toUtc());
+      await _writePendingPhotos(photos);
+    } catch (e) {
+      debugPrint('Clown photo queue failed: ${_describe(e)}');
+    }
+  }
+
+  Future<void> _discardPhoto(String id) async {
+    try {
+      await _photoStore.clear(id);
+      final photos = _readPendingPhotos()..remove(id);
+      await _writePendingPhotos(photos);
+    } catch (_) {
+      // Ignore. A stale file does no harm.
+    }
+  }
+
+  /// Uploads the photo of session [id] if one waits on this device.
+  ///
+  /// If [attach] is true, it also attaches the photo to the alert that
+  /// exists. A failed upload stays in the queue for the next resume, for
+  /// [pendingEndMaxAge] at most.
+  Future<void> _sendPhoto(
+    SocialRepository repo,
+    String id, {
+    required bool attach,
+  }) async {
+    final queuedAt = _readPendingPhotos()[id];
+    if (queuedAt != null &&
+        DateTime.now().toUtc().difference(queuedAt) > pendingEndMaxAge) {
+      await _discardPhoto(id);
+      return;
+    }
+    Uint8List? bytes;
+    try {
+      bytes = await _photoStore.pending(id);
+    } catch (_) {
+      bytes = null;
+    }
+    if (bytes == null) {
+      final photos = _readPendingPhotos()..remove(id);
+      await _writePendingPhotos(photos);
+      return;
+    }
+    try {
+      await repo.uploadClownPhoto(id, bytes).timeout(photoUploadTimeout);
+      if (attach) await repo.attachAlertPhoto(id);
+      await _discardPhoto(id);
+    } catch (e) {
+      debugPrint('Clown photo upload failed: ${_describe(e)}');
+      await _queuePhotoIfPresent(id);
     }
   }
 

@@ -1,27 +1,96 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../ui/spacing.dart';
+
+/// Generic copy that is safe to show to users in release builds.
+const String kOfflineErrorMessage =
+    "You're offline. Check your connection and try again.";
+const String kRateLimitErrorMessage =
+    'Too many attempts. Wait a minute and try again.';
+const String kSignInErrorMessage = "Couldn't sign in. Try again.";
+const String kServerErrorMessage =
+    'Something went wrong on our side. Try again.';
+const String kGenericErrorMessage = 'Something went wrong. Try again.';
+
+/// [StateError] messages that the app writes for users. In release builds,
+/// only these messages pass through [friendlyError]. All other [StateError]
+/// messages are developer text and show as [kGenericErrorMessage].
+const Set<String> kUserFacingStateErrorMessages = {
+  'No cameras available on this device.',
+  'End time must be in the future.',
+  'No emergency exceptions remaining for this session',
+  'A daily note already exists for this date',
+  'Note not found',
+  'Tracker not found',
+  'Policy not found',
+};
+
+/// Returns true if [error] looks like a network, socket or timeout failure.
+bool isNetworkError(Object error) {
+  if (error is TimeoutException) return true;
+  if (error is AuthRetryableFetchException) return true;
+  final type = error.runtimeType.toString();
+  if (type.contains('SocketException') ||
+      type.contains('ClientException') ||
+      type.contains('HandshakeException') ||
+      type.contains('HttpException') ||
+      type.contains('TimeoutException')) {
+    return true;
+  }
+  final raw = error.toString().toLowerCase();
+  return raw.contains('socketexception') ||
+      raw.contains('clientexception') ||
+      raw.contains('failed host lookup') ||
+      raw.contains('network is unreachable') ||
+      raw.contains('connection refused') ||
+      raw.contains('connection reset') ||
+      raw.contains('connection closed') ||
+      raw.contains('timed out');
+}
 
 /// Map raw exceptions into concise, user-friendly messages.
 ///
-/// Keep this small and boring; it’s used in UI.
-String friendlyError(Object error) {
+/// Keep this small and boring; it is used in UI. In release builds
+/// ([debug] is false) the result never contains backend names, file paths,
+/// status codes or raw exception text. Developer hints show only in debug.
+/// The [debug] parameter defaults to [kDebugMode]; tests can set it.
+String friendlyError(Object error, {bool? debug}) {
+  final isDebug = debug ?? kDebugMode;
+
+  if (isNetworkError(error)) return kOfflineErrorMessage;
+
   if (error is StateError) {
     final msg = error.message.toString().trim();
-    if (msg.isNotEmpty) return msg;
+    if (isDebug) {
+      if (msg.isNotEmpty) return msg;
+    } else if (kUserFacingStateErrorMessages.contains(msg)) {
+      return msg;
+    }
+    return kGenericErrorMessage;
   }
 
   if (error is AuthException) {
     final msg = error.message.toLowerCase();
     if (msg.contains('invalid login credentials')) {
-      return 'That email/password combination doesn’t look right.';
+      return 'The email or password is not correct.';
     }
     if (msg.contains('user already registered')) {
       return 'That email is already registered. Try signing in instead.';
     }
     if (msg.contains('email not confirmed')) {
-      return 'Please confirm your email, then try again.';
+      return 'Confirm your email, then try again.';
     }
-    return error.message;
+    if (error.statusCode == '429' ||
+        msg.contains('rate limit') ||
+        msg.contains('too many requests') ||
+        (error.code ?? '').contains('rate_limit')) {
+      return kRateLimitErrorMessage;
+    }
+    if (isDebug && error.message.trim().isNotEmpty) return error.message;
+    return kSignInErrorMessage;
   }
 
   if (error is PostgrestException) {
@@ -37,6 +106,9 @@ String friendlyError(Object error) {
     if (combined.contains('user_feedback_details_length')) {
       return 'Your details are too long. Keep them under 2000 characters, then try again.';
     }
+
+    // Release builds never show schema, policy or function details.
+    if (!isDebug) return kServerErrorMessage;
 
     // Common schema mismatch when the repo code is newer than the Supabase DB.
     bool looksLikeMissingColumn(String column) {
@@ -62,7 +134,8 @@ String friendlyError(Object error) {
     if (combined.contains('task_subtasks') &&
         (combined.contains('does not exist') ||
             combined.contains('could not find the table') ||
-            (combined.contains('relation') && combined.contains('does not exist')))) {
+            (combined.contains('relation') &&
+                combined.contains('does not exist')))) {
       return 'Your Supabase schema is missing the `task_subtasks` table. Run `docs/SUPABASE_TASK_DETAILS_SCHEMA.sql` in the Supabase SQL editor, then restart the app.';
     }
 
@@ -71,8 +144,9 @@ String friendlyError(Object error) {
     }
 
     // Check for function/table not found errors
-    if (combined.contains('function') && 
-        (combined.contains('does not exist') || combined.contains('not found'))) {
+    if (combined.contains('function') &&
+        (combined.contains('does not exist') ||
+            combined.contains('not found'))) {
       if (combined.contains('is_admin')) {
         return 'The is_admin() function is missing. Apply the migration in supabase/migrations/20260115_000001_admin_users.sql, then restart the app.';
       }
@@ -83,26 +157,30 @@ String friendlyError(Object error) {
     }
 
     // Check for missing admin_users table
-    if ((combined.contains('admin_users') || combined.contains('admin users')) &&
-        (combined.contains('does not exist') || 
-         combined.contains('could not find the table') ||
-         (combined.contains('relation') && combined.contains('does not exist')))) {
+    if ((combined.contains('admin_users') ||
+            combined.contains('admin users')) &&
+        (combined.contains('does not exist') ||
+            combined.contains('could not find the table') ||
+            (combined.contains('relation') &&
+                combined.contains('does not exist')))) {
       return 'The admin_users table is missing. Apply the migration in supabase/migrations/20260115_000001_admin_users.sql, then restart the app.';
     }
 
     // Check for missing user_feedback table
-    if ((combined.contains('user_feedback') || combined.contains('user feedback')) &&
-        (combined.contains('does not exist') || 
-         combined.contains('could not find the table') ||
-         (combined.contains('relation') && combined.contains('does not exist')))) {
+    if ((combined.contains('user_feedback') ||
+            combined.contains('user feedback')) &&
+        (combined.contains('does not exist') ||
+            combined.contains('could not find the table') ||
+            (combined.contains('relation') &&
+                combined.contains('does not exist')))) {
       return 'The user_feedback table is missing. Apply the migration in supabase/migrations/20260112_000001_user_feedback.sql, then restart the app.';
     }
 
     // Keep it concise; raw details can be shown via `showErrorDialog` when needed.
-    return 'Database error. Please try again.';
+    return kServerErrorMessage;
   }
 
-  return 'Something went wrong. Please try again.';
+  return kGenericErrorMessage;
 }
 
 Future<void> showErrorDialog(
@@ -110,6 +188,7 @@ Future<void> showErrorDialog(
   String title = 'Something went wrong',
   required Object error,
   String? message,
+
   /// Set to true only in dev/debug or when user explicitly requests "technical details".
   /// Avoid leaking stack traces and internal messages in production.
   bool includeRawDetails = false,
@@ -135,7 +214,7 @@ Future<void> showErrorDialog(
               if (showRaw) ...[
                 const SizedBox(height: 12),
                 Text('Details', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.s4),
                 SelectableText(
                   raw,
                   style: theme.textTheme.bodySmall,

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../ui/spacing.dart';
 import '../../../today/today_controller.dart';
 import '../../../today/today_models.dart';
+import '../../../../app/errors.dart';
 
 class TaskUnlockPickerSheetResult {
   const TaskUnlockPickerSheetResult(this.taskIds);
@@ -101,7 +102,7 @@ class _TaskUnlockPickerSheetState extends ConsumerState<TaskUnlockPickerSheet> {
       }
       if (mounted) setState(() {});
     } catch (e) {
-      _setInlineError('Failed to create task: $e');
+      _setInlineError(friendlyError(e));
     } finally {
       if (mounted) setState(() => _adding = false);
     }
@@ -154,7 +155,7 @@ class _TaskUnlockPickerSheetState extends ConsumerState<TaskUnlockPickerSheet> {
               'Unlock tasks',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpace.s8),
             Text(
               'Select exactly ${widget.requiredCount} tasks to unlock ending this session early.',
               style: Theme.of(context).textTheme.bodySmall,
@@ -192,8 +193,8 @@ class _TaskUnlockPickerSheetState extends ConsumerState<TaskUnlockPickerSheet> {
                             title: Text(t.title),
                             subtitle: Text(
                               t.type == TodayTaskType.mustWin
-                                  ? 'Must‑Win'
-                                  : 'Nice‑to‑Do',
+                                  ? 'Must-Win'
+                                  : 'Nice-to-Do',
                             ),
                             secondary: t.completed
                                 ? const Icon(Icons.check_circle)
@@ -235,11 +236,11 @@ class _TaskUnlockPickerSheetState extends ConsumerState<TaskUnlockPickerSheet> {
               segments: const [
                 ButtonSegment(
                   value: TodayTaskType.mustWin,
-                  label: Text('Must‑Win'),
+                  label: Text('Must-Win'),
                 ),
                 ButtonSegment(
                   value: TodayTaskType.niceToDo,
-                  label: Text('Nice‑to‑Do'),
+                  label: Text('Nice-to-Do'),
                 ),
               ],
               selected: {_newTaskType},

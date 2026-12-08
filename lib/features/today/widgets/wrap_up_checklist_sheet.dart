@@ -98,7 +98,7 @@ class _WrapUpChecklistSheetState
                 width: double.infinity,
                 padding: const EdgeInsets.all(AppSpace.s12),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                   color: theme.colorScheme.primaryContainer.withOpacity(0.35),
                   border: Border.all(color: theme.dividerColor.withOpacity(0.4)),
                 ),

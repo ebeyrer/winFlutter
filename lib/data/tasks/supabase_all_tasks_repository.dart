@@ -88,6 +88,14 @@ class SupabaseAllTasksRepository implements AllTasksRepository {
   }
 
   @override
+  Future<void> delete({
+    required String ymd,
+    required String taskId,
+  }) {
+    return _tasksRepository.delete(id: taskId);
+  }
+
+  @override
   Future<void> setCompleted({
     required String ymd,
     required String taskId,

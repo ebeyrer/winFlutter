@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:gal/gal.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -32,6 +31,8 @@ import 'widgets/task_unlock_picker_sheet.dart';
 import '../../../ui/components/clown_cam_gate_sheet.dart';
 import '../../../ui/components/shame_delay_sheet.dart';
 import '../../social/ui/crew_picker_sheet.dart';
+import '../../../app/errors.dart';
+import '../../../ui/components/error_state.dart';
 
 class FocusDashboardScreen extends ConsumerStatefulWidget {
   const FocusDashboardScreen({super.key});
@@ -118,11 +119,11 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
                   }
 
                   if (active.hasError && session == null) {
-                    return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.s12),
-                        child: Text('Session error: ${active.error}'),
-                      ),
+                    return ErrorState(
+                      title: 'Couldn’t load your focus session',
+                      message: friendlyError(active.error!),
+                      onRetry: () =>
+                          ref.invalidate(activeFocusSessionProvider),
                     );
                   }
 
@@ -152,11 +153,10 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
                   return policies.when(
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
-                    error: (e, _) => Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.s12),
-                        child: Text('Failed to load policies: $e'),
-                      ),
+                    error: (e, _) => ErrorState(
+                      title: 'Couldn’t load policies',
+                      message: friendlyError(e),
+                      onRetry: () => ref.invalidate(focusPolicyListProvider),
                     ),
                     data: (items) => _StartSessionCard(
                       policies: items,
@@ -328,7 +328,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
         if (!widget.isEnding && widget.error != null) ...[
           Gap.h8,
           Text(
-            'Warning: ${widget.error}',
+            friendlyError(widget.error!),
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.error,
               fontWeight: FontWeight.w600,
@@ -362,13 +362,13 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Started ${DateFormat.Hm().format(session.startedAt)}',
+              'Started ${DateFormat.jm().format(session.startedAt)}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),
             Text(
-              'Ends ${DateFormat.Hm().format(session.plannedEndAt)}',
+              'Ends ${DateFormat.jm().format(session.plannedEndAt)}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -397,7 +397,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
               } catch (e) {
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Failed to update: $e')),
+                  SnackBar(content: Text(friendlyError(e))),
                 );
               }
             },
@@ -444,27 +444,6 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                 final gateController =
                     ref.read(dumbPhoneSessionGateControllerProvider.notifier);
 
-                // Pre-request photo library permission BEFORE the delay if clown cam is required.
-                // This avoids the awkward permission prompt after waiting.
-                // Note: We use add-only permission (no toAlbum) to avoid "Select Photos" dialog on iOS 14+.
-                if (requireSelfieToEndEarly && !kIsWeb) {
-                  final hasAccess = await Gal.hasAccess();
-                  if (!hasAccess) {
-                    final granted = await Gal.requestAccess();
-                    if (!granted) {
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Photo Library access is required for the clown cam check.',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
-                  }
-                }
-
                 // Apply the configured "unlock delay" as a baseline.
                 // (Android also enforces this delay on the native blocking screen.)
                 if (effectiveFriction.unlockDelaySeconds > 0) {
@@ -488,7 +467,14 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                     }
                     return false;
                   }
-                  return await ClownCamGateSheet.show(ctx);
+                  // Round the minutes that are left up, so 30 s shows as 1 min.
+                  final left =
+                      session.plannedEndAt.difference(DateTime.now()).inSeconds;
+                  return await ClownCamGateSheet.show(
+                    ctx,
+                    sessionId: session.id,
+                    minutesLeft: left > 0 ? (left / 60).ceil() : null,
+                  );
                 }
 
                 if (!context.mounted) return;
@@ -843,9 +829,9 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Policy: ${policy.name}'),
+                  Text('Blocks: ${policy.name}'),
                   Text(
-                      'Duration: ${duration.inMinutes} min (ends at ${DateFormat.Hm().format(endsAt)})',),
+                      '${duration.inMinutes} minutes, ends at ${DateFormat.jm().format(endsAt)}',),
                   const SizedBox(height: 16),
                   Text(
                     'The apps you selected to block will be restricted until your session ends.',
@@ -856,25 +842,25 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                     'To end early',
                     style: Theme.of(ctx).textTheme.titleSmall,
                   ),
-                  const SizedBox(height: 6),
+                  Gap.h4,
                   Text(
                     'Hold to end session early (${friction.holdToUnlockSeconds}s hold, then ${friction.unlockDelaySeconds}s delay).',
                   ),
                   if (requiredUnlockTaskCount > 0) ...[
-                    const SizedBox(height: 6),
+                    Gap.h4,
                     Text(
                       'You must complete $requiredUnlockTaskCount selected task${requiredUnlockTaskCount > 1 ? "s" : ""} first.',
                     ),
                   ],
                   if (requireSelfieToEndEarly) ...[
-                    const SizedBox(height: 6),
+                    Gap.h4,
                     const Text(
                       'A selfie check is required to end early.',
                     ),
                   ],
-                  const SizedBox(height: 20),
+                  Gap.h16,
                   Text(
-                    'Good luck - you have got this!',
+                    'Good luck.',
                     style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                           color: Theme.of(ctx).colorScheme.primary,
@@ -918,8 +904,6 @@ class _RemoteStartOnIPhoneCardState
 
   String? _lastCommandId;
   String? _lastCommandStatus; // pending|processing|completed|failed|expired
-  String? _lastCommandError;
-  String? _lastCommandType; // start|stop
   DateTime? _lastCommandCreatedAt;
   Timer? _commandPollTimer;
 
@@ -1020,16 +1004,12 @@ class _RemoteStartOnIPhoneCardState
 
       final id = (inserted['id'] as String?)?.trim();
       final status = (inserted['status'] as String?)?.trim();
-      final cmd = (inserted['command'] as String?)?.trim();
-      final err = inserted['error_message'] as String?;
       final createdAtRaw = inserted['created_at'] as String?;
 
       if (mounted) {
         setState(() {
           _lastCommandId = id;
           _lastCommandStatus = status;
-          _lastCommandType = cmd;
-          _lastCommandError = err;
           _lastCommandCreatedAt =
               createdAtRaw != null ? DateTime.tryParse(createdAtRaw)?.toLocal() : null;
         });
@@ -1055,7 +1035,7 @@ class _RemoteStartOnIPhoneCardState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to send remote command: $e')),
+          SnackBar(content: Text(friendlyError(e))),
         );
       }
     } finally {
@@ -1101,7 +1081,6 @@ class _RemoteStartOnIPhoneCardState
 
       final nextStatus = (row['status'] as String?)?.trim();
       final nextCommand = (row['command'] as String?)?.trim();
-      final nextError = row['error_message'] as String?;
       final createdAtRaw = row['created_at'] as String?;
       final nextCreatedAt =
           createdAtRaw != null ? DateTime.tryParse(createdAtRaw)?.toLocal() : null;
@@ -1110,8 +1089,6 @@ class _RemoteStartOnIPhoneCardState
       setState(() {
         _lastCommandId = id;
         _lastCommandStatus = nextStatus;
-        _lastCommandType = nextCommand;
-        _lastCommandError = nextError;
         _lastCommandCreatedAt = nextCreatedAt;
       });
 
@@ -1127,8 +1104,8 @@ class _RemoteStartOnIPhoneCardState
             'completed' => nextCommand == 'stop'
                 ? 'iPhone stopped Focus.'
                 : 'iPhone started Focus.',
-            'failed' => 'iPhone failed: ${nextError ?? 'unknown error'}',
-            'expired' => 'Remote command expired before iPhone processed it.',
+            'failed' => 'The iPhone could not run the request.',
+            'expired' => 'The iPhone did not answer in time. Try again.',
             _ => null,
           };
           if (msg != null) {
@@ -1224,37 +1201,37 @@ class _RemoteStartOnIPhoneCardState
                         _policyId = v;
                       }),
               decoration: const InputDecoration(
-                labelText: 'Policy (optional)',
-                helperText:
-                    'Note: policies are currently stored per-device. If the ID does not exist on iPhone, it will fall back to the first policy.',
+                labelText: 'Blocks (optional)',
+                helperText: 'Settings are saved on this device only.',
               ),
             ),
             Gap.h8,
             if (_lastCommandId != null && _lastCommandId!.isNotEmpty)
               Text(
                 [
-                  'Last: ${_lastCommandType ?? 'command'}',
-                  if (_lastCommandStatus != null && _lastCommandStatus!.isNotEmpty)
-                    'status=${_lastCommandStatus!}',
                   if (_lastCommandCreatedAt != null)
-                    'at ${DateFormat.Hm().format(_lastCommandCreatedAt!)}',
-                  if ((_lastCommandError ?? '').trim().isNotEmpty)
-                    'error=${_lastCommandError!.trim()}',
-                ].join(' • '),
+                    'Last sent ${DateFormat.jm().format(_lastCommandCreatedAt!)}'
+                  else
+                    'Last sent',
+                  if (_commandStatusLabel(_lastCommandStatus) != null)
+                    _commandStatusLabel(_lastCommandStatus)!,
+                ].join(' · '),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
             if (_loadError != null)
               Text(
-                'Device check failed: $_loadError',
+                'Could not check your devices. Try again.',
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
               )
             else if (_iosDeviceCount != null)
               Text(
                 _iosDeviceCount == 0
-                    ? 'No iOS devices registered yet (open the iPhone app once).'
-                    : 'iOS devices registered: $_iosDeviceCount',
+                    ? 'No iPhone found. Open Win the Year on your iPhone once.'
+                    : _iosDeviceCount == 1
+                        ? '1 iPhone connected'
+                        : '$_iosDeviceCount iPhones connected',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -1421,3 +1398,14 @@ class _UnlockToEndEarlySection extends ConsumerWidget {
   }
 }
 
+/// Returns a short label for the status of a remote command, or null when
+/// the status has no label.
+String? _commandStatusLabel(String? status) {
+  return switch (status) {
+    'pending' => 'Waiting',
+    'completed' => 'Done',
+    'failed' => 'Failed',
+    'expired' => 'Expired',
+    _ => null,
+  };
+}

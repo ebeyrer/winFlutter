@@ -4,13 +4,10 @@ import '../../utils/ymd_utils.dart';
 import 'all_tasks_models.dart';
 import 'all_tasks_providers.dart';
 
-/// Stalled Task Detector ("Zombie Task Alert")
+/// The old tasks to review.
 ///
-/// Returns tasks that are:
-/// - incomplete
-/// - scheduled for a day that is 3+ days before today
-///
-/// Sorted oldest-first (by scheduled date, then created-at).
+/// An old task is not complete and its day is 3 or more days before today.
+/// The list is oldest first (by day, then by the time of creation).
 final zombieTasksProvider = FutureProvider<List<AllTask>>((ref) async {
   final repo = ref.watch(allTasksRepositoryProvider);
   if (repo == null) return const [];
@@ -31,8 +28,6 @@ final zombieTasksProvider = FutureProvider<List<AllTask>>((ref) async {
 
     for (final t in items) {
       if (t.completed) continue;
-      final snoozedUntil = t.snoozedUntil;
-      if (snoozedUntil != null && snoozedUntil.isAfter(now)) continue;
       final dt = parseYmd(t.ymd);
       if (dt == null) continue;
       final day = DateTime(dt.year, dt.month, dt.day);

@@ -11,6 +11,7 @@ import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
 import '../../../utils/iterable_extensions.dart';
 import 'trackers_controller.dart';
+import '../../../app/errors.dart';
 
 class TrackerEditorScreen extends ConsumerStatefulWidget {
   const TrackerEditorScreen({
@@ -201,7 +202,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
               controller: _nameController,
               decoration: const InputDecoration(
                 labelText: 'Tracker name',
-                hintText: 'Ex: Water',
+                hintText: 'e.g. Water',
               ),
               textInputAction: TextInputAction.next,
             ),
@@ -302,7 +303,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
       if (emoji.isEmpty || desc.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Each item needs an emoji + description'),),
+              content: Text('Each item needs a symbol and a description.'),),
         );
         return;
       }
@@ -349,7 +350,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Failed to save: $e')));
+          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }
@@ -415,8 +416,8 @@ class _ItemEditor extends StatelessWidget {
                   child: TextField(
                     controller: emojiController,
                     decoration: const InputDecoration(
-                      labelText: 'Emoji',
-                      hintText: '🥤',
+                      labelText: 'Symbol',
+                      hintText: 'A',
                     ),
                     textInputAction: TextInputAction.next,
                     inputFormatters: [

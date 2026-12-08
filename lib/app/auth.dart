@@ -33,6 +33,7 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
         isDemo: false,
         email: session.user.email,
         userId: session.user.id,
+        accountCreatedAt: DateTime.tryParse(session.user.createdAt),
         needsPasswordReset: needsPasswordReset,
       ),
     );
@@ -62,6 +63,7 @@ class AuthState {
     required this.email,
     required this.userId,
     required this.needsPasswordReset,
+    this.accountCreatedAt,
   });
 
   final bool isSignedIn;
@@ -73,10 +75,14 @@ class AuthState {
   final String? userId;
   final bool needsPasswordReset;
 
+  /// When the account was made. Null when signed out and in demo mode.
+  final DateTime? accountCreatedAt;
+
   const AuthState.signedIn({
     required bool isDemo,
     String? email,
     String? userId,
+    DateTime? accountCreatedAt,
     bool needsPasswordReset = false,
   })
       : this._(
@@ -85,6 +91,7 @@ class AuthState {
           needsSetup: false,
           email: email,
           userId: userId,
+          accountCreatedAt: accountCreatedAt,
           needsPasswordReset: needsPasswordReset,
         );
 

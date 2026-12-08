@@ -18,8 +18,21 @@ String alertHeaderText(QuitAlert alert) {
       return '$name quit focus $left min early.';
     case AlertKind.wentDark:
       return '$name never checked in from focus.';
+    case AlertKind.lostDay:
+      final total = alert.mustWinsTotal ?? 0;
+      final done = alert.mustWinsDone ?? 0;
+      final noun = total == 1 ? 'Must-Win' : 'Must-Wins';
+      return '$name lost the day: $done of $total $noun done.';
   }
 }
+
+/// A short-lived URL for a clown photo, or null.
+final clownPhotoUrlProvider =
+    FutureProvider.autoDispose.family<String?, String>((ref, path) async {
+  final repo = ref.watch(socialRepositoryProvider);
+  if (repo == null) return null;
+  return repo.clownPhotoUrl(path);
+});
 
 /// The detail of one alert.
 ///
@@ -106,12 +119,51 @@ class _AlertBody extends StatelessWidget {
           const SizedBox(height: AppSpace.s8),
           Text('Task: $task', style: theme.textTheme.bodyLarge),
         ],
+        if (alert.photoPath != null) ...[
+          const SizedBox(height: AppSpace.s16),
+          _ClownPhoto(path: alert.photoPath!),
+        ],
         const SizedBox(height: AppSpace.s16),
         if (isOwner)
           _ReactionList(alertId: alert.id)
         else
           _ReactionGrid(alertId: alert.id),
       ],
+    );
+  }
+}
+
+/// The clown photo of an early exit. It shows nothing if the photo cannot
+/// load, so that the alert stays readable.
+class _ClownPhoto extends ConsumerWidget {
+  const _ClownPhoto({required this.path});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final url = ref.watch(clownPhotoUrlProvider(path)).valueOrNull;
+    final theme = Theme.of(context);
+    return Semantics(
+      label: 'Clown photo',
+      image: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: AspectRatio(
+          aspectRatio: 3 / 4,
+          child: ColoredBox(
+            color: theme.colorScheme.surfaceContainerHighest,
+            child: url == null
+                ? const SizedBox.shrink()
+                : Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stack) =>
+                        const SizedBox.shrink(),
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -283,7 +335,7 @@ class ReactionTile extends StatelessWidget {
             ),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(8),
             child: ReactionImage(reactionKey: reactionKey),
           ),
         ),

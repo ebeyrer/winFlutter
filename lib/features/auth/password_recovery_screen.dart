@@ -108,9 +108,9 @@ class _PasswordRecoveryScreenState extends ConsumerState<PasswordRecoveryScreen>
       children: [
         if (client == null)
           const InfoBanner(
-            title: 'Supabase isn’t configured',
+            title: 'Can’t connect right now',
             tone: InfoBannerTone.warning,
-            message: 'Configure `assets/env` or enable demo mode.',
+            message: 'Check your connection, then try again.',
           )
         else if (session == null)
           const InfoBanner(

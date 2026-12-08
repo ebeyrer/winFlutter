@@ -49,7 +49,6 @@ dependencies:
   timezone: ^0.9.4
   shared_preferences: ^2.2.3
   camera: ^0.11.0+2
-  gal: ^2.3.0
   path_provider: ^2.1.5
   speech_to_text: ^7.0.0
   supabase_flutter: ^2.5.11
@@ -81,6 +80,8 @@ flutter:
   uses-material-design: true
 
   # To add assets to your application, add an assets section, like this:
+  # The assets folder holds the local env file (git-ignored) and env.example.
+  # Keep only files that are safe to ship in this folder.
   assets:
     - assets/
     - assets/reactions/

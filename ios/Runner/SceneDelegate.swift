@@ -37,6 +37,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       PushNotificationsPlugin.register(with: registrar)
     }
 
+    // Face landmarks (Apple Vision) method-channel for the clown cam.
+    if let registrar = flutterViewController.registrar(forPlugin: "FaceLandmarksPlugin") {
+      FaceLandmarksPlugin.register(with: registrar)
+    }
+
     // Deep link channel: Dart asks here for the route of a cold start link.
     let deepLinkChannel = FlutterMethodChannel(
       name: "win_flutter/deep_link",

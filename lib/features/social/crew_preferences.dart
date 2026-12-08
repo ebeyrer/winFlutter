@@ -7,9 +7,10 @@ import '../../data/social/social_providers.dart' show socialUserIdProvider;
 /// Returns the SharedPreferences key of [base] for one user.
 ///
 /// The crew state of one user is not visible to a different user on the same
-/// device. With no user id, the key is [base].
-String userScopedKey(String base, String? userId) =>
-    userId == null ? base : '$base.$userId';
+/// device. With no user id, the key is null. Then the callers do not read or
+/// write the value. A shared key for all users does not exist.
+String? userScopedKey(String base, String? userId) =>
+    userId == null ? null : '$base.$userId';
 
 /// The crew for one focus session.
 ///
@@ -34,19 +35,27 @@ class CrewPreferences {
   final SharedPreferences _prefs;
   final String? _userId;
 
-  String get _lastCrewKey => userScopedKey(lastCrewKey, _userId);
-  String get _hideTaskNameKey => userScopedKey(hideTaskNameKey, _userId);
+  String? get _lastCrewKey => userScopedKey(lastCrewKey, _userId);
+  String? get _hideTaskNameKey => userScopedKey(hideTaskNameKey, _userId);
 
+  /// Returns [CrewChoice.none] if no user is signed in.
   Future<CrewChoice> load() async {
+    final crewKey = _lastCrewKey;
+    final hideKey = _hideTaskNameKey;
+    if (crewKey == null || hideKey == null) return CrewChoice.none;
     return CrewChoice(
-      memberIds: List.unmodifiable(_prefs.getStringList(_lastCrewKey) ?? []),
-      hideTaskName: _prefs.getBool(_hideTaskNameKey) ?? false,
+      memberIds: List.unmodifiable(_prefs.getStringList(crewKey) ?? []),
+      hideTaskName: _prefs.getBool(hideKey) ?? false,
     );
   }
 
+  /// Does nothing if no user is signed in.
   Future<void> save(CrewChoice choice) async {
-    await _prefs.setStringList(_lastCrewKey, List.of(choice.memberIds));
-    await _prefs.setBool(_hideTaskNameKey, choice.hideTaskName);
+    final crewKey = _lastCrewKey;
+    final hideKey = _hideTaskNameKey;
+    if (crewKey == null || hideKey == null) return;
+    await _prefs.setStringList(crewKey, List.of(choice.memberIds));
+    await _prefs.setBool(hideKey, choice.hideTaskName);
   }
 }
 

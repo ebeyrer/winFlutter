@@ -51,7 +51,7 @@ class LinearIntegrationState {
 
 const Object _unset = Object();
 
-final _secureStorageProvider = Provider<FlutterSecureStorage>((ref) {
+final linearSecureStorageProvider = Provider<FlutterSecureStorage>((ref) {
   // Intentionally non-const so widget/unit tests can replace
   // `FlutterSecureStoragePlatform.instance` before the first instance is created.
   //
@@ -83,10 +83,13 @@ final linearIntegrationControllerProvider = AsyncNotifierProvider<
 
 class LinearIntegrationController extends AsyncNotifier<LinearIntegrationState> {
   static const _kApiKey = 'linear_personal_api_key_v1';
+
+  /// The secure storage key of the Linear API key. Sign-out deletes it.
+  static const apiKeyStorageKey = _kApiKey;
   static const _kLastSyncAtMs = 'linear_last_sync_at_ms_v1';
   static const _kLastSyncError = 'linear_last_sync_error_v1';
 
-  FlutterSecureStorage get _secure => ref.read(_secureStorageProvider);
+  FlutterSecureStorage get _secure => ref.read(linearSecureStorageProvider);
 
   @override
   Future<LinearIntegrationState> build() async {

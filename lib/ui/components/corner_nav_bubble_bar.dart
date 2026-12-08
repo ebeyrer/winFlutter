@@ -32,10 +32,9 @@ class CornerNavBubbleBar extends StatelessWidget {
   final Corner corner;
 
   BorderRadius _borderRadius() {
-    // Emphasize the screen-corner curve so it feels like a “bubble” hugging the
-    // corner. The opposite corner is tighter so it reads as “anchored”.
-    const inner = Radius.circular(AppSpace.s24);
-    const outer = Radius.circular(AppSpace.s48);
+    // All corners use the 12 radius of the design system.
+    const inner = Radius.circular(12);
+    const outer = Radius.circular(12);
 
     return switch (corner) {
       Corner.bottomLeft => const BorderRadius.only(
@@ -137,11 +136,11 @@ class _CornerNavIconButton extends StatelessWidget {
         child: Material(
           color: bg,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSpace.s16),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: InkWell(
             onTap: onPressed,
-            borderRadius: BorderRadius.circular(AppSpace.s16),
+            borderRadius: BorderRadius.circular(12),
             child: Center(
               child: Icon(icon, color: fg),
             ),

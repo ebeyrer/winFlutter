@@ -10,6 +10,8 @@ import '../../ui/components/note_card.dart';
 import '../../ui/components/note_filters.dart';
 import '../../ui/components/note_search_bar.dart';
 import '../../ui/spacing.dart';
+import '../../app/errors.dart';
+import '../../ui/components/error_state.dart';
 
 /// Refresh provider to trigger list updates
 final _notesRefreshProvider = StateProvider<int>((_) => 0);
@@ -75,7 +77,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -94,7 +96,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to archive: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -103,7 +105,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     final result = await showDialog<NoteType>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('New Note'),
+        title: const Text('New note'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -134,7 +136,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Notes unavailable. Please configure Supabase.'),
+          content: Text("Can't connect right now. Try again."),
         ),
       );
       return;
@@ -157,7 +159,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to create note: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -204,10 +206,9 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
           EmptyStateCard(
             icon: Icons.cloud_off,
             title: 'Notes are unavailable',
-            description:
-                'Connect Supabase or enable Demo Mode to view notes here.',
-            ctaLabel: 'Go to Settings',
-            onCtaPressed: () => context.go('/settings'),
+            description: "Can't connect right now. Try again.",
+            ctaLabel: 'Try again',
+            onCtaPressed: _refresh,
           )
         else
           asyncNotes.when(
@@ -241,11 +242,11 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                           ? 'No ${_selectedType!.name} notes'
                           : 'No notes yet',
                   description: _searchQuery.trim().isNotEmpty
-                      ? 'Try a different search query.'
-                      : 'Create your first note to get started.',
+                      ? 'Try a different search.'
+                      : 'Write your first note.',
                   ctaLabel: _searchQuery.trim().isNotEmpty
                       ? null
-                      : 'Create Note',
+                      : 'New note',
                   onCtaPressed: _searchQuery.trim().isNotEmpty
                       ? null
                       : _createNote,
@@ -267,12 +268,10 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
               );
             },
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, stack) => EmptyStateCard(
-              icon: Icons.error_outline,
-              title: 'Failed to load notes',
-              description: error.toString(),
-              ctaLabel: 'Retry',
-              onCtaPressed: _refresh,
+            error: (error, stack) => ErrorState(
+              title: "Couldn't load notes",
+              message: friendlyError(error),
+              onRetry: _refresh,
             ),
           ),
       ],

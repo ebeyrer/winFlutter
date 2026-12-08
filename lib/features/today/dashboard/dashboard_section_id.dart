@@ -32,6 +32,7 @@ enum DashboardSectionId {
     DashboardSectionId.focus,
     DashboardSectionId.quickAdd,
     DashboardSectionId.mustWins,
+    DashboardSectionId.trackers,
     DashboardSectionId.reflection,
   ];
 
@@ -39,7 +40,6 @@ enum DashboardSectionId {
   static const Set<DashboardSectionId> hiddenSectionIds = {
     DashboardSectionId.assistant,
     DashboardSectionId.habits,
-    DashboardSectionId.trackers,
   };
 }
 

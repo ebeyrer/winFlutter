@@ -9,6 +9,8 @@ class Env {
     required this.supabaseAnonKey,
     required this.demoMode,
     this.inviteBaseUrl = defaultInviteBaseUrl,
+    this.privacyPolicyUrl = '',
+    this.termsUrl = '',
   });
 
   /// The owner must replace this placeholder with the real invite domain.
@@ -21,6 +23,12 @@ class Env {
   /// The start of an invite link. The username follows it.
   final String inviteBaseUrl;
 
+  /// The public privacy policy page. Empty hides the link.
+  final String privacyPolicyUrl;
+
+  /// The public terms of use page. Empty hides the link.
+  final String termsUrl;
+
   bool get isSupabaseConfigured =>
       supabaseUrl.trim().isNotEmpty && supabaseAnonKey.trim().isNotEmpty;
 
@@ -30,6 +38,8 @@ class Env {
     const keyDefine = String.fromEnvironment('SUPABASE_ANON_KEY');
     const demoDefine = String.fromEnvironment('DEMO_MODE');
     const inviteDefine = String.fromEnvironment('INVITE_BASE_URL');
+    const privacyDefine = String.fromEnvironment('PRIVACY_POLICY_URL');
+    const termsDefine = String.fromEnvironment('TERMS_URL');
 
     String dotenvGet(String key) {
       try {
@@ -55,11 +65,20 @@ class Env {
     final inviteBaseUrl =
         inviteRaw.trim().isEmpty ? defaultInviteBaseUrl : inviteRaw.trim();
 
+    final privacyPolicyUrl = (privacyDefine.isNotEmpty
+            ? privacyDefine
+            : dotenvGet('PRIVACY_POLICY_URL'))
+        .trim();
+    final termsUrl =
+        (termsDefine.isNotEmpty ? termsDefine : dotenvGet('TERMS_URL')).trim();
+
     return Env(
       supabaseUrl: supabaseUrl,
       supabaseAnonKey: supabaseAnonKey,
       demoMode: demoMode,
       inviteBaseUrl: inviteBaseUrl,
+      privacyPolicyUrl: privacyPolicyUrl,
+      termsUrl: termsUrl,
     );
   }
 }

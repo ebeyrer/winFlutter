@@ -85,7 +85,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
         raw.contains('network is unreachable') ||
         raw.contains('connection refused') ||
         raw.contains('connection timed out')) {
-      return 'You appear to be offline. Try again later.';
+      return kOfflineErrorMessage;
     }
     return friendlyError(e);
   }
@@ -98,7 +98,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
         title: 'Feedback unavailable',
         error: StateError('Feedback submission not configured'),
         message:
-            'Feedback submission isn’t available in demo mode or before Supabase is configured.',
+            'Can’t connect right now. Try again.',
         includeRawDetails: false,
       );
       return;

@@ -6,6 +6,7 @@ import '../../../platform/restriction_engine/restriction_engine.dart';
 import '../../../ui/app_scaffold.dart';
 import '../focus_providers.dart';
 import '../restriction_permissions_provider.dart';
+import '../../../ui/spacing.dart';
 
 class FocusOnboardingScreen extends ConsumerWidget {
   const FocusOnboardingScreen({super.key, required this.permissions});
@@ -26,7 +27,7 @@ class FocusOnboardingScreen extends ConsumerWidget {
             child: Text(
               isIOS
                   ? 'On iOS, we request Screen Time authorization so we can support app blocking during a Focus Session. (Note: enforcement may be limited or unavailable in this build.)'
-                  : 'On Android, we use an Accessibility Service to detect the foreground app and block non‑allowed apps.',
+                  : 'On Android, we use an Accessibility Service to detect the foreground app and block non-allowed apps.',
             ),
           ),
         ),
@@ -41,7 +42,7 @@ class FocusOnboardingScreen extends ConsumerWidget {
                   'Status',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.s8),
                 Text('Supported: ${permissions.isSupported}'),
                 Text('Authorized: ${permissions.isAuthorized}'),
                 Text('Needs onboarding: ${permissions.needsOnboarding}'),
@@ -72,7 +73,7 @@ class FocusOnboardingScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             child: Text(
               isIOS
-                  ? 'You may be prompted to authorize Screen Time access. If you deny it, Dumb Phone Mode cannot use Screen Time-based restrictions.'
+                  ? 'Allow Screen Time access so Win the Year can block apps.'
                   : 'You’ll be taken to Accessibility settings. Turn on “Win the Year Focus Service”.',
             ),
           ),

@@ -144,7 +144,7 @@ class _StarterStepEditorSheetState extends ConsumerState<StarterStepEditorSheet>
               maxLines: 4,
               decoration: InputDecoration(
                 labelText: 'Next 2 minutes',
-                hintText: 'Ex: Open laptop and write the first line',
+                hintText: 'e.g. Open laptop and write the first line',
                 errorText: _errorText,
               ),
               enabled: !_saving,

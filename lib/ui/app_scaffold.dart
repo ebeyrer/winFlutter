@@ -30,6 +30,13 @@ class AppScaffold extends ConsumerWidget {
   final Widget? floatingActionButton;
   final double maxWidth;
 
+  /// The bottom padding for a scroll view below a floating action button.
+  ///
+  /// It is the FAB height (56), the FAB margin (16) and one more s16. With
+  /// this padding, the user can scroll the last item above the FAB.
+  static const double fabClearance =
+      56 + kFloatingActionButtonMargin + AppSpace.s16;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(userSettingsControllerProvider);
@@ -66,7 +73,9 @@ class AppScaffold extends ConsumerWidget {
               left: baseHorizontalPadding + extraLeft,
               right: baseHorizontalPadding + extraRight,
               top: baseVerticalPadding,
-              bottom: baseVerticalPadding,
+              bottom: floatingActionButton != null
+                  ? fabClearance
+                  : baseVerticalPadding,
             ),
             children: children,
           );

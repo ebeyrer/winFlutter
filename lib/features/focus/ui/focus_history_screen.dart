@@ -8,6 +8,8 @@ import '../../../ui/app_scaffold.dart';
 import '../../../ui/spacing.dart';
 import '../focus_session_controller.dart';
 import '../focus_session_stats_controller.dart';
+import '../../../app/errors.dart';
+import '../../../ui/components/error_state.dart';
 
 class FocusHistoryScreen extends ConsumerWidget {
   const FocusHistoryScreen({super.key});
@@ -56,11 +58,10 @@ class FocusHistoryScreen extends ConsumerWidget {
         // Session history list
         history.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.s12),
-              child: Text('Failed to load history: $e'),
-            ),
+          error: (e, _) => ErrorState(
+            title: 'Couldn’t load history',
+            message: friendlyError(e),
+            onRetry: () => ref.invalidate(focusSessionHistoryProvider),
           ),
           data: (items) {
             if (items.isEmpty) {
@@ -88,7 +89,7 @@ class FocusHistoryScreen extends ConsumerWidget {
                       subtitle: Text(
                         'Reason: ${_endReasonLabel(s.endReason)} • Emergency unlocks: ${s.emergencyUnlocksUsed}',
                       ),
-                      leading: _endReasonIcon(s.endReason),
+                      leading: _endReasonIcon(context, s.endReason),
                     ),
                   ),
                   Gap.h8,
@@ -106,18 +107,28 @@ class FocusHistoryScreen extends ConsumerWidget {
       FocusSessionEndReason.completed => 'Completed',
       FocusSessionEndReason.userEarlyExit => 'Ended early',
       FocusSessionEndReason.emergencyException => 'Emergency',
-      FocusSessionEndReason.engineFailure => 'Engine failure',
+      FocusSessionEndReason.engineFailure => 'Blocking failed',
       null => '—',
     };
   }
 
-  static Widget _endReasonIcon(FocusSessionEndReason? reason) {
+  static Widget _endReasonIcon(
+    BuildContext context,
+    FocusSessionEndReason? reason,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
     final (icon, color) = switch (reason) {
-      FocusSessionEndReason.completed => (Icons.check_circle, Colors.green),
-      FocusSessionEndReason.userEarlyExit => (Icons.exit_to_app, Colors.orange),
-      FocusSessionEndReason.emergencyException => (Icons.warning, Colors.red),
-      FocusSessionEndReason.engineFailure => (Icons.error, Colors.red),
-      null => (Icons.help_outline, Colors.grey),
+      FocusSessionEndReason.completed => (Icons.check_circle, scheme.primary),
+      FocusSessionEndReason.userEarlyExit => (
+          Icons.exit_to_app,
+          scheme.tertiary,
+        ),
+      FocusSessionEndReason.emergencyException => (
+          Icons.warning,
+          scheme.error,
+        ),
+      FocusSessionEndReason.engineFailure => (Icons.error, scheme.error),
+      null => (Icons.help_outline, scheme.onSurfaceVariant),
     };
     return Icon(icon, color: color);
   }
@@ -280,7 +291,7 @@ class _StatTile extends StatelessWidget {
       children: [
         Icon(
           icon,
-          color: highlight ? Colors.orange : scheme.primary,
+          color: highlight ? scheme.tertiary : scheme.primary,
           size: 28,
         ),
         Gap.h4,
@@ -288,7 +299,7 @@ class _StatTile extends StatelessWidget {
           value,
           style: textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
-            color: highlight ? Colors.orange : null,
+            color: highlight ? scheme.tertiary : null,
           ),
         ),
         Text(
@@ -330,7 +341,7 @@ class _CompletionBar extends StatelessWidget {
         ),
         Gap.h8,
         ClipRRect(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(999),
           child: SizedBox(
             height: 12,
             child: Row(
@@ -338,17 +349,17 @@ class _CompletionBar extends StatelessWidget {
                 if (completedFrac > 0)
                   Expanded(
                     flex: (completedFrac * 100).round(),
-                    child: Container(color: Colors.green),
+                    child: Container(color: scheme.primary),
                   ),
                 if (earlyFrac > 0)
                   Expanded(
                     flex: (earlyFrac * 100).round(),
-                    child: Container(color: Colors.orange),
+                    child: Container(color: scheme.tertiary),
                   ),
                 if (emergencyFrac > 0)
                   Expanded(
                     flex: (emergencyFrac * 100).round(),
-                    child: Container(color: Colors.red),
+                    child: Container(color: scheme.error),
                   ),
               ],
             ),
@@ -360,16 +371,16 @@ class _CompletionBar extends StatelessWidget {
           runSpacing: AppSpace.s4,
           children: [
             _LegendItem(
-              color: Colors.green,
+              color: scheme.primary,
               label: 'Completed (${stats.completedOnTime})',
             ),
             _LegendItem(
-              color: Colors.orange,
+              color: scheme.tertiary,
               label: 'Ended early (${stats.endedEarly})',
             ),
             if (stats.emergencyEnds > 0)
               _LegendItem(
-                color: Colors.red,
+                color: scheme.error,
                 label: 'Emergency (${stats.emergencyEnds})',
               ),
           ],
@@ -395,7 +406,7 @@ class _LegendItem extends StatelessWidget {
           height: 12,
           decoration: BoxDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(2),
+            shape: BoxShape.circle,
           ),
         ),
         Gap.w8,

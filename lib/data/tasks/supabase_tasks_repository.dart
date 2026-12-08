@@ -57,6 +57,26 @@ class SupabaseTasksRepository implements TasksRepository {
   }
 
   @override
+  Future<int> moveTasksToDate({
+    required List<String> ids,
+    required String ymd,
+    String? fromYmd,
+  }) async {
+    if (ids.isEmpty) return 0;
+    final uid = _requireUserId();
+    // One UPDATE statement for all the ids. Postgres applies it as one unit.
+    var query = _client
+        .from('tasks')
+        .update({'date': ymd})
+        .eq('user_id', uid)
+        .eq('completed', false)
+        .inFilter('id', ids);
+    if (fromYmd != null) query = query.eq('date', fromYmd);
+    final rows = await query.select('id');
+    return (rows as List).length;
+  }
+
+  @override
   Future<Task> update({
     required String id,
     String? title,

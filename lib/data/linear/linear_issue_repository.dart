@@ -57,7 +57,7 @@ class LinearIssueRepository {
   static String _friendlyError(Object e) {
     final msg = e.toString();
     if (msg.contains('SocketException') || msg.contains('ClientException')) {
-      return 'Network error. Check your connection.';
+      return "You're offline. Check your connection and try again.";
     }
     if (msg.contains('401') || msg.contains('Unauthorized')) {
       return 'Invalid API key. Update in Settings.';
@@ -71,11 +71,8 @@ class LinearIssueRepository {
     if (msg.contains('429') || msg.contains('rate limit')) {
       return 'Rate limited. Try again in a moment.';
     }
-    // Fallback: truncate long error messages
-    if (msg.length > 80) {
-      return 'Linear sync failed. Tap to retry.';
-    }
-    return msg;
+    // Fallback: never show raw error text to users.
+    return 'Couldn’t sync with Linear. Tap to try again.';
   }
 }
 

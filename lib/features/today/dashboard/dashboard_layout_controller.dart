@@ -64,11 +64,23 @@ class DashboardLayoutController extends StateNotifier<List<DashboardSectionId>> 
       ids.add(id);
     }
 
-    // Append any new sections (not present in stored layout) in default order.
-    for (final id in DashboardSectionId.defaultOrder) {
+    // Add each missing visible section. Put it after the section that comes
+    // before it in the default order. If that section is not present, put it
+    // at the end.
+    const defaults = DashboardSectionId.defaultOrder;
+    for (var i = 0; i < defaults.length; i++) {
+      final id = defaults[i];
       if (hidden.contains(id)) continue;
       if (seen.contains(id)) continue;
-      ids.add(id);
+      var insertAt = ids.length;
+      for (var j = i - 1; j >= 0; j--) {
+        final prevIndex = ids.indexOf(defaults[j]);
+        if (prevIndex >= 0) {
+          insertAt = prevIndex + 1;
+          break;
+        }
+      }
+      ids.insert(insertAt, id);
       seen.add(id);
     }
 

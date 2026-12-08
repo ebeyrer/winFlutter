@@ -65,7 +65,7 @@ class ImStuckSheet extends ConsumerWidget {
             _ActionTile(
               icon: Icons.swap_horiz,
               title: 'Switch focus',
-              subtitle: 'Pick a different Must‑Win',
+              subtitle: 'Pick a different Must-Win',
               onTap: incompleteMustWins.isEmpty
                   ? null
                   : () async {
@@ -121,7 +121,7 @@ class ImStuckSheet extends ConsumerWidget {
             if (incompleteMustWins.isEmpty) ...[
               Gap.h8,
               Text(
-                'No incomplete Must‑Wins to switch to.',
+                'No incomplete Must-Wins to switch to.',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -148,7 +148,7 @@ class ImStuckSheet extends ConsumerWidget {
             shrinkWrap: true,
             children: [
               Text(
-                'Pick a Must‑Win',
+                'Pick a Must-Win',
                 style: theme.textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),

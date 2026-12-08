@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Win The Year</string>
+	<string>Win the Year</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>win_flutter</string>
+	<string>Win the Year</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -43,6 +43,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSBonjourServices</key>
@@ -50,19 +52,17 @@
 		<string>_dartobservatory._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Win The Year uses the camera for a "clown check" when ending Dumb Phone Mode early. A photo is saved on your device.</string>
+	<string>Win the Year uses the front camera for the clown photo you take when you end a focus session early. Your crew sees the photo.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Win the Year sends the email addresses in your contacts to its server to find friends who already use the app. The server does not keep them.</string>
 	<key>NSFamilyControlsUsageDescription</key>
-	<string>Win The Year needs access to Screen Time to help you block distracting apps and stay focused during focus mode. This allows the app to restrict access to apps you choose.</string>
+	<string>Win the Year uses Screen Time to block the apps you choose during a focus session.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Win The Year uses the local network for debugging during development.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Win The Year uses the microphone so you can speak tasks, habits, and reflections hands-free.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Win The Year saves "clown check" photos to your Photo Library when you end Dumb Phone Mode early.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Win The Year may access your Photo Library to attach images to tasks or notes.</string>
+	<string>Win the Year uses the microphone when you add tasks by voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Win The Year uses speech recognition to turn what you say into tasks, habits, and reflections.</string>
+	<string>Win the Year turns what you say into tasks when you add them by voice.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -95,17 +95,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>NSContactsUsageDescription</key>
-	<string>Win the Year checks which of your contacts use the app. Contacts are not stored.</string>
 </dict>
 </plist>

@@ -5,13 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/auth.dart';
 import '../../app/theme.dart';
+import '../../data/reflections/reflection_store.dart';
 import '../../data/tasks/tasks_providers.dart';
 import '../../domain/focus/active_timebox.dart';
 import 'controllers/today_habits_controller.dart';
 import 'controllers/today_focus_controller.dart';
 import 'controllers/today_tasks_controller.dart';
 import 'today_models.dart';
-import 'morning_wizard/morning_wizard_data.dart';
 
 final todayControllerProvider =
     StateNotifierProvider.family<TodayController, TodayDayData, String>(
@@ -22,11 +22,20 @@ final todayControllerProvider =
   // "local-only" mode if it initializes before Supabase session restoration.
   final auth = ref.watch(authStateProvider).valueOrNull;
   final isSignedIn = tasksRepo != null && (auth?.isSignedIn ?? false);
+  final reflectionsRepo = ref.watch(reflectionsRepositoryProvider);
+  final userId = auth?.userId;
   final controller = TodayController(
     ref: ref,
     prefs: prefs,
     ymd: ymd,
     isSupabaseMode: isSignedIn,
+    reflectionStore: isSignedIn && userId != null && reflectionsRepo != null
+        ? ReflectionStore(
+            prefs: prefs,
+            userId: userId,
+            repository: reflectionsRepo,
+          )
+        : null,
   );
 
   controller._setTasksState(ref.read(todayTasksControllerProvider(ymd)));
@@ -56,10 +65,12 @@ class TodayController extends StateNotifier<TodayDayData> {
     required SharedPreferences prefs,
     required String ymd,
     required bool isSupabaseMode,
+    ReflectionStore? reflectionStore,
   })  : _ref = ref,
         _prefs = prefs,
         _ymd = ymd,
         _isSupabaseMode = isSupabaseMode,
+        _reflectionStore = reflectionStore,
         super(TodayDayData.empty(ymd)) {
     if (!_isSupabaseMode) {
       // Local-only mode (demo/unconfigured): preserve existing behavior.
@@ -67,18 +78,31 @@ class TodayController extends StateNotifier<TodayDayData> {
       if (raw != null && raw.trim().isNotEmpty) {
         state = TodayDayData.fromJsonString(raw, fallbackYmd: _ymd);
       }
+    } else if (reflectionStore != null) {
+      // Signed-in mode: the server keeps the reflection. Show the cache
+      // first, then the server value.
+      state = state.copyWith(reflection: reflectionStore.cached(_ymd));
+      unawaited(_loadReflection(reflectionStore));
     } else {
-      // Supabase mode: tasks come from DB; keep lightweight local prefs for reflection + focus.
       state = state.copyWith(
         reflection: _prefs.getString(_keyForReflection(_ymd)) ?? '',
       );
     }
   }
 
+  Future<void> _loadReflection(ReflectionStore store) async {
+    final shown = state.reflection;
+    final note = await store.load(_ymd);
+    // Do not replace a value that the user changed during the load.
+    if (!mounted || state.reflection != shown || note == shown) return;
+    state = state.copyWith(reflection: note);
+  }
+
   final Ref _ref;
   final SharedPreferences _prefs;
   final String _ymd;
   final bool _isSupabaseMode;
+  final ReflectionStore? _reflectionStore;
 
   static String _keyForLocalDay(String ymd) => 'today_day_$ymd';
   static String _keyForReflection(String ymd) => 'today_reflection_$ymd';
@@ -127,16 +151,6 @@ class TodayController extends StateNotifier<TodayDayData> {
     );
   }
 
-  /// Returns yesterday recap context for the Morning Launch Wizard.
-  ///
-  /// Best-effort and non-throwing. If yesterday can't be loaded, returns an
-  /// "empty" recap with 0% and no tasks.
-  Future<YesterdayRecap> getYesterdayRecap() {
-    return _ref
-        .read(todayTasksControllerProvider(_ymd).notifier)
-        .getYesterdayRecap();
-  }
-
   /// Returns yesterday's incomplete tasks (best-effort, non-throwing).
   ///
   /// - Supabase mode: queries yesterday’s tasks from DB.
@@ -180,6 +194,12 @@ class TodayController extends StateNotifier<TodayDayData> {
   }
 
   Future<void> _saveReflection(String text) async {
+    final store = _reflectionStore;
+    if (store != null) {
+      // The store writes the cache first. A server failure stays pending.
+      await store.save(_ymd, text);
+      return;
+    }
     await _prefs.setString(_keyForReflection(_ymd), text);
   }
 
@@ -216,7 +236,7 @@ class TodayController extends StateNotifier<TodayDayData> {
   ///
   /// ADHD-friendly default:
   /// - Preserve an existing `focusTaskId`.
-  /// - Otherwise, pick the first incomplete Must‑Win (if any) and persist it.
+  /// - Otherwise, pick the first incomplete Must-Win (if any) and persist it.
   Future<void> enableFocusModeAndSelectDefaultTask() {
     return _ref
         .read(todayFocusControllerProvider(_ymd).notifier)

@@ -119,7 +119,7 @@ Future<void> maybeSyncLinearTask({
     if (updated == null) {
       await recordLinearSyncStatus(
         at: DateTime.now(),
-        error: 'No Linear state of type “$desiredType” for team.',
+        error: 'Linear has no matching status for this team.',
       );
       return;
     }

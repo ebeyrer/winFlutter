@@ -27,7 +27,7 @@ int notificationIdForFocusSession(String sessionId) {
   return raw & 0x7fffffff;
 }
 
-/// Notification ID used for the daily morning prompt (8:45 AM).
+/// Notification ID used for the daily planning reminder.
 /// Kept separate from focus session IDs so we can cancel/reschedule it.
 const int morningPromptNotificationId = 1;
 
@@ -196,29 +196,62 @@ class NotificationService {
     await _plugin.cancel(notificationId);
   }
 
-  /// Schedules a one-time notification for the next 8:45 AM (local time).
-  /// Call at startup so the user gets a daily morning prompt. After they open
-  /// the app, the next cold start will schedule the following 8:45 AM.
-  Future<void> scheduleMorningPrompt() async {
-    final ok = await _ensurePermissions();
-    if (!ok) return;
+  /// Asks the OS for permission to show notifications.
+  ///
+  /// Call this only from a screen that explains why the app needs it.
+  Future<bool> requestPermission() => _ensurePermissions();
 
-    tz.TZDateTime? when;
+  /// Returns true if the OS already lets the app show alerts.
+  ///
+  /// This never shows a system prompt.
+  Future<bool> isPermitted() async {
+    if (kIsWeb) return false;
     try {
-      when = _next845AM(tz.local);
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final ios = _plugin.resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin>();
+        final options = await ios?.checkPermissions();
+        return options?.isEnabled ?? false;
+      }
+      if (defaultTargetPlatform == TargetPlatform.macOS) {
+        final macos = _plugin.resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin>();
+        final options = await macos?.checkPermissions();
+        return options?.isEnabled ?? false;
+      }
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final android = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        return await android?.areNotificationsEnabled() ?? false;
+      }
     } catch (_) {
-      when = null;
+      return false;
     }
-    if (when == null) return;
+    return false;
+  }
 
-    final now = tz.TZDateTime.now(tz.local);
-    if (!when.isAfter(now)) return;
+  /// Schedules the daily planning reminder at [hour]:[minute] local time.
+  ///
+  /// The reminder repeats every day. This never shows a system prompt: if the
+  /// app has no permission, the call does nothing and returns false.
+  Future<bool> scheduleDailyReminder({
+    required int hour,
+    required int minute,
+  }) async {
+    if (!await isPermitted()) return false;
+
+    final tz.TZDateTime when;
+    try {
+      when = nextDailyTime(tz.TZDateTime.now(tz.local), hour, minute);
+    } catch (_) {
+      return false;
+    }
 
     await _plugin.cancel(morningPromptNotificationId);
     await _plugin.zonedSchedule(
       morningPromptNotificationId,
-      'Win the Year',
-      'Time to plan your day — open the app to get started.',
+      'Plan today',
+      'Pick the Must-Wins that decide your day.',
       when,
       const NotificationDetails(
         android: AndroidNotificationDetails(
@@ -227,31 +260,46 @@ class NotificationService {
           channelDescription: _morningChannelDescription,
           importance: Importance.high,
           priority: Priority.high,
-          playSound: true,
         ),
         iOS: DarwinNotificationDetails(presentSound: true),
         macOS: DarwinNotificationDetails(presentSound: true),
       ),
       payload: '/today',
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
+      matchDateTimeComponents: DateTimeComponents.time,
     );
+    return true;
   }
 
-  /// Returns the next occurrence of 8:45 AM in the given timezone.
-  tz.TZDateTime _next845AM(tz.Location location) {
-    final now = tz.TZDateTime.now(location);
+  /// Cancels the daily planning reminder.
+  Future<void> cancelDailyReminder() =>
+      _plugin.cancel(morningPromptNotificationId);
+
+  /// Returns the next time after [now] that has the clock time [hour]:[minute].
+  ///
+  /// The calculation uses calendar days, so it stays correct across a
+  /// daylight saving change.
+  @visibleForTesting
+  static tz.TZDateTime nextDailyTime(tz.TZDateTime now, int hour, int minute) {
     var when = tz.TZDateTime(
-      location,
+      now.location,
       now.year,
       now.month,
       now.day,
-      8,
-      45,
+      hour,
+      minute,
     );
     if (!when.isAfter(now)) {
-      when = when.add(const Duration(days: 1));
+      when = tz.TZDateTime(
+        now.location,
+        now.year,
+        now.month,
+        now.day + 1,
+        hour,
+        minute,
+      );
     }
     return when;
   }

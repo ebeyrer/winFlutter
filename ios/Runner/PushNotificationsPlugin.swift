@@ -145,7 +145,11 @@ final class SocialNotificationDelegate: NSObject, UNUserNotificationCenterDelega
   ) {
     let userInfo = notification.request.content.userInfo
     if PushNotificationsPlugin.socialRoute(from: userInfo) != nil {
-      completionHandler([.banner, .sound])
+      if #available(iOS 14.0, *) {
+        completionHandler([.banner, .sound])
+      } else {
+        completionHandler([.alert, .sound])
+      }
       return
     }
     if let next = next,

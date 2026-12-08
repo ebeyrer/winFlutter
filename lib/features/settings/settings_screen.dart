@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/admin.dart';
 import '../../app/auth.dart';
@@ -17,31 +18,34 @@ import '../focus/dumb_phone_session_gate_controller.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
-import '../pitch/pitch_content.dart';
+import '../account/delete_account_sheet.dart';
+import '../account/sign_out_service.dart';
+import '../onboarding/reminder_settings_tile.dart';
+import '../score/share_results_tile.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   static String _linearStatusText(LinearIntegrationState? linear) {
     if (linear == null || !linear.hasApiKey) {
-      return 'Add API key to sync';
+      return 'Connect your account';
     }
     final lastError = (linear.lastSyncError ?? '').trim();
     if (lastError.isNotEmpty) {
       // Show abbreviated error status
       if (lastError.contains('401') || lastError.contains('Unauthorized')) {
-        return 'Auth error — tap to fix';
+        return 'Sign-in failed. Tap to fix.';
       }
       if (lastError.contains('400') || lastError.contains('Bad Request')) {
-        return 'Config error — tap to fix';
+        return 'Setup error. Tap to fix.';
       }
-      return 'Sync error — tap to fix';
+      return 'Sync failed. Tap to fix.';
     }
     // Key saved and no recent error
     if (linear.lastSyncAtMs != null) {
       return 'Connected';
     }
-    return 'Key saved — tap to test';
+    return 'Key saved. Tap to test.';
   }
 
   Future<void> _openLinearSheet(BuildContext context) async {
@@ -53,18 +57,32 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _openExternal(BuildContext context, String url) async {
+    final uri = Uri.tryParse(url);
+    final opened = uri != null &&
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Couldn’t open the page. Try again.')),
+      );
+    }
+  }
+
   Future<void> _confirmAndSignOut(
     BuildContext context, {
     required bool enabled,
-    required SupabaseClient? client,
+    required SignOutService? service,
   }) async {
-    if (!enabled || client == null) return;
+    if (!enabled || service == null) return;
 
     final shouldSignOut = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Log out?'),
-        content: const Text("You'll be signed out on this device."),
+        content: const Text(
+          "You'll be signed out on this device. Data that is only on this "
+          'device, such as your habits, will be removed.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -80,7 +98,9 @@ class SettingsScreen extends ConsumerWidget {
     if (shouldSignOut != true) return;
 
     try {
-      await client.auth.signOut();
+      // The service signs out, clears the user data on this device and
+      // resets the user state in memory.
+      await service.signOut();
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Signed out.')),
@@ -129,84 +149,92 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Log out'),
-            subtitle: const Text('Sign out on this device'),
+            subtitle: const Text('Sign out on this phone'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _confirmAndSignOut(
               context,
               enabled: auth?.isDemo != true,
-              client: client,
+              service: ref.read(signOutServiceProvider),
             ),
+          ),
+          const Divider(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Delete account',
+              style: TextStyle(color: scheme.error),
+            ),
+            subtitle: const Text('Remove your account and all of its data'),
+            onTap: () => DeleteAccountSheet.show(context),
           ),
         ],
 
-        // -- Trackers Section --
-        const SectionHeader(title: 'Trackers'),
+        // -- Your day --
+        const SectionHeader(title: 'Your day'),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Custom trackers'),
-          subtitle: const Text('Add quick tallies to Today'),
+          title: const Text('Progress'),
+          subtitle: const Text('Streaks and your W–L record'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go('/settings/rollups'),
+        ),
+        const Divider(),
+        const ReminderSettingsTile(),
+        const Divider(),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Trackers'),
+          subtitle: const Text('Counts you log each day, like glasses of water'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.go('/settings/trackers'),
-        ),
-
-        // -- Social Section --
-        const SectionHeader(title: 'Social'),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.group_outlined),
-          title: const Text('Friends'),
-          subtitle: const Text('Accountability friends and requests'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/social/friends'),
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.notifications_active_outlined),
-          title: const Text('Alerts'),
-          subtitle: const Text('Quit alerts and reactions'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/social/alerts'),
-        ),
-
-        // -- Projects & Notes Section --
-        const SectionHeader(title: 'Projects & Notes'),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.folder_outlined),
-          title: const Text('Projects'),
-          subtitle: const Text('Goal tracking and project management'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/settings/projects'),
         ),
         const Divider(),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.sticky_note_2_outlined),
           title: const Text('Notes'),
-          subtitle: const Text('Markdown notes and inbox'),
+          subtitle: const Text('Your notes'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.go('/settings/notes'),
         ),
 
-        // -- Integrations Section --
-        const SectionHeader(title: 'Integrations'),
+        // -- Friends --
+        const SectionHeader(title: 'Friends'),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Linear'),
-          subtitle: Text(
-            _linearStatusText(linear),
-          ),
+          title: const Text('Friends'),
+          subtitle: const Text('Add friends and answer requests'),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => _openLinearSheet(context),
+          onTap: () => context.go('/social/friends'),
         ),
+        const Divider(),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Alerts'),
+          subtitle: const Text('Quits, lost days and reactions'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go('/social/alerts'),
+        ),
+        const Divider(),
+        const ShareResultsTile(),
+
+        // -- Integrations (internal tools only) --
+        if (kDebugMode || isAdminAsync.valueOrNull == true) ...[
+          const SectionHeader(title: 'Integrations'),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Linear'),
+            subtitle: Text(_linearStatusText(linear)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openLinearSheet(context),
+          ),
+        ],
 
         // -- Dumb Phone Mode Section --
-        const SectionHeader(title: 'Dumb Phone Mode'),
+        const SectionHeader(title: 'Focus'),
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Auto-start 25‑minute timebox'),
-          subtitle: const Text('Start timer when session begins'),
-          value: userSettings.dumbPhoneAutoStart25mTimebox,
+          title: const Text('Start a 25-minute timer with each session'),
+                    value: userSettings.dumbPhoneAutoStart25mTimebox,
           onChanged: (v) => ref
               .read(userSettingsControllerProvider.notifier)
               .setDumbPhoneAutoStart25mTimebox(v),
@@ -214,13 +242,13 @@ class SettingsScreen extends ConsumerWidget {
         const Divider(),
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Selfie check to end early'),
+          title: const Text('Clown photo to end early'),
           subtitle: Text(
             kIsWeb
                 ? 'Not supported on web'
                 : sessionActive
-                    ? 'Change after session ends'
-                    : 'Opens camera with clown overlay',
+                    ? 'You can change this after the session'
+                    : 'Take a clown selfie before you can quit',
           ),
           value: requireSelfieToEndEarly,
           onChanged: (kIsWeb || sessionActive || dumbPhoneGate.isLoading)
@@ -310,56 +338,48 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
 
-        // -- Support Section --
-        const SectionHeader(title: 'Support'),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(pitchContent.navEntry.title),
-          subtitle: Text(pitchContent.navEntry.subtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/settings/pitch'),
-        ),
-        const Divider(),
+        // -- About --
+        const SectionHeader(title: 'About'),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Send feedback'),
-          subtitle: const Text('Report bugs or suggestions'),
+          subtitle: const Text('Report a bug or ask for a feature'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.go(
             '/settings/feedback?entryPoint=${Uri.encodeComponent('settings')}',
           ),
         ),
-        const Divider(),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Feature request'),
-          subtitle: const Text('Generate a PRD document'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/settings/prd'),
-        ),
+        if (env.privacyPolicyUrl.isNotEmpty) ...[
+          const Divider(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Privacy policy'),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => _openExternal(context, env.privacyPolicyUrl),
+          ),
+        ],
+        if (env.termsUrl.isNotEmpty) ...[
+          const Divider(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Terms of use'),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => _openExternal(context, env.termsUrl),
+          ),
+        ],
 
         // -- Admin Section (conditional) --
         if (isAdminAsync.valueOrNull == true) ...[
           const SectionHeader(title: 'Admin'),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Admin Dashboard'),
-            subtitle: const Text('Manage admin features'),
+            title: const Text('Admin dashboard'),
+            subtitle: const Text('Users, feedback and reports'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.go('/settings/admin'),
           ),
         ],
 
-        // -- Demo Section (conditional) --
-        if (env.demoMode) ...[
-          const SectionHeader(title: 'Demo'),
-          Text(
-            'Demo controls will appear here.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
         Gap.h24,
       ],
     );

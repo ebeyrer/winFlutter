@@ -113,6 +113,26 @@ class LocalAllTasksRepository implements AllTasksRepository {
   }
 
   @override
+  Future<void> delete({
+    required String ymd,
+    required String taskId,
+  }) async {
+    final key = '$_dayPrefix$ymd';
+    final raw = _prefs.getString(key);
+    if (raw == null || raw.trim().isEmpty) return;
+
+    final day = TodayDayData.fromJsonString(raw, fallbackYmd: ymd);
+    final nextDay = day.copyWith(
+      tasks: [
+        for (final t in day.tasks)
+          if (t.id != taskId) t,
+      ],
+      focusTaskId: day.focusTaskId == taskId ? null : day.focusTaskId,
+    );
+    await _prefs.setString(key, nextDay.toJsonString());
+  }
+
+  @override
   Future<void> setInProgress({
     required String ymd,
     required String taskId,

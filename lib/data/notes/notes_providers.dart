@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/env.dart';
 import '../../app/supabase.dart';
+import '../../app/theme.dart';
+import 'local_notes_repository.dart';
 import 'note.dart';
 import 'notes_repository.dart';
 import 'supabase_notes_repository.dart';
@@ -55,13 +57,15 @@ class NotesFilter {
 
 /// Provider for the notes repository.
 ///
-/// Returns null in demo mode or if Supabase is not initialized.
-/// For demo mode, a local repository could be implemented later.
+/// Demo mode keeps the notes on the device. Returns null if Supabase is not
+/// initialized.
 final notesRepositoryProvider = Provider<NotesRepository?>((ref) {
   final env = ref.watch(envProvider);
   final supabase = ref.watch(supabaseProvider);
 
-  if (env.demoMode) return null;
+  if (env.demoMode) {
+    return LocalNotesRepository(ref.watch(sharedPreferencesProvider));
+  }
   if (!supabase.isInitialized) return null;
 
   return SupabaseNotesRepository(Supabase.instance.client);
@@ -92,21 +96,6 @@ final noteProvider = FutureProvider.family<Note?, String>((ref, id) async {
   if (repo == null) return null;
 
   return repo.getById(id);
-});
-
-/// Provider for a daily note by date (YYYY-MM-DD).
-///
-/// Automatically creates the daily note if it doesn't exist.
-/// Throws an error if repository is unavailable.
-final dailyNoteProvider = FutureProvider.family<Note, String>((ref, ymd) async {
-  final repo = ref.watch(notesRepositoryProvider);
-  if (repo == null) {
-    throw StateError(
-      'Notes repository unavailable. Ensure Supabase is configured and initialized.',
-    );
-  }
-
-  return repo.getOrCreateDailyNote(ymd);
 });
 
 /// Provider for search results.

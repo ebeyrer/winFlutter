@@ -119,7 +119,7 @@ class LinearIssueHeader extends StatelessWidget {
       BuildContext context, ThemeData theme, ColorScheme scheme,) {
     return InkWell(
       onTap: () => _openLinear(context),
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.s4,

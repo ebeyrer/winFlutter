@@ -36,6 +36,9 @@ List<FriendEdge> _edges(List<Profile> friends) => [
         ),
     ];
 
+/// The signed-in user. The crew keys have this id.
+const _userId = 'me-id';
+
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
   Profile? me,
@@ -46,8 +49,8 @@ Future<ProviderContainer> _pump(
   FakePushNotificationService? push,
 }) async {
   SharedPreferences.setMockInitialValues({
-    CrewPreferences.lastCrewKey: saved,
-    CrewPreferences.hideTaskNameKey: hide,
+    userScopedKey(CrewPreferences.lastCrewKey, _userId)!: saved,
+    userScopedKey(CrewPreferences.hideTaskNameKey, _userId)!: hide,
   });
   final prefs = await SharedPreferences.getInstance();
   final repo = FakeSocialRepository(me: me, edges: _edges(friends));
@@ -76,6 +79,7 @@ Future<ProviderContainer> _pump(
   final container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
+      socialUserIdProvider.overrideWithValue(_userId),
       socialRepositoryProvider.overrideWithValue(repo),
       if (push != null) pushNotificationServiceProvider.overrideWithValue(push),
     ],

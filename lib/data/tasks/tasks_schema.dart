@@ -13,6 +13,15 @@ class TasksSchema {
     required this.hasEstimatedMinutes,
   });
 
+  /// The schema of the shipped database, which has every optional column.
+  static const full = TasksSchema(
+    hasDetails: true,
+    hasGoalDate: true,
+    hasInProgress: true,
+    hasStarterStep: true,
+    hasEstimatedMinutes: true,
+  );
+
   /// `tasks.details`
   final bool hasDetails;
 

@@ -9,6 +9,8 @@ import '../../data/notes/note.dart';
 import '../../data/notes/notes_providers.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/spacing.dart';
+import '../../app/errors.dart';
+import '../../ui/components/error_state.dart';
 
 class NoteEditorScreen extends ConsumerStatefulWidget {
   const NoteEditorScreen({
@@ -92,7 +94,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Save failed: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -166,7 +168,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to delete: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -187,7 +189,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -206,7 +208,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to archive: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -348,10 +350,12 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
         ],
       ),
       error: (error, stack) => AppScaffold(
-        title: 'Error',
+        title: 'Note',
         children: [
-          Center(
-            child: Text('Failed to load note: $error'),
+          ErrorState(
+            title: "Couldn't load this note",
+            message: friendlyError(error),
+            onRetry: () => ref.invalidate(noteProvider(widget.noteId)),
           ),
         ],
       ),

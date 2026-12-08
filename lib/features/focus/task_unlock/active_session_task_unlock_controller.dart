@@ -5,6 +5,7 @@ import '../../../app/theme.dart' show sharedPreferencesProvider;
 import '../../../domain/focus/focus_session.dart';
 import '../focus_session_controller.dart';
 import 'active_session_task_unlock_config.dart';
+import '../../../app/errors.dart';
 
 final activeSessionTaskUnlockControllerProvider = AsyncNotifierProvider<
     ActiveSessionTaskUnlockController, ActiveSessionTaskUnlockConfig?>(
@@ -103,7 +104,7 @@ class ActiveSessionTaskUnlockController
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to save unlock tasks: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }

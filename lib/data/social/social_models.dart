@@ -58,7 +58,8 @@ class FriendEdge {
 
 enum AlertKind {
   earlyExit('early_exit'),
-  wentDark('went_dark');
+  wentDark('went_dark'),
+  lostDay('lost_day');
 
   const AlertKind(this.wire);
 
@@ -107,32 +108,117 @@ class QuitAlert {
     required this.minutesIn,
     required this.taskTitle,
     required this.createdAt,
+    this.day,
+    this.mustWinsTotal,
+    this.mustWinsDone,
+    this.photoPath,
   });
 
   final String id;
-  final String sessionId;
+
+  /// Null for a lost-day alert.
+  final String? sessionId;
   final Profile owner;
   final AlertKind kind;
 
-  /// Null for a went-dark alert.
+  /// Null for a went-dark alert and a lost-day alert.
   final int? minutesLeft;
-  final int minutesIn;
+
+  /// Null for a lost-day alert.
+  final int? minutesIn;
 
   /// Null if the owner hid the task name.
   final String? taskTitle;
   final DateTime createdAt;
 
+  /// The lost date (local date of the owner). Only for a lost-day alert.
+  final DateTime? day;
+  final int? mustWinsTotal;
+  final int? mustWinsDone;
+
+  /// The path of the clown photo in the `clown-photos` bucket, or null.
+  final String? photoPath;
+
   factory QuitAlert.fromJson(Map<String, dynamic> json, Profile owner) {
+    final day = json['day'] as String?;
     return QuitAlert(
       id: json['id'] as String,
-      sessionId: json['session_id'] as String,
+      sessionId: json['session_id'] as String?,
       owner: owner,
       kind: AlertKind.fromWire(json['kind'] as String),
       minutesLeft: json['minutes_left'] as int?,
-      minutesIn: json['minutes_in'] as int,
+      minutesIn: json['minutes_in'] as int?,
       taskTitle: json['task_title'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
+      day: day == null ? null : DateTime.parse(day),
+      mustWinsTotal: json['must_wins_total'] as int?,
+      mustWinsDone: json['must_wins_done'] as int?,
+      photoPath: json['photo_path'] as String?,
     );
+  }
+}
+
+/// The settled result of one day of one user.
+class DayResult {
+  const DayResult({
+    required this.userId,
+    required this.date,
+    required this.won,
+    required this.mustWinsTotal,
+    required this.mustWinsDone,
+  });
+
+  final String userId;
+
+  /// The local date of the user, at midnight (no time zone meaning).
+  final DateTime date;
+  final bool won;
+  final int mustWinsTotal;
+  final int mustWinsDone;
+
+  factory DayResult.fromJson(Map<String, dynamic> json) {
+    final d = DateTime.parse(json['date'] as String);
+    return DayResult(
+      userId: json['user_id'] as String,
+      date: DateTime(d.year, d.month, d.day),
+      won: json['result'] == 'win',
+      mustWinsTotal: json['must_wins_total'] as int,
+      mustWinsDone: json['must_wins_done'] as int,
+    );
+  }
+}
+
+/// A Must-Win that left a past day before the server settled that day
+/// (a row of `day_task_ledger`). The server counts it on that day.
+class DayLedgerEntry {
+  const DayLedgerEntry({
+    required this.taskId,
+    required this.date,
+    required this.completed,
+  });
+
+  final String taskId;
+
+  /// The local date that the Must-Win had, at midnight.
+  final DateTime date;
+
+  /// The completed value when the Must-Win left the day.
+  final bool completed;
+
+  factory DayLedgerEntry.fromJson(Map<String, dynamic> json) {
+    final d = DateTime.parse(json['date'] as String);
+    return DayLedgerEntry(
+      taskId: json['task_id'] as String,
+      date: DateTime(d.year, d.month, d.day),
+      completed: json['completed'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return {'task_id': taskId, 'date': '$y-$m-$d', 'completed': completed};
   }
 }
 

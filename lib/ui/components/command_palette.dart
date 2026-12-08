@@ -145,21 +145,12 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
       ),
       CommandPaletteItem(
         id: 'nav.rollups',
-        label: 'Go to Rollups',
+        label: 'Go to progress',
         icon: Icons.bar_chart,
         shortcut: '⌘3',
         category: 'Navigation',
         keywords: ['analytics', 'stats', 'charts'],
-        onExecute: () => context.go('/rollups'),
-      ),
-      CommandPaletteItem(
-        id: 'nav.projects',
-        label: 'Go to Projects',
-        icon: Icons.folder_outlined,
-        shortcut: '⌘4',
-        category: 'Navigation',
-        keywords: ['notes', 'projects', 'ideas', 'goals'],
-        onExecute: () => context.go('/settings/projects'),
+        onExecute: () => context.go('/settings/rollups'),
       ),
       CommandPaletteItem(
         id: 'nav.tasks',
@@ -243,7 +234,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
             constraints: const BoxConstraints(maxHeight: 480),
             decoration: BoxDecoration(
               color: scheme.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withOpacity(0.25),
@@ -291,7 +282,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                         ),
                         decoration: BoxDecoration(
                           color: scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           'esc',
@@ -465,12 +456,12 @@ class _CommandItem extends StatelessWidget {
               if (item.shortcut != null)
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
+                    horizontal: AppSpace.s8,
+                    vertical: AppSpace.s4,
                   ),
                   decoration: BoxDecoration(
                     color: scheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     item.shortcut!,
@@ -506,10 +497,13 @@ class _FooterHint extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.s8,
+            vertical: AppSpace.s4,
+          ),
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
             label,

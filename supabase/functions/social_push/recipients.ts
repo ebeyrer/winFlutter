@@ -27,6 +27,20 @@ export function withoutBlocked(
   );
 }
 
+export type FriendshipRow = { requester_id: string; addressee_id: string; status: string };
+
+/// Returns the accepted friends of `userId`, with no duplicates.
+/// Lost-day alert: `userId` is the alert owner.
+export function acceptedFriendIds(userId: string, rows: FriendshipRow[]): string[] {
+  const ids = new Set<string>();
+  for (const r of rows) {
+    if (r.status !== "accepted") continue;
+    if (r.requester_id === userId && r.addressee_id !== userId) ids.add(r.addressee_id);
+    else if (r.addressee_id === userId && r.requester_id !== userId) ids.add(r.requester_id);
+  }
+  return [...ids];
+}
+
 function seenAt(d: DeviceRow): number {
   const raw = d.last_seen_at ?? d.updated_at ?? d.created_at ?? null;
   const t = raw ? Date.parse(raw) : NaN;

@@ -628,7 +628,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                     maxLines: 2,
                     decoration: const InputDecoration(
                       labelText: 'Next step',
-                      hintText: 'Ex: Draft the first 3 sentences',
+                      hintText: 'e.g. Draft the first 3 sentences',
                     ),
                   ),
                 ],
@@ -658,7 +658,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                           onSubmitted: (_) => _addSubtask(),
                           decoration: const InputDecoration(
                             labelText: 'Add subtask',
-                            hintText: 'Ex: Find the document',
+                            hintText: 'e.g. Find the document',
                           ),
                         ),
                       ),
@@ -768,7 +768,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
             Gap.h8,
-            Text(error.toString(),
+            Text(friendlyError(error),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.error,
                     ),),
@@ -794,7 +794,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
             Gap.h8,
-            Text('Identifier: ${linearRef.identifier}'),
+            Text('Issue ${linearRef.identifier}'),
           ],
         ),
       ),
@@ -952,9 +952,9 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
           SegmentedButton<TodayTaskType>(
             segments: const [
               ButtonSegment(
-                  value: TodayTaskType.mustWin, label: Text('Must‑Win'),),
+                  value: TodayTaskType.mustWin, label: Text('Must-Win'),),
               ButtonSegment(
-                  value: TodayTaskType.niceToDo, label: Text('Nice‑to‑Do'),),
+                  value: TodayTaskType.niceToDo, label: Text('Nice-to-Do'),),
             ],
             selected: {task.type},
             onSelectionChanged: (s) => ref

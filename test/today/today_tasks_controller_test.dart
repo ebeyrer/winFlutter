@@ -1,9 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:win_flutter/data/habits/habit.dart';
-import 'package:win_flutter/data/habits/habits_repository.dart';
+import 'package:win_flutter/data/tasks/task.dart';
+import 'package:win_flutter/data/tasks/tasks_repository.dart';
 import 'package:win_flutter/features/today/controllers/today_tasks_controller.dart';
-import 'package:win_flutter/features/today/morning_wizard/morning_wizard_data.dart';
 import 'package:win_flutter/features/today/today_models.dart';
 
 void main() {
@@ -12,14 +11,12 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
 
     const ymd = '2026-01-31';
-    final habits = _MemHabitsRepo();
 
     final c = TodayTasksController(
       prefs: prefs,
       ymd: ymd,
       tasksRepository: null,
       taskDetailsRepository: null,
-      habitsRepository: habits,
       linearIssueRepository: null,
       recordLinearSyncStatus: ({required DateTime at, String? error}) async {},
     );
@@ -41,14 +38,12 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
 
     const ymd = '2026-01-31';
-    final habits = _MemHabitsRepo();
 
     final c = TodayTasksController(
       prefs: prefs,
       ymd: ymd,
       tasksRepository: null,
       taskDetailsRepository: null,
-      habitsRepository: habits,
       linearIssueRepository: null,
       recordLinearSyncStatus: ({required DateTime at, String? error}) async {},
     );
@@ -104,21 +99,25 @@ void main() {
     );
     await prefs.setString('today_day_$yesterdayYmd', yesterday.toJsonString());
 
-    final habits = _MemHabitsRepo();
+    final reported = <String>[];
     final c = TodayTasksController(
       prefs: prefs,
       ymd: todayYmd,
       tasksRepository: null,
       taskDetailsRepository: null,
-      habitsRepository: habits,
       linearIssueRepository: null,
       recordLinearSyncStatus: ({required DateTime at, String? error}) async {},
+      onMovedOffDay: (fromYmd, moved) async {
+        reported.add('$fromYmd:${moved.map((t) => t.id).join(',')}');
+      },
     );
     addTearDown(c.dispose);
 
     final moved = await c.rolloverYesterdayTasks();
     expect(moved, 1);
     expect(c.state.tasks.map((t) => t.id), ['a']);
+    // The ledger gets the moved task of yesterday.
+    expect(reported, ['$yesterdayYmd:a']);
 
     final rawYesterday = prefs.getString('today_day_$yesterdayYmd');
     expect(rawYesterday, isNotNull);
@@ -126,128 +125,164 @@ void main() {
     expect(yDay.tasks.map((t) => t.id), ['b']);
   });
 
-  test('local mode: getYesterdayRecap counts tasks + habits', () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-
+  group('server mode rollover', () {
     const todayYmd = '2026-01-31';
     const yesterdayYmd = '2026-01-30';
 
-    final yesterday = TodayDayData(
-      ymd: yesterdayYmd,
-      tasks: [
-        TodayTask(
-          id: 'm1',
-          title: 'Must 1',
-          type: TodayTaskType.mustWin,
-          date: yesterdayYmd,
-          completed: true,
-          inProgress: false,
-          createdAt: DateTime.fromMillisecondsSinceEpoch(1),
-        ),
-        TodayTask(
-          id: 'm2',
-          title: 'Must 2',
-          type: TodayTaskType.mustWin,
-          date: yesterdayYmd,
-          completed: false,
-          inProgress: false,
-          createdAt: DateTime.fromMillisecondsSinceEpoch(2),
-        ),
-        TodayTask(
-          id: 'n1',
-          title: 'Nice 1',
-          type: TodayTaskType.niceToDo,
-          date: yesterdayYmd,
-          completed: true,
-          inProgress: false,
-          createdAt: DateTime.fromMillisecondsSinceEpoch(3),
-        ),
-      ],
-      habits: const [],
-      reflection: '',
-      focusModeEnabled: false,
-      focusTaskId: null,
-      activeTimebox: null,
-    );
-    await prefs.setString('today_day_$yesterdayYmd', yesterday.toJsonString());
+    late List<String> reported;
 
-    final habits = _MemHabitsRepo()
-      ..habits = const [
-        Habit(id: 'h1', name: 'H1', createdAtMs: 1),
-        Habit(id: 'h2', name: 'H2', createdAtMs: 2),
-      ]
-      ..completedByDay[yesterdayYmd] = {'h2'};
+    Future<(TodayTasksController, _FakeTasksRepo)> setUpServer() async {
+      reported = [];
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = _FakeTasksRepo([
+        _task('a', yesterdayYmd),
+        _task('b', yesterdayYmd),
+        _task('c', yesterdayYmd, completed: true),
+      ]);
+      final c = TodayTasksController(
+        prefs: prefs,
+        ymd: todayYmd,
+        tasksRepository: repo,
+        taskDetailsRepository: null,
+        linearIssueRepository: null,
+        recordLinearSyncStatus: ({required DateTime at, String? error}) async {},
+        onMovedOffDay: (fromYmd, moved) async {
+          reported.add('$fromYmd:${moved.map((t) => t.id).join(',')}');
+          throw StateError('a hook error does not stop the rollover');
+        },
+      );
+      addTearDown(c.dispose);
+      await Future<void>.delayed(Duration.zero);
+      return (c, repo);
+    }
 
-    final c = TodayTasksController(
-      prefs: prefs,
-      ymd: todayYmd,
-      tasksRepository: null,
-      taskDetailsRepository: null,
-      habitsRepository: habits,
-      linearIssueRepository: null,
-      recordLinearSyncStatus: ({required DateTime at, String? error}) async {},
-    );
-    addTearDown(c.dispose);
+    test('moves_all_tasks_with_one_repository_call', () async {
+      final (c, repo) = await setUpServer();
 
-    final recap = await c.getYesterdayRecap();
-    expect(recap.mustWinTotal, 2);
-    expect(recap.mustWinDone, 1);
-    expect(recap.niceToDoTotal, 1);
-    expect(recap.niceToDoDone, 1);
-    expect(recap.habitsTotal, 2);
-    expect(recap.habitsDone, 1);
-    expect(recap.incompleteMustWins.map((t) => t.id), ['m2']);
+      final moved = await c.rolloverYesterdayTasks();
 
-    final expectedPercent = computeScorePercent(
-      mustWinDone: 1,
-      mustWinTotal: 2,
-      niceToDoDone: 1,
-      niceToDoTotal: 1,
-      habitsDone: 1,
-      habitsTotal: 2,
-    );
-    expect(recap.percent, expectedPercent);
+      expect(moved, 2);
+      expect(repo.moveCalls, hasLength(1));
+      expect(repo.moveCalls.single.$1, ['a', 'b']);
+      expect(repo.moveCalls.single.$2, todayYmd);
+      expect(repo.moveCalls.single.$3, yesterdayYmd);
+      expect(repo.updateCalls, 0);
+      expect(c.state.tasks.map((t) => t.id), ['a', 'b']);
+      expect(reported, ['$yesterdayYmd:a,b']);
+    });
+
+    test('moves_only_the_selected_ids_with_one_call', () async {
+      final (c, repo) = await setUpServer();
+
+      final moved = await c.rolloverYesterdayTasksById({'b', 'c'});
+
+      expect(moved, 1);
+      expect(repo.moveCalls, hasLength(1));
+      expect(repo.moveCalls.single.$1, ['b']);
+      expect(c.state.tasks.map((t) => t.id), ['b']);
+      expect(reported, ['$yesterdayYmd:b']);
+    });
+
+    test('a_failed_move_reloads_the_state_and_throws', () async {
+      final (c, repo) = await setUpServer();
+      repo.failMove = true;
+      final listsBefore = repo.listCalls;
+
+      await expectLater(c.rolloverYesterdayTasks(), throwsA(isA<StateError>()));
+
+      expect(repo.listCalls, greaterThan(listsBefore));
+      expect(c.state.isLoading, isFalse);
+      expect(c.state.tasks, isEmpty);
+      expect(reported, isEmpty);
+    });
   });
 }
 
-class _MemHabitsRepo implements HabitsRepository {
-  List<Habit> habits = const [];
-  final Map<String, Set<String>> completedByDay = {};
 
-  @override
-  Future<Habit> create({required String name}) async {
-    final h = Habit(
-      id: 'h_${habits.length + 1}',
-      name: name,
-      createdAtMs: DateTime.now().millisecondsSinceEpoch,
+Task _task(String id, String ymd, {bool completed = false}) => Task(
+      id: id,
+      title: id,
+      type: TaskType.mustWin,
+      date: ymd,
+      completed: completed,
+      inProgress: false,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(id.codeUnitAt(0)),
     );
-    habits = [...habits, h];
-    return h;
+
+class _FakeTasksRepo implements TasksRepository {
+  _FakeTasksRepo(this.tasks);
+
+  List<Task> tasks;
+  final moveCalls = <(List<String>, String, String?)>[];
+  int updateCalls = 0;
+  int listCalls = 0;
+  bool failMove = false;
+
+  @override
+  Future<List<Task>> listForDate({required String ymd}) async {
+    listCalls++;
+    return [for (final t in tasks) if (t.date == ymd) t];
   }
 
   @override
-  Future<Set<String>> getCompletedHabitIds({required String ymd}) async {
-    return completedByDay[ymd] ?? <String>{};
-  }
-
-  @override
-  Future<List<Habit>> listHabits() async => habits;
-
-  @override
-  Future<void> setCompleted({
-    required String habitId,
+  Future<int> moveTasksToDate({
+    required List<String> ids,
     required String ymd,
-    required bool completed,
+    String? fromYmd,
   }) async {
-    final current = completedByDay[ymd] ?? <String>{};
-    final next = {...current};
-    if (completed) {
-      next.add(habitId);
-    } else {
-      next.remove(habitId);
-    }
-    completedByDay[ymd] = next;
+    moveCalls.add((ids, ymd, fromYmd));
+    if (failMove) throw StateError('network down');
+    var moved = 0;
+    tasks = [
+      for (final t in tasks)
+        if (ids.contains(t.id) &&
+            !t.completed &&
+            (fromYmd == null || t.date == fromYmd))
+          (() {
+            moved++;
+            return _task(t.id, ymd);
+          })()
+        else
+          t,
+    ];
+    return moved;
   }
-}
 
+  @override
+  Future<Task> update({
+    required String id,
+    String? title,
+    String? details,
+    Object? goalYmd = tasksRepositoryUnset,
+    String? starterStep,
+    Object? estimatedMinutes = tasksRepositoryUnset,
+    TaskType? type,
+    String? ymd,
+    bool? completed,
+    bool? inProgress,
+  }) async {
+    updateCalls++;
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Task> create({
+    required String title,
+    required TaskType type,
+    required String ymd,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> delete({required String id}) => throw UnimplementedError();
+
+  @override
+  Future<void> hardDelete({required String id}) => throw UnimplementedError();
+
+  @override
+  Future<Task> restore({required String id}) => throw UnimplementedError();
+
+  @override
+  Future<bool> supportsSoftDelete() async => false;
+}

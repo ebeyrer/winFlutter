@@ -25,4 +25,10 @@ abstract interface class AllTasksRepository {
     required String taskId,
     required bool resetCompleted,
   });
+
+  /// Deletes the task [taskId] that is on the day [ymd].
+  Future<void> delete({
+    required String ymd,
+    required String taskId,
+  });
 }

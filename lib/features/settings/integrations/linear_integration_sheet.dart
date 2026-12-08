@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/linear_integration_controller.dart';
 import '../../../ui/spacing.dart';
+import '../../../app/errors.dart';
 
 class LinearIntegrationSheet extends ConsumerStatefulWidget {
   const LinearIntegrationSheet({super.key});
@@ -61,7 +63,7 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e.toString();
+        _error = friendlyError(e);
       });
     }
   }
@@ -85,7 +87,7 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e.toString();
+        _error = friendlyError(e);
       });
     }
   }
@@ -104,28 +106,23 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
       setState(() {
         _busy = false;
         final who = (viewer.displayName ?? viewer.name ?? '').trim();
-        _success = who.isEmpty ? 'Connected!' : 'Connected as $who!';
+        _success = who.isEmpty ? 'Connected.' : 'Connected as $who.';
       });
     } catch (e) {
       if (!mounted) return;
       final msg = e.toString();
-      String friendlyError;
+      String message;
       if (msg.contains('401') || msg.contains('Unauthorized')) {
-        friendlyError = 'Authentication failed (401). '
-            'Please re-paste your API key. '
-            'Tip: On iOS, try typing the key manually or use "Paste and Match Style".';
+        message = 'Linear didn’t accept this API key. Paste it again, then try again.';
       } else if (msg.contains('400') || msg.contains('Bad Request')) {
-        friendlyError = 'Invalid request (400). '
-            'The API key may contain hidden characters. '
-            'Try clearing and re-entering it.';
-      } else if (msg.contains('SocketException') || msg.contains('ClientException')) {
-        friendlyError = 'Network error. Check your internet connection.';
+        message = 'The API key may contain hidden characters. '
+            'Clear it, enter it again, then try again.';
       } else {
-        friendlyError = msg;
+        message = friendlyError(e);
       }
       setState(() {
         _busy = false;
-        _error = friendlyError;
+        _error = message;
       });
     }
   }
@@ -211,8 +208,8 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
             if (lastSyncAtMs != null || lastSyncError.isNotEmpty) ...[
               Text(
                 lastSyncError.isNotEmpty
-                    ? 'Last sync error: $lastSyncError'
-                    : 'Last sync: ${DateTime.fromMillisecondsSinceEpoch(lastSyncAtMs!).toLocal()}',
+                    ? 'Last sync failed. Try again.'
+                    : 'Last synced ${_formatSyncTime(lastSyncAtMs!)}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: lastSyncError.isNotEmpty
                       ? theme.colorScheme.error
@@ -278,3 +275,16 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
   }
 }
 
+/// Formats the time of the last sync for the user.
+///
+/// A sync today shows only the time ("3:02 PM"). An older sync also shows
+/// the date ("Dec 7, 3:02 PM").
+String _formatSyncTime(int epochMs) {
+  final at = DateTime.fromMillisecondsSinceEpoch(epochMs);
+  final now = DateTime.now();
+  final sameDay =
+      at.year == now.year && at.month == now.month && at.day == now.day;
+  return sameDay
+      ? DateFormat.jm().format(at)
+      : DateFormat('MMM d, ').add_jm().format(at);
+}

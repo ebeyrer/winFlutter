@@ -22,9 +22,9 @@ class AssistantPreviewSheet extends StatelessWidget {
 
   static String _taskTypeLabel(AssistantTaskType? t) {
     return switch (t) {
-      AssistantTaskType.mustWin => 'Must‑Win',
-      AssistantTaskType.niceToDo => 'Nice‑to‑Do',
-      null => 'Must‑Win',
+      AssistantTaskType.mustWin => 'Must-Win',
+      AssistantTaskType.niceToDo => 'Nice-to-Do',
+      null => 'Must-Win',
     };
   }
 
@@ -135,17 +135,6 @@ class AssistantPreviewSheet extends StatelessWidget {
               icon: Icons.edit_note_outlined,
               title: 'Set reflection',
               subtitle: _ymd(execDate),
-            ),
-          );
-          break;
-
-        default:
-          rows.add(
-            _PreviewRow(
-              icon: Icons.help_outline,
-              title: 'Unknown action',
-              subtitle: cmd.kind,
-              isError: true,
             ),
           );
           break;

@@ -1,0 +1,6 @@
+// Base configuration for the app extension targets.
+// The extensions use the same version and build number as the app.
+#include "Generated.xcconfig"
+
+MARKETING_VERSION = $(FLUTTER_BUILD_NAME)
+CURRENT_PROJECT_VERSION = $(FLUTTER_BUILD_NUMBER)

@@ -181,7 +181,7 @@ class _OnboardingProgress extends StatelessWidget {
           ),
           Gap.h8,
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(999),
             child: LinearProgressIndicator(
               value: (currentStep + 1) / totalSteps,
               minHeight: 4,
@@ -211,10 +211,10 @@ class _IntroStep extends StatelessWidget {
           // Hero illustration area
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(AppSpace.s32),
+            padding: const EdgeInsets.all(AppSpace.s24),
             decoration: BoxDecoration(
               color: theme.colorScheme.primaryContainer.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
               children: [
@@ -309,7 +309,7 @@ class _PermissionsStep extends ConsumerWidget {
               color: isGranted
                   ? theme.colorScheme.primaryContainer.withOpacity(0.3)
                   : theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
               children: [
@@ -476,17 +476,10 @@ class _ReadyStepState extends ConsumerState<_ReadyStep> {
           // Success celebration
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(AppSpace.s32),
+            padding: const EdgeInsets.all(AppSpace.s24),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  theme.colorScheme.primaryContainer.withOpacity(0.5),
-                  theme.colorScheme.secondaryContainer.withOpacity(0.5),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(24),
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
               children: [
@@ -497,7 +490,7 @@ class _ReadyStepState extends ConsumerState<_ReadyStep> {
                 ),
                 Gap.h16,
                 Text(
-                  'You\'re all set!',
+                  'You\'re set up.',
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),

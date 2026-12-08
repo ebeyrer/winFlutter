@@ -59,26 +59,12 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              accentColor.withOpacity(0.15),
-              scheme.surfaceContainerHighest.withOpacity(0.4),
-            ],
-          ),
+          borderRadius: BorderRadius.circular(12),
+          color: scheme.surfaceContainerHighest,
           border: Border.all(
-            color: accentColor.withOpacity(0.4),
+            color: accentColor.withValues(alpha: 0.4),
             width: 2,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: accentColor.withOpacity(0.08),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
-            ),
-          ],
         ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.s24),
@@ -119,7 +105,7 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: AppSpace.s8,
-                                  vertical: 2,
+                                  vertical: AppSpace.s4,
                                 ),
                                 decoration: BoxDecoration(
                                   color: scheme.secondaryContainer,
@@ -139,7 +125,7 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
                         Gap.h4,
                         Text(
                           isExpired
-                              ? 'Session complete!'
+                              ? 'Session complete.'
                               : isRemote
                                   ? 'Running on another device'
                                   : 'Stay focused',
@@ -178,7 +164,7 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
                           Text(
                             timeDisplay,
                             style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                               fontFeatures: const [FontFeature.tabularFigures()],
                               color: scheme.onSurface,
                             ),
@@ -248,7 +234,7 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
                           children: [
                             _TimeChip(
                               icon: Icons.play_arrow,
-                              label: DateFormat.Hm().format(session.startedAt),
+                              label: DateFormat.jm().format(session.startedAt),
                               color: scheme.onSurfaceVariant,
                             ),
                             Gap.w8,
@@ -260,7 +246,7 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
                             Gap.w8,
                             _TimeChip(
                               icon: Icons.flag,
-                              label: DateFormat.Hm().format(session.plannedEndAt),
+                              label: DateFormat.jm().format(session.plannedEndAt),
                               color: accentColor,
                             ),
                           ],
@@ -282,7 +268,7 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
                 ),
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHighest.withOpacity(0.3),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -310,15 +296,15 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
   }
 
   Color _countdownAccentColor(ColorScheme scheme, double remainingFraction) {
-    // Green when plenty of time, yellow when getting low, red when almost done
-    if (remainingFraction > 0.5) {
+    // Use the accent color for most of the session. Use the tertiary color
+    // when 25% or less of the time remains. Use the error color when 10% or
+    // less of the time remains.
+    if (remainingFraction > 0.25) {
       return scheme.primary;
-    } else if (remainingFraction > 0.25) {
-      return const Color(0xFFFF9800); // Amber/orange
     } else if (remainingFraction > 0.1) {
-      return const Color(0xFFFF5722); // Deep orange
+      return scheme.tertiary;
     } else {
-      return scheme.error; // Red when < 10% remaining
+      return scheme.error;
     }
   }
 
@@ -337,21 +323,15 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
 
   String _motivationalMessage(double progress, bool isExpired) {
     if (isExpired) {
-      return 'Great work! Session complete.';
+      return 'Session complete.';
     }
 
-    if (progress < 0.1) {
-      return "You've got this. Deep work starts now.";
-    } else if (progress < 0.25) {
-      return 'Building momentum. Keep going!';
-    } else if (progress < 0.5) {
-      return "You're crushing it. Stay in the zone.";
-    } else if (progress < 0.75) {
-      return 'Past the halfway mark! Finish strong.';
+    if (progress < 0.5) {
+      return 'Phone down. Stay on the task.';
     } else if (progress < 0.9) {
-      return 'Almost there. You can do this!';
+      return 'Halfway there.';
     } else {
-      return "Final stretch! Don't stop now.";
+      return 'Almost done.';
     }
   }
 }

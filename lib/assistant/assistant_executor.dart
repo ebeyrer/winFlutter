@@ -184,10 +184,6 @@ class AssistantExecutor {
             executed++;
             messages.add('Updated reflection');
             break;
-
-          default:
-            // Unknown command kind (shouldn't happen after validation).
-            break;
         }
       } catch (_) {
         errors.add('Failed: ${cmd.kind} ($ymd)');
