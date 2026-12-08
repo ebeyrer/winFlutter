@@ -544,10 +544,7 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(
-        minimumSize: const Size(44, 44),
-        foregroundColor: t.ink,
-      ),
+      style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(

@@ -36,7 +36,7 @@ class SectionHeader extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: padding ??
-          const EdgeInsets.only(top: AppSpace.s24, bottom: AppSpace.s8),
+          const EdgeInsets.only(top: AppSpace.s16, bottom: AppSpace.s8),
       child: Row(
         children: [
           if (icon != null) ...[

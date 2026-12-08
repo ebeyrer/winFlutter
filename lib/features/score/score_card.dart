@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../app/theme.dart';
 import '../../ui/spacing.dart';
 import 'day_score.dart';
 import 'score_providers.dart';
@@ -56,17 +57,23 @@ class ScoreCardView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final t = AppTokens.of(context);
     final won = summary.tally.todayState == DayState.won;
     final streak = summary.streak;
 
     return Semantics(
       container: true,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpace.s12),
+      child: AnimatedContainer(
+        duration: kMotionMedium,
+        curve: kMotionCurve,
+        padding: const EdgeInsets.all(AppSpace.s16),
         decoration: BoxDecoration(
-          color: cs.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: cs.outlineVariant),
+          color: t.card,
+          borderRadius: BorderRadius.circular(kRadiusMedium),
+          border: Border.all(
+            color: won ? t.win : t.hairline,
+            width: won ? 2 : 1,
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,13 +89,13 @@ class ScoreCardView extends StatelessWidget {
                         _headline(),
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: won ? cs.primary : null,
+                          color: won ? t.win : null,
                         ),
                       ),
                       Gap.h4,
                       Text(
                         _detail(),
-                        style: theme.textTheme.bodySmall?.copyWith(
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           color: cs.onSurfaceVariant,
                         ),
                       ),
@@ -105,14 +112,14 @@ class ScoreCardView extends StatelessWidget {
                     children: [
                       Text(
                         '$streak',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                        style: theme.textTheme.displaySmall?.copyWith(
+                          height: 1,
                         ),
                       ),
+                      Gap.h4,
                       Text(
                         'day streak',
-                        style: theme.textTheme.labelSmall?.copyWith(
+                        style: theme.textTheme.labelMedium?.copyWith(
                           color: cs.onSurfaceVariant,
                         ),
                       ),
@@ -121,7 +128,7 @@ class ScoreCardView extends StatelessWidget {
                 ),
               ],
             ),
-            Gap.h12,
+            Gap.h16,
             Row(
               children: [
                 for (var i = 0; i < summary.week.length; i++) ...[
@@ -158,9 +165,10 @@ class _DayCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final t = AppTokens.of(context);
     final (Color bg, Color fg, String mark, String spoken) = switch (state) {
-      DayState.won => (cs.primary, cs.onPrimary, 'W', 'win'),
-      DayState.lost => (cs.errorContainer, cs.onErrorContainer, 'L', 'loss'),
+      DayState.won => (t.win, t.onWin, 'W', 'win'),
+      DayState.lost => (t.loss, t.onLoss, 'L', 'loss'),
       DayState.open => (Colors.transparent, cs.onSurfaceVariant, '', 'open'),
       DayState.noPlan => (
           Colors.transparent,
@@ -176,16 +184,19 @@ class _DayCell extends StatelessWidget {
       excludeSemantics: true,
       child: Column(
         children: [
-          SizedBox(
-            height: 28,
-            child: Container(
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 34),
+            child: AnimatedContainer(
+              duration: kMotionShort,
+              curve: kMotionCurve,
               alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s4),
               decoration: BoxDecoration(
                 color: bg,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(kRadiusSmall),
                 border: bg == Colors.transparent
                     ? Border.all(
-                        color: isToday ? cs.primary : cs.outlineVariant,
+                        color: isToday ? t.ink : t.hairline,
                         width: isToday ? 2 : 1,
                       )
                     : null,
@@ -203,8 +214,8 @@ class _DayCell extends StatelessWidget {
           Text(
             weekday.substring(0, 1),
             style: theme.textTheme.labelSmall?.copyWith(
-              color: isToday ? cs.primary : cs.onSurfaceVariant,
-              fontWeight: isToday ? FontWeight.w700 : null,
+              color: isToday ? t.ink : cs.onSurfaceVariant,
+              fontWeight: isToday ? FontWeight.w800 : null,
             ),
           ),
         ],
