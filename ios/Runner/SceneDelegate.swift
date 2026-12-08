@@ -162,7 +162,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
     
     // Write the pending route to App Group for Flutter to consume
-    let appGroupId = "group.com-wintheyear-winFlutter-dev"
+    let appGroupId = "group.com.wintheyear.app"
     if let defaults = UserDefaults(suiteName: appGroupId) {
       defaults.set(route, forKey: "pending_deep_link_route")
       defaults.set(Date().timeIntervalSince1970, forKey: "pending_deep_link_timestamp")

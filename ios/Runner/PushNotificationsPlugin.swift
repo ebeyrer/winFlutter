@@ -2,7 +2,7 @@ import Flutter
 import UIKit
 import UserNotifications
 
-private let iosPushAppGroupId = "group.com-wintheyear-winFlutter-dev"
+private let iosPushAppGroupId = "group.com.wintheyear.app"
 
 /// Minimal APNs bridge for Flutter.
 ///

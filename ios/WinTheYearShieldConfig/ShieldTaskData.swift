@@ -38,7 +38,7 @@ struct ShieldTaskData: Codable {
 // MARK: - App Group Storage
 
 extension ShieldTaskData {
-    private static let appGroupId = "group.com-wintheyear-winFlutter-dev"
+    private static let appGroupId = "group.com.wintheyear.app"
     private static let storageKey = "shield_task_data"
     
     /// Save shield task data to the shared App Group container

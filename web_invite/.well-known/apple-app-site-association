@@ -2,7 +2,7 @@
   "applinks": {
     "details": [
       {
-        "appIDs": ["W27R4MDT29.com.wintheyear.winFlutter.dev"],
+        "appIDs": ["W27R4MDT29.com.wintheyear.app"],
         "components": [
           { "/": "/add/*" }
         ]
