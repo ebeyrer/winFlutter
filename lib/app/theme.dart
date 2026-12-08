@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -422,7 +423,11 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
   final radiusMedium = BorderRadius.circular(kRadiusMedium);
   final radiusSmall = BorderRadius.circular(kRadiusSmall);
   final hairlineSide = BorderSide(color: t.hairline);
-  final textTheme = _textTheme(t.ink, t.muted);
+  // Merge the type scale onto the platform typography here, as ThemeData
+  // does. Component styles below then get the platform font family too.
+  final typography = Typography.material2021(platform: defaultTargetPlatform);
+  final textTheme = (isDark ? typography.white : typography.black)
+      .merge(_textTheme(t.ink, t.muted));
 
   return ThemeData(
     useMaterial3: true,
@@ -467,6 +472,11 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
       labelStyle: TextStyle(color: t.muted),
       floatingLabelStyle: TextStyle(color: t.ink, fontWeight: FontWeight.w600),
       helperStyle: TextStyle(color: t.muted),
+      // Let long helper and error text wrap at large text sizes.
+      helperMaxLines: 3,
+      errorMaxLines: 3,
+      // In a multi-line field, keep the label at the top, not in the middle.
+      alignLabelWithHint: true,
       errorStyle: TextStyle(color: t.loss),
       prefixIconColor: t.muted,
       suffixIconColor: t.muted,
