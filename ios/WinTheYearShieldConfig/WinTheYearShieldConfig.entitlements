@@ -6,7 +6,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com-wintheyear-winFlutter-dev</string>
+		<string>group.com.wintheyear.app</string>
 	</array>
 </dict>
 </plist>

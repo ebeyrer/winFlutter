@@ -1,5 +1,5 @@
 {
-  "Simulator Target Bundle": "com.wintheyear.winFlutter.dev",
+  "Simulator Target Bundle": "com.wintheyear.app",
   "aps": {
     "alert": {
       "body": "Sam quit focus 12 min early. Task: Write report."

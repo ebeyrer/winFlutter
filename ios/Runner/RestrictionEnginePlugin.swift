@@ -15,7 +15,7 @@ import ManagedSettings
 import DeviceActivity
 #endif
 
-private let iosFocusAppGroupId = "group.com-wintheyear-winFlutter-dev"
+private let iosFocusAppGroupId = "group.com.wintheyear.app"
 
 final class RestrictionEnginePlugin: NSObject {
   private let channelName = "win_flutter/restriction_engine"
