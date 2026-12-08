@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/user_settings.dart';
 import '../../../platform/restriction_engine/restriction_engine.dart';
 import '../../../ui/components/info_banner.dart';
+import '../../../ui/components/pinned_action_bar.dart';
 import '../../../ui/spacing.dart';
 import '../focus_policy_controller.dart';
 import '../focus_providers.dart';
@@ -165,10 +166,7 @@ class _OnboardingProgress extends StatelessWidget {
             children: [
               Text(
                 'Setup',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: theme.colorScheme.primary,
-                ),
+                style: theme.textTheme.titleSmall,
               ),
               const Spacer(),
               Text(
@@ -185,7 +183,6 @@ class _OnboardingProgress extends StatelessWidget {
             child: LinearProgressIndicator(
               value: (currentStep + 1) / totalSteps,
               minHeight: 4,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
             ),
           ),
         ],
@@ -205,70 +202,42 @@ class _IntroStep extends StatelessWidget {
     final theme = Theme.of(context);
 
     return _StepContainer(
+      primary: FilledButton.icon(
+        onPressed: onNext,
+        icon: const Icon(Icons.arrow_forward),
+        label: const Text('Get started'),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Hero illustration area
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpace.s24),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.phone_android,
-                  size: 72,
-                  color: theme.colorScheme.primary,
-                ),
-                Gap.h16,
-                Text(
-                  'Dumb Phone Mode',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
+          Text('Dumb Phone Mode', style: theme.textTheme.titleLarge),
+          Gap.h8,
+          Text(
+            'Focus without distractions',
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           Gap.h24,
-          // Key benefits
-          Text(
-            'Focus without distractions',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+          const _BenefitRow(
+            number: 1,
+            title: 'Block distracting apps',
+            description:
+                'Temporarily block apps so you can focus on what matters.',
           ),
           Gap.h16,
           const _BenefitRow(
-            icon: Icons.block,
-            title: 'Block distracting apps',
-            description: 'Temporarily block apps so you can focus on what matters.',
-          ),
-          Gap.h12,
-          const _BenefitRow(
-            icon: Icons.timer,
+            number: 2,
             title: 'Set your focus time',
-            description: 'Choose how long you want to focus—from 5 minutes to 3 hours.',
+            description:
+                'Choose how long you want to focus—from 5 minutes to 3 hours.',
           ),
-          Gap.h12,
+          Gap.h16,
           const _BenefitRow(
-            icon: Icons.psychology,
+            number: 3,
             title: 'Built-in friction',
-            description: 'Make ending early intentionally harder to build better habits.',
-          ),
-          const Spacer(),
-          // CTA
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onNext,
-              icon: const Icon(Icons.arrow_forward),
-              label: const Text('Get started'),
-            ),
+            description:
+                'Make ending early intentionally harder to build better habits.',
           ),
         ],
       ),
@@ -293,50 +262,72 @@ class _PermissionsStep extends ConsumerWidget {
     final theme = Theme.of(context);
     final engine = ref.read(restrictionEngineProvider);
     final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     final isGranted = permissions.isAuthorized;
 
+    final Widget primary = isGranted
+        ? FilledButton.icon(
+            onPressed: onGranted,
+            icon: const Icon(Icons.arrow_forward),
+            label: const Text('Continue'),
+          )
+        : FilledButton.icon(
+            onPressed: () async {
+              await engine.requestPermissions();
+              ref.invalidate(restrictionPermissionsProvider);
+            },
+            icon: const Icon(Icons.lock_open),
+            label: const Text('Grant permission'),
+          );
+
     return _StepContainer(
+      primary: primary,
+      secondary: Row(
+        children: [
+          Expanded(
+            child: TextButton.icon(
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('Back'),
+            ),
+          ),
+          if (!isGranted)
+            Expanded(
+              child: TextButton(
+                onPressed: () async {
+                  // Re-check permissions (user might have granted via settings)
+                  ref.invalidate(restrictionPermissionsProvider);
+                },
+                child: const Text('I already did this'),
+              ),
+            ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Status indicator
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpace.s24),
-            decoration: BoxDecoration(
-              color: isGranted
-                  ? theme.colorScheme.primaryContainer.withOpacity(0.3)
-                  : theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              children: [
-                Icon(
-                  isGranted ? Icons.check_circle : Icons.security,
-                  size: 64,
-                  color: isGranted
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-                Gap.h12,
-                Text(
+          Row(
+            children: [
+              Icon(
+                isGranted ? Icons.check_circle : Icons.security,
+                size: 24,
+                color: isGranted
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+              Gap.w8,
+              Expanded(
+                child: Text(
                   isGranted ? 'Permissions granted' : 'Permission required',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: theme.textTheme.titleMedium,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          Gap.h24,
-          Text(
-            'Why we need this',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          Gap.h16,
+          Text('Why we need this', style: theme.textTheme.titleLarge),
           Gap.h12,
           Text(
             isIOS
@@ -354,21 +345,17 @@ class _PermissionsStep extends ConsumerWidget {
                 ? 'We never see which apps you use. Apple handles all Screen Time enforcement privately on your device.'
                 : 'The app only checks which app is in the foreground. No data leaves your device.',
           ),
-          Gap.h16,
           if (!isGranted) ...[
-            // Show what to do
+            Gap.h16,
             Card(
-              child: Padding(
+              margin: EdgeInsets.zero,
+              child: Container(
+                width: double.infinity,
                 padding: const EdgeInsets.all(AppSpace.s16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      isIOS ? 'What to do' : 'What to do',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    Text('What to do', style: theme.textTheme.titleSmall),
                     Gap.h8,
                     Text(
                       isIOS
@@ -381,50 +368,6 @@ class _PermissionsStep extends ConsumerWidget {
               ),
             ),
           ],
-          const Spacer(),
-          // Actions
-          if (isGranted) ...[
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onGranted,
-                icon: const Icon(Icons.arrow_forward),
-                label: const Text('Continue'),
-              ),
-            ),
-          ] else ...[
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () async {
-                  await engine.requestPermissions();
-                  ref.invalidate(restrictionPermissionsProvider);
-                },
-                icon: const Icon(Icons.lock_open),
-                label: const Text('Grant permission'),
-              ),
-            ),
-            Gap.h12,
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: () async {
-                  // Re-check permissions (user might have granted via settings)
-                  ref.invalidate(restrictionPermissionsProvider);
-                },
-                child: const Text('I already did this'),
-              ),
-            ),
-          ],
-          Gap.h8,
-          SizedBox(
-            width: double.infinity,
-            child: TextButton.icon(
-              onPressed: onBack,
-              icon: const Icon(Icons.arrow_back),
-              label: const Text('Back'),
-            ),
-          ),
         ],
       ),
     );
@@ -470,43 +413,39 @@ class _ReadyStepState extends ConsumerState<_ReadyStep> {
     final theme = Theme.of(context);
 
     return _StepContainer(
+      primary: FilledButton.icon(
+        onPressed: _creatingPolicy
+            ? null
+            : () async {
+                await _ensureDefaultPolicy();
+                widget.onComplete();
+              },
+        icon: _creatingPolicy
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.play_arrow),
+        label: Text(_creatingPolicy ? 'Setting up...' : 'Start focusing'),
+      ),
+      secondary: TextButton.icon(
+        onPressed: widget.onBack,
+        icon: const Icon(Icons.arrow_back),
+        label: const Text('Back'),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Success celebration
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpace.s24),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.rocket_launch,
-                  size: 72,
-                  color: theme.colorScheme.primary,
-                ),
-                Gap.h16,
-                Text(
-                  'You\'re set up.',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+          Text("You're set up.", style: theme.textTheme.titleLarge),
+          Gap.h8,
+          Text(
+            'Setup complete',
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           Gap.h24,
-          Text(
-            'Setup complete',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          Gap.h16,
-          // Status checklist
           _ChecklistItem(
             isComplete: widget.permissionsGranted,
             title: 'Permissions granted',
@@ -516,28 +455,14 @@ class _ReadyStepState extends ConsumerState<_ReadyStep> {
           ),
           Gap.h24,
           Card(
-            color: theme.colorScheme.surfaceContainerHighest.withOpacity(0.5),
-            child: Padding(
+            margin: EdgeInsets.zero,
+            child: Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(AppSpace.s16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.lightbulb_outline,
-                        size: 20,
-                        color: theme.colorScheme.primary,
-                      ),
-                      Gap.w8,
-                      Text(
-                        'Tip',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
+                  Text('Tip', style: theme.textTheme.titleSmall),
                   Gap.h8,
                   Text(
                     'Start with a short 15-25 minute session to see how it feels. You can adjust friction settings later.',
@@ -554,73 +479,56 @@ class _ReadyStepState extends ConsumerState<_ReadyStep> {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const Spacer(),
-          // CTA
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _creatingPolicy
-                  ? null
-                  : () async {
-                      await _ensureDefaultPolicy();
-                      widget.onComplete();
-                    },
-              icon: _creatingPolicy
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.play_arrow),
-              label: Text(_creatingPolicy ? 'Setting up...' : 'Start focusing'),
-            ),
-          ),
-          Gap.h8,
-          SizedBox(
-            width: double.infinity,
-            child: TextButton.icon(
-              onPressed: widget.onBack,
-              icon: const Icon(Icons.arrow_back),
-              label: const Text('Back'),
-            ),
-          ),
         ],
       ),
     );
   }
 }
 
-/// Container for each step with consistent padding and scrolling.
+/// The layout of each step: the content scrolls, and the actions stay
+/// pinned at the bottom, so that the primary action shows without a scroll
+/// on a small phone.
 class _StepContainer extends StatelessWidget {
-  const _StepContainer({required this.child});
+  const _StepContainer({
+    required this.child,
+    required this.primary,
+    this.secondary,
+  });
 
   final Widget child;
+  final Widget primary;
+  final Widget? secondary;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.s16),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(child: child),
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.s16,
+              AppSpace.s16,
+              AppSpace.s16,
+              AppSpace.s24,
+            ),
+            child: child,
           ),
-        );
-      },
+        ),
+        PinnedActionBar(secondary: secondary, child: primary),
+      ],
     );
   }
 }
 
-/// A benefit row with icon, title, and description.
+/// A numbered benefit: the step number, a title and a description.
 class _BenefitRow extends StatelessWidget {
   const _BenefitRow({
-    required this.icon,
+    required this.number,
     required this.title,
     required this.description,
   });
 
-  final IconData icon;
+  final int number;
   final String title;
   final String description;
 
@@ -631,33 +539,26 @@ class _BenefitRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.all(AppSpace.s8),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primaryContainer.withOpacity(0.5),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(
-            icon,
-            size: 20,
-            color: theme.colorScheme.primary,
+        SizedBox(
+          width: 28,
+          child: Text(
+            '$number',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
-        Gap.w12,
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              Text(title, style: theme.textTheme.titleMedium),
               Gap.h4,
               Text(
                 description,
-                style: theme.textTheme.bodySmall?.copyWith(
+                style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -700,12 +601,7 @@ class _ChecklistItem extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              Text(title, style: theme.textTheme.titleSmall),
               Text(
                 subtitle,
                 style: theme.textTheme.bodySmall?.copyWith(
