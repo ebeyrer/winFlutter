@@ -1,5 +1,5 @@
 # Define a global platform for your project.
-platform :ios, '13.0'
+platform :ios, '16.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -44,7 +44,7 @@ post_install do |installer|
     # Keep pod deployment targets aligned with the app.
     # Some pods ship with very old IPHONEOS_DEPLOYMENT_TARGET values (e.g. 9.0),
     # which newer Xcodes warn about / can break builds.
-    minimum_ios_version = '13.0'
+    minimum_ios_version = '16.0'
     token_re = /(?:^|\s)-G(?:\s|$)/
 
     # Ensure Release/Profile builds generate dSYM files (improves App Store Connect symbol uploads).
