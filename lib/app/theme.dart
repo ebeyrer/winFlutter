@@ -670,7 +670,12 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
       secondarySelectedColor: t.ink,
       disabledColor: t.raised,
       showCheckmark: false,
-      labelStyle: textTheme.labelMedium,
+      // The label color follows the selected state: paper on ink.
+      labelStyle: textTheme.labelMedium?.copyWith(
+        color: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? t.paper : t.ink,
+        ),
+      ),
       secondaryLabelStyle: textTheme.labelMedium?.copyWith(color: t.paper),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       color: WidgetStateProperty.resolveWith(
