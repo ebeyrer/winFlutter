@@ -56,6 +56,24 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         result(FlutterMethodNotImplemented)
       }
     }
+
+    // Cold start from a link that is not an invite (for example the Supabase
+    // auth callback winflutter://auth-callback). With a UIScene, iOS does not
+    // put the URL in the launch options, so the plugins (app_links) do not see
+    // it. Send it to the plugins now that they are registered.
+    for context in connectionOptions.urlContexts
+    where inviteRoute(from: context.url) == nil && context.url.scheme != "wintheyear" {
+      forwardURLToPlugins(context.url)
+    }
+  }
+
+  /// Send a URL to the plugins that listen as application delegates (app_links).
+  private func forwardURLToPlugins(_ url: URL) {
+    _ = UIApplication.shared.delegate?.application?(
+      UIApplication.shared,
+      open: url,
+      options: [:]
+    )
   }
 
   // MARK: - Invite links
@@ -134,12 +152,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     if handleWinTheYearDeepLink(url) {
       return
     }
-    
-    _ = UIApplication.shared.delegate?.application?(
-      UIApplication.shared,
-      open: url,
-      options: [:]
-    )
+
+    forwardURLToPlugins(url)
   }
   
   /// Handle wintheyear:// deep links (e.g., from shield "Open Win The Year" button)
