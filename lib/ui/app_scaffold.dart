@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/user_settings.dart';
 import 'components/pinned_action_bar.dart';
+import 'components/reachability_fab_cluster.dart';
 import 'spacing.dart';
 
 /// Standard page wrapper:
@@ -81,9 +82,12 @@ class AppScaffold extends ConsumerWidget {
               left: baseHorizontalPadding + extraLeft,
               right: baseHorizontalPadding + extraRight,
               top: baseVerticalPadding,
-              bottom: floatingActionButton != null
-                  ? fabClearance
-                  : baseVerticalPadding,
+              bottom: switch (floatingActionButton) {
+                final ReachabilityFabCluster cluster =>
+                  cluster.height + kFloatingActionButtonMargin + AppSpace.s16,
+                null => baseVerticalPadding,
+                _ => fabClearance,
+              },
             ),
             children: children,
           );
@@ -104,7 +108,11 @@ class AppScaffold extends ConsumerWidget {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: maxWidth),
-                      child: bottomAction,
+                      // The pinned action fills the bar, as on the Focus setup.
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: bottomAction,
+                      ),
                     ),
                   ),
                 )),

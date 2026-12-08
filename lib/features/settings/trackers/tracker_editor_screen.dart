@@ -5,8 +5,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/trackers/tracker_models.dart';
 import '../../../ui/app_scaffold.dart';
-import '../../../ui/components/reachability_fab_cluster.dart';
-import '../../../ui/nav_shell.dart';
 import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
 import '../../../utils/iterable_extensions.dart';
@@ -173,25 +171,11 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
             onPressed: () => _toggleArchive(context, tracker: tracker!),
           ),
       ],
-      floatingActionButton: ReachabilityFabCluster(
-        bottomBarHeight: NavShell.navBarHeight,
-        actions: [
-          ReachabilityFabAction(
-            icon: Icons.add,
-            tooltip: 'Add item',
-            onPressed: _itemKeys.length >= 3
-                ? null
-                : () => setState(() => _addEmptyItem(key: _nextKey())),
-            semanticLabel: 'Add tracker item',
-          ),
-          ReachabilityFabAction(
-            icon: Icons.save,
-            tooltip: _isNew ? 'Create' : 'Save',
-            label: _isNew ? 'Create' : 'Save',
-            isPrimary: true,
-            onPressed: () => _save(context, tracker: tracker),
-          ),
-        ],
+      // One pinned primary action. "Add item" stays next to the items.
+      bottomAction: FilledButton.icon(
+        onPressed: () => _save(context, tracker: tracker),
+        icon: const Icon(Icons.save),
+        label: Text(_isNew ? 'Create' : 'Save'),
       ),
       children: [
         const SectionHeader(title: 'Basics'),
@@ -242,12 +226,6 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
           ),
           Gap.h12,
         ],
-        Gap.h8,
-        FilledButton.icon(
-          onPressed: () => _save(context, tracker: tracker),
-          icon: const Icon(Icons.save),
-          label: Text(_isNew ? 'Create' : 'Save'),
-        ),
       ],
     );
   }
@@ -412,7 +390,7 @@ class _ItemEditor extends StatelessWidget {
             Row(
               children: [
                 SizedBox(
-                  width: 84,
+                  width: 104,
                   child: TextField(
                     controller: emojiController,
                     decoration: const InputDecoration(
