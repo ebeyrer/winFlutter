@@ -707,6 +707,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
           ),
         ],
         const CrewRow(),
+        Gap.h16,
         Row(
           children: [
             Expanded(

@@ -1252,7 +1252,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       }
     }
 
-    final fabShown = _fabVisible || _assistantListening;
+    // Hide the voice button while the keyboard is open. Above the keyboard
+    // it covers the send button of the quick add field.
+    // The nav shell scaffold removes the inset from this context, so read
+    // the inset from the view.
+    final keyboardOpen = View.of(context).viewInsets.bottom > 0;
+    final fabShown = (_fabVisible && !keyboardOpen) || _assistantListening;
     return NotificationListener<UserScrollNotification>(
       onNotification: (n) {
         if (n.metrics.axis != Axis.vertical) return false;
