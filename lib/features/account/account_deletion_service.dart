@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/env.dart';
 import '../../app/supabase.dart';
+import '../auth/apple_sign_in.dart';
 import 'sign_out_service.dart';
 
 /// One step of the account deletion.
@@ -16,6 +17,10 @@ typedef AccountDeletionStep = Future<void> Function();
 /// The steps, in this order:
 /// 0. Delete the clown photos of the user from Storage. A failure here does
 ///    not stop the deletion: the RPC also deletes the photo rows.
+/// 0b. If the user signed in with Apple, ask the `apple_siwa` Edge Function
+///    to revoke the Apple token (Apple guideline 5.1.1(v)). The function
+///    reads the refresh token, which only the service role can read. A
+///    failure here does not stop the deletion. The function logs it.
 /// 1. Call the RPC `public.delete_my_account()`. The server deletes all the
 ///    data of the user and the `auth.users` row.
 /// 2. Sign out on this device.
@@ -31,6 +36,9 @@ class AccountDeletionService {
   AccountDeletionService(SupabaseClient client, SignOutService signOutService)
       : this.withSteps(
           deletePhotos: () => deleteClownPhotos(client),
+          revokeApple: isAppleLinkedUser(client.auth.currentUser)
+              ? () => revokeAppleToken(client)
+              : null,
           deleteRemote: () => client.rpc<void>('delete_my_account'),
           signOut: () => client.auth.signOut(scope: SignOutScope.local),
           clearLocalData: () => clearAllLocalData(signOutService),
@@ -39,15 +47,18 @@ class AccountDeletionService {
   /// Uses the given steps. Tests use this constructor.
   AccountDeletionService.withSteps({
     AccountDeletionStep? deletePhotos,
+    AccountDeletionStep? revokeApple,
     required AccountDeletionStep deleteRemote,
     required AccountDeletionStep signOut,
     required AccountDeletionStep clearLocalData,
   })  : _deletePhotos = deletePhotos,
+        _revokeApple = revokeApple,
         _deleteRemote = deleteRemote,
         _signOut = signOut,
         _clearLocalData = clearLocalData;
 
   final AccountDeletionStep? _deletePhotos;
+  final AccountDeletionStep? _revokeApple;
   final AccountDeletionStep _deleteRemote;
   final AccountDeletionStep _signOut;
   final AccountDeletionStep _clearLocalData;
@@ -60,6 +71,17 @@ class AccountDeletionService {
         await deletePhotos();
       } catch (e) {
         debugPrint('Account deletion: photo delete failed: $e');
+      }
+    }
+
+    // The revoke must come before the RPC. The RPC deletes the user, and
+    // the stored Apple token goes with the user.
+    final revokeApple = _revokeApple;
+    if (revokeApple != null) {
+      try {
+        await revokeApple();
+      } catch (e) {
+        debugPrint('Account deletion: Apple token revoke failed: $e');
       }
     }
 
@@ -96,6 +118,18 @@ Future<void> deleteClownPhotos(SupabaseClient client) async {
     if (files.isEmpty) return;
     await bucket.remove([for (final f in files) '$uid/${f.name}']);
   }
+}
+
+/// Asks the `apple_siwa` Edge Function to revoke the Apple token of the
+/// signed-in user.
+///
+/// The function returns 200 also when Apple refuses the revoke. It logs the
+/// failure, because the account deletion must continue.
+Future<void> revokeAppleToken(SupabaseClient client) async {
+  await client.functions.invoke(
+    kAppleSiwaFunction,
+    body: const {'action': 'revoke'},
+  );
 }
 
 /// The secure storage options of `linear_integration_controller.dart`.

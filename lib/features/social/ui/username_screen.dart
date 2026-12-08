@@ -4,9 +4,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../app/auth.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
+import '../../../ui/components/info_banner.dart';
 import '../../../ui/spacing.dart';
+import '../../auth/apple_sign_in.dart';
+
+/// The copy for a user with an Apple "Hide My Email" address.
+const String kRelayEmailUsernameTitle = 'Your email is hidden';
+const String kRelayEmailUsernameMessage =
+    'You signed in with Hide My Email, so friends can’t find you from their '
+    'contacts. Share your username with them instead.';
+
+/// The longest display name that the profiles table accepts.
+const int _maxDisplayNameLength = 50;
 
 /// The screen where the user claims a username.
 ///
@@ -44,8 +56,7 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
     super.dispose();
   }
 
-  bool get _canSave =>
-      !_saving && isValidUsername(_usernameController.text);
+  bool get _canSave => !_saving && isValidUsername(_usernameController.text);
 
   String _normalizeInviter(String raw) {
     var name = raw.trim();
@@ -75,9 +86,16 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
       _error = null;
     });
 
+    // Sign in with Apple saves the name in the user metadata. Friends then
+    // see the name next to the username.
+    var displayName = ref.read(authStateProvider).valueOrNull?.displayName;
+    if (displayName != null && displayName.length > _maxDisplayNameLength) {
+      displayName = displayName.substring(0, _maxDisplayNameLength).trim();
+    }
+
     final Profile me;
     try {
-      me = await repo.claimUsername(username);
+      me = await repo.claimUsername(username, displayName: displayName);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -126,6 +144,8 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final email = ref.watch(authStateProvider).valueOrNull?.email;
+    final relayEmail = isAppleRelayEmail(email);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Choose a username')),
@@ -137,6 +157,14 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
               'Friends find you by this name.',
               style: theme.textTheme.bodyMedium,
             ),
+            if (relayEmail) ...[
+              Gap.h12,
+              const InfoBanner(
+                key: Key('relay_email_banner'),
+                title: kRelayEmailUsernameTitle,
+                message: kRelayEmailUsernameMessage,
+              ),
+            ],
             Gap.h16,
             TextField(
               key: const Key('username_field'),
@@ -176,13 +204,15 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
               ),
             ),
             Gap.h12,
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _discoverable,
-              onChanged:
-                  _saving ? null : (v) => setState(() => _discoverable = v),
-              title: const Text('Let friends find me by email'),
-            ),
+            // Friends cannot know a relay address. The switch has no use.
+            if (!relayEmail)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _discoverable,
+                onChanged:
+                    _saving ? null : (v) => setState(() => _discoverable = v),
+                title: const Text('Let friends find me by email'),
+              ),
             Gap.h16,
             FilledButton(
               onPressed: _canSave ? _save : null,
