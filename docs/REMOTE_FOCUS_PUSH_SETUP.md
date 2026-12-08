@@ -42,8 +42,8 @@ Use the version the CLI printed (e.g. `20260112`). If it lists several, run `rep
    - Download the `.p8` file once (you can’t download it again).
    - Note: **Key ID**, **Team ID**, and your app’s **Bundle ID** (e.g. `com.yourcompany.winFlutter`).
 
-2. For **development** (Xcode / TestFlight): use the **sandbox** APNs environment.  
-   For **production** (App Store): use **production**.
+2. For a **development** build (run from Xcode): use the **sandbox** APNs environment (`APNS_USE_SANDBOX=true`).  
+   For a **TestFlight** or **App Store** build: use **production** (`APNS_USE_SANDBOX=false`). Apple signs these builds with the production APNs environment, so their device tokens do not work with sandbox.
 
 ## 3. Supabase Edge Function secrets
 
@@ -313,7 +313,7 @@ Apple caches the file on its CDN. A change can take time to show.
 | Placeholder | Where | Replace with |
 |-------------|-------|--------------|
 | `INVITE_BASE_URL` | `assets/env.example` (commented line), `assets/env`, or `--dart-define=INVITE_BASE_URL=...`. The default is in `lib/app/env.dart`. | `https://YOUR_DOMAIN/add/` (with the final `/`) |
-| `applinks:example.invalid` | `ios/Runner/Runner.entitlements` | `applinks:YOUR_DOMAIN` |
+| (no entry yet) | `ios/Runner/Runner.entitlements` | Add the `com.apple.developer.associated-domains` key with `applinks:YOUR_DOMAIN` |
 | `INVITE_DOMAIN` | `web_invite/index.html` | `YOUR_DOMAIN` |
 | `APP_STORE_URL` | `web_invite/index.html` (it holds `idAPP_STORE_ID`) | The App Store link of the app |
 | App ID in the AASA file | `web_invite/.well-known/apple-app-site-association` | `TEAMID.RELEASE_BUNDLE_ID`. The file now holds the dev bundle ID `com.wintheyear.winFlutter.dev`. |
