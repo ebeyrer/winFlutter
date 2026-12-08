@@ -46,7 +46,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
         }
       }
 
-      // Prefer the next incomplete Must‑Win.
+      // Prefer the next incomplete Must-Win.
       for (final t in today.tasks) {
         if (t.type == TaskType.mustWin && !t.isDeleted && !t.completed) {
           return t.title;

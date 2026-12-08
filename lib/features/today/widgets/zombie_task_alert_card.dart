@@ -5,9 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../data/tasks/all_tasks_models.dart';
 import '../../../ui/spacing.dart';
 
-/// Inline warning banner for zombie tasks.
-///
-/// Compact design with left icon, muted body copy, and tertiary Review button.
+/// A small banner that shows the count of old tasks to review.
 class ZombieTaskAlertCard extends ConsumerWidget {
   const ZombieTaskAlertCard({
     super.key,
@@ -17,8 +15,8 @@ class ZombieTaskAlertCard extends ConsumerWidget {
 
   final List<AllTask> zombies;
 
-  /// Called when the user taps "Open" or the card itself.
-  /// If null, defaults to navigating to `/tasks?scope=overdue`.
+  /// Runs when the user taps "Review" or the card.
+  /// If null, the card opens `/tasks/cleanup`.
   final VoidCallback? onOpen;
 
   @override
@@ -28,7 +26,8 @@ class ZombieTaskAlertCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final count = zombies.length;
-    final title = count == 1 ? '1 zombie task' : '$count zombie tasks';
+    final title =
+        count == 1 ? '1 old task to review' : '$count old tasks to review';
 
     void openReview() {
       if (onOpen != null) {
@@ -43,7 +42,7 @@ class ZombieTaskAlertCard extends ConsumerWidget {
       onTap: openReview,
       child: Container(
         decoration: BoxDecoration(
-          color: scheme.tertiaryContainer.withOpacity(0.5),
+          color: scheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
         ),
         padding: const EdgeInsets.symmetric(
@@ -53,9 +52,9 @@ class ZombieTaskAlertCard extends ConsumerWidget {
         child: Row(
           children: [
             Icon(
-              Icons.warning_amber_rounded,
+              Icons.history,
               size: 20,
-              color: scheme.onTertiaryContainer,
+              color: scheme.onSurface,
             ),
             Gap.w8,
             Expanded(
@@ -67,13 +66,13 @@ class ZombieTaskAlertCard extends ConsumerWidget {
                     title,
                     style: theme.textTheme.labelLarge?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: scheme.onTertiaryContainer,
+                      color: scheme.onSurface,
                     ),
                   ),
                   Text(
-                    'Tasks stuck 3+ days drain energy.',
+                    'Open for 3 days or more.',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onTertiaryContainer.withOpacity(0.75),
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -86,7 +85,7 @@ class ZombieTaskAlertCard extends ConsumerWidget {
                 minimumSize: const Size(44, 36),
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.s12),
               ),
-              child: const Text('Open'),
+              child: const Text('Review'),
             ),
           ],
         ),

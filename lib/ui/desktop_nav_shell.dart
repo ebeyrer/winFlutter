@@ -472,7 +472,7 @@ class _SidebarHeader extends StatelessWidget {
             height: 36,
             decoration: BoxDecoration(
               color: scheme.primaryContainer,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Center(
               child: Text(
@@ -533,7 +533,7 @@ class _CommandPaletteButton extends StatelessWidget {
 
     return InkWell(
       onTap: onPressed,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.s12,
@@ -541,7 +541,7 @@ class _CommandPaletteButton extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHighest.withOpacity(0.5),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: scheme.outlineVariant.withOpacity(0.5),
           ),
@@ -563,10 +563,13 @@ class _CommandPaletteButton extends StatelessWidget {
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.s8,
+                vertical: AppSpace.s4,
+              ),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 '⌘K',
@@ -612,10 +615,10 @@ class _SidebarNavItem extends StatelessWidget {
     final fontWeight = isSelected ? FontWeight.w600 : FontWeight.w400;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.only(bottom: AppSpace.s4),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           padding: EdgeInsets.symmetric(
@@ -624,7 +627,7 @@ class _SidebarNavItem extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
             mainAxisAlignment:

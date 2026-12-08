@@ -1,20 +1,19 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/auth.dart';
 import '../../../app/linear_integration_controller.dart';
 import '../../../app/theme.dart';
-import '../../../data/habits/habits_providers.dart';
-import '../../../data/habits/habits_repository.dart';
 import '../../../data/linear/linear_issue_repository.dart';
 import '../../../data/tasks/task_details_providers.dart';
 import '../../../data/tasks/task_details_repository.dart';
 import '../../../data/tasks/tasks_providers.dart';
 import '../../../data/tasks/tasks_repository.dart';
+import '../../score/day_ledger.dart';
 import '../linear_task_helper.dart';
-import '../morning_wizard/morning_wizard_data.dart';
 import '../today_models.dart';
 
 final todayTasksControllerProvider =
@@ -22,7 +21,6 @@ final todayTasksControllerProvider =
         (ref, ymd) {
   final prefs = ref.watch(sharedPreferencesProvider);
   final tasksRepo = ref.watch(tasksRepositoryProvider);
-  final habitsRepo = ref.watch(habitsRepositoryProvider);
   final taskDetailsRepo = ref.watch(taskDetailsRepositoryProvider);
   final linearRepo = ref.watch(linearIssueRepositoryProvider);
   final recordLinearStatus =
@@ -38,9 +36,16 @@ final todayTasksControllerProvider =
     ymd: ymd,
     tasksRepository: isSignedIn ? tasksRepo : null,
     taskDetailsRepository: taskDetailsRepo,
-    habitsRepository: habitsRepo,
     linearIssueRepository: linearRepo,
     recordLinearSyncStatus: recordLinearStatus,
+    onMovedOffDay: (fromYmd, moved) async {
+      // With no server, record the moved Must-Wins on the device. With an
+      // account, the server trigger records them.
+      if (!isSignedIn) {
+        await ref.read(localDayLedgerStoreProvider).recordLeave(fromYmd, moved);
+      }
+      ref.read(dayLedgerVersionProvider.notifier).state++;
+    },
   );
 });
 
@@ -82,15 +87,16 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
     required String ymd,
     required TasksRepository? tasksRepository,
     required TaskDetailsRepository? taskDetailsRepository,
-    required HabitsRepository habitsRepository,
     required LinearIssueRepository? linearIssueRepository,
     required Future<void> Function({required DateTime at, String? error})
         recordLinearSyncStatus,
-  })  : _prefs = prefs,
+    Future<void> Function(String fromYmd, List<TodayTask> moved)?
+        onMovedOffDay,
+  })  : _onMovedOffDay = onMovedOffDay,
+        _prefs = prefs,
         _ymd = ymd,
         _tasksRepository = tasksRepository,
         _taskDetailsRepository = taskDetailsRepository,
-        _habitsRepository = habitsRepository,
         _linearIssueRepository = linearIssueRepository,
         _recordLinearSyncStatus = recordLinearSyncStatus,
         super(TodayTasksState.initial) {
@@ -106,10 +112,28 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
   final String _ymd;
   final TasksRepository? _tasksRepository;
   final TaskDetailsRepository? _taskDetailsRepository;
-  final HabitsRepository _habitsRepository;
   final LinearIssueRepository? _linearIssueRepository;
   final Future<void> Function({required DateTime at, String? error})
       _recordLinearSyncStatus;
+
+  /// Called after a rollover moves tasks off [fromYmd]. The score uses it to
+  /// keep the moved Must-Wins on that past day (the ledger).
+  final Future<void> Function(String fromYmd, List<TodayTask> moved)?
+      _onMovedOffDay;
+
+  /// Calls [_onMovedOffDay]. An error does not stop the rollover.
+  Future<void> _reportMovedOffDay(
+    String fromYmd,
+    List<TodayTask> moved,
+  ) async {
+    final hook = _onMovedOffDay;
+    if (hook == null || moved.isEmpty) return;
+    try {
+      await hook(fromYmd, moved);
+    } catch (e) {
+      debugPrint('Ledger record failed: $e');
+    }
+  }
 
   static String _keyForLocalDay(String ymd) => 'today_day_$ymd';
 
@@ -653,6 +677,45 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
     return [for (final t in yDay.tasks) if (!t.completed) t];
   }
 
+  /// Moves [ids] from [fromYmd] to this day with one repository call.
+  ///
+  /// If the call fails, the state loads again from the server and the error
+  /// goes to the caller. The caller shows a plain message.
+  Future<int> _moveOnServer(
+    TasksRepository repo,
+    List<String> ids,
+    String fromYmd,
+  ) async {
+    try {
+      final moved =
+          await repo.moveTasksToDate(ids: ids, ymd: _ymd, fromYmd: fromYmd);
+      await _loadTasksFromSupabase();
+      return moved;
+    } catch (e) {
+      debugPrint('Rollover failed: $e');
+      await _loadTasksFromSupabase();
+      rethrow;
+    }
+  }
+
+  /// Moves [moving] to this day in local mode.
+  ///
+  /// The write of this day comes first. If the app stops between the two
+  /// writes, a task shows on two days. A task is never lost.
+  Future<void> _moveLocally(
+    String yYmd,
+    TodayDayData remainingYesterday,
+    List<TodayTask> moving,
+  ) async {
+    final nextTodayTasks = [...state.tasks, ...moving];
+    state = state.copyWith(tasks: nextTodayTasks);
+    await _saveLocalTasks(nextTodayTasks);
+    await _prefs.setString(
+      _keyForLocalDay(yYmd),
+      remainingYesterday.toJsonString(),
+    );
+  }
+
   Future<int> rolloverYesterdayTasksById(Set<String> taskIds) async {
     if (taskIds.isEmpty) return 0;
     final yYmd = _yesterdayYmd();
@@ -683,11 +746,10 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
       ];
       if (moving.isEmpty) return 0;
 
-      await Future.wait([
-        for (final t in moving) repo.update(id: t.id, ymd: _ymd),
-      ]);
-      await _loadTasksFromSupabase();
-      return moving.length;
+      final moved =
+          await _moveOnServer(repo, [for (final t in moving) t.id], yYmd);
+      await _reportMovedOffDay(yYmd, moving);
+      return moved;
     }
 
     if (state.tasks.isNotEmpty) return 0;
@@ -715,12 +777,8 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
       focusTaskId: yDay.focusTaskId,
       activeTimebox: yDay.activeTimebox,
     );
-    await _prefs.setString(
-        _keyForLocalDay(yYmd), remainingYesterday.toJsonString(),);
-
-    final nextTodayTasks = [...state.tasks, ...moving];
-    state = state.copyWith(tasks: nextTodayTasks);
-    await _saveLocalTasks(nextTodayTasks);
+    await _moveLocally(yYmd, remainingYesterday, moving);
+    await _reportMovedOffDay(yYmd, moving);
     return moving.length;
   }
 
@@ -742,11 +800,10 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
       final yesterday = await getYesterdayIncompleteTasks();
       if (yesterday.isEmpty) return 0;
 
-      await Future.wait([
-        for (final t in yesterday) repo.update(id: t.id, ymd: _ymd),
-      ]);
-      await _loadTasksFromSupabase();
-      return yesterday.length;
+      final moved =
+          await _moveOnServer(repo, [for (final t in yesterday) t.id], yYmd);
+      await _reportMovedOffDay(yYmd, yesterday);
+      return moved;
     }
 
     if (state.tasks.isNotEmpty) return 0;
@@ -768,110 +825,8 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
       focusTaskId: yDay.focusTaskId,
       activeTimebox: yDay.activeTimebox,
     );
-    await _prefs.setString(
-        _keyForLocalDay(yYmd), remainingYesterday.toJsonString(),);
-
-    final nextTodayTasks = [...state.tasks, ...moving];
-    state = state.copyWith(tasks: nextTodayTasks);
-    await _saveLocalTasks(nextTodayTasks);
+    await _moveLocally(yYmd, remainingYesterday, moving);
+    await _reportMovedOffDay(yYmd, moving);
     return moving.length;
-  }
-
-  Future<YesterdayRecap> getYesterdayRecap() async {
-    final yYmd = _yesterdayYmd();
-    if (yYmd == null || yYmd.trim().isEmpty) {
-      return const YesterdayRecap(
-        percent: 0,
-        label: 'Fresh start',
-        mustWinTotal: 0,
-        mustWinDone: 0,
-        niceToDoTotal: 0,
-        niceToDoDone: 0,
-        habitsTotal: 0,
-        habitsDone: 0,
-        incompleteMustWins: [],
-      );
-    }
-
-    List<TodayTask> tasks = const [];
-    if (_isSupabaseMode) {
-      final repo = _tasksRepository;
-      if (repo != null) {
-        try {
-          final raw = await repo.listForDate(ymd: yYmd);
-          tasks = [for (final t in raw) _normalizeTask(t)];
-        } catch (_) {
-          tasks = const [];
-        }
-      }
-    } else {
-      try {
-        final raw = _prefs.getString(_keyForLocalDay(yYmd));
-        if (raw != null && raw.trim().isNotEmpty) {
-          tasks = TodayDayData.fromJsonString(raw, fallbackYmd: yYmd).tasks;
-        }
-      } catch (_) {
-        tasks = const [];
-      }
-    }
-
-    int mustWinTotal = 0;
-    int mustWinDone = 0;
-    int niceTotal = 0;
-    int niceDone = 0;
-    final incompleteMustWins = <TodayTask>[];
-
-    for (final t in tasks) {
-      if (t.isDeleted) continue;
-      if (t.type == TodayTaskType.mustWin) {
-        mustWinTotal++;
-        if (t.completed) {
-          mustWinDone++;
-        } else {
-          incompleteMustWins.add(t);
-        }
-      } else {
-        niceTotal++;
-        if (t.completed) niceDone++;
-      }
-    }
-
-    int habitsTotal = 0;
-    int habitsDone = 0;
-    try {
-      final habits = await _habitsRepository.listHabits();
-      habitsTotal = habits.length;
-      if (habitsTotal > 0) {
-        final completedIds =
-            await _habitsRepository.getCompletedHabitIds(ymd: yYmd);
-        for (final h in habits) {
-          if (completedIds.contains(h.id)) habitsDone++;
-        }
-      }
-    } catch (_) {
-      habitsTotal = 0;
-      habitsDone = 0;
-    }
-
-    final percent = computeScorePercent(
-      mustWinDone: mustWinDone,
-      mustWinTotal: mustWinTotal,
-      niceToDoDone: niceDone,
-      niceToDoTotal: niceTotal,
-      habitsDone: habitsDone,
-      habitsTotal: habitsTotal,
-    );
-
-    return YesterdayRecap(
-      percent: percent,
-      label: scoreLabelForPercent(percent),
-      mustWinTotal: mustWinTotal,
-      mustWinDone: mustWinDone,
-      niceToDoTotal: niceTotal,
-      niceToDoDone: niceDone,
-      habitsTotal: habitsTotal,
-      habitsDone: habitsDone,
-      incompleteMustWins: incompleteMustWins,
-    );
   }
 }

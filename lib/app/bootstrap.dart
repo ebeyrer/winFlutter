@@ -17,6 +17,7 @@ import '../data/tasks/tasks_schema_detector.dart';
 import '../features/onboarding/onboarding_store.dart';
 import '../features/score/timezone_sync.dart';
 import '../data/social/social_providers.dart';
+import '../features/account/sign_out_service.dart';
 
 /// App startup initialization (env loading happens before this in `main()`).
 ///
@@ -43,6 +44,26 @@ Future<void> bootstrap(ProviderContainer container) async {
       }));
     }
   }
+
+  // If a different user signed in since the last start, clear the data of
+  // the last user before any screen reads it.
+  if (supabase.isInitialized) {
+    await _guard('user change check', () {
+      final userId = supabase.client!.auth.currentUser?.id;
+      return container.read(userChangeGuardProvider).onUser(userId);
+    });
+  }
+
+  // Each later change of user: clear the data of a different user, and reset
+  // the in-memory state of the last user. The SharedPreferences clear starts
+  // in this callback, before the screens of the new user read the data.
+  container.listen<String?>(socialUserIdProvider, (previous, next) {
+    if (previous == next) return;
+    unawaited(_guard('user change', () async {
+      final cleared = await container.read(userChangeGuardProvider).onUser(next);
+      if (!cleared && previous != null) resetUserProviders(container);
+    }));
+  });
 
   // Initialize local notifications early so "tapped notification -> deep link"
   // works even when the app is cold-started.

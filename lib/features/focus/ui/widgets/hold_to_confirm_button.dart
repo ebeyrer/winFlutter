@@ -109,7 +109,7 @@ class _HoldToConfirmButtonState extends State<HoldToConfirmButton> {
           Positioned.fill(
             child: IgnorePointer(
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(12),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(

@@ -25,6 +25,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { importPKCS8, SignJWT } from "npm:jose@6.1.3";
 import { buildMessage, REACTION_LABELS, type ReactionKey } from "./messages.ts";
+import { buildApnsPayload, PHOTO_BUCKET, photoUrlFor, threadIdFor } from "./payload.ts";
 import {
   acceptedFriendIds,
   type BlockRow,
@@ -40,6 +41,10 @@ type Plan = {
   recipientIds: string[];
   message: string;
   route: string;
+  /// iOS groups the pushes with the same thread id.
+  threadId: string;
+  /// The clown photo in the bucket clown-photos, or null.
+  photoPath: string | null;
 };
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -88,6 +93,8 @@ async function sendAlertPush(args: {
   useSandbox: boolean;
   message: string;
   route: string;
+  threadId: string;
+  imageUrl?: string;
 }): Promise<{ ok: boolean; status: number }> {
   const base = args.useSandbox
     ? "https://api.sandbox.push.apple.com"
@@ -102,10 +109,14 @@ async function sendAlertPush(args: {
       "apns-priority": "10",
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      aps: { alert: { body: args.message }, sound: "default" },
-      route: args.route,
-    }),
+    body: JSON.stringify(
+      buildApnsPayload({
+        message: args.message,
+        route: args.route,
+        threadId: args.threadId,
+        imageUrl: args.imageUrl,
+      }),
+    ),
   });
   await res.text().catch(() => "");
   return { ok: res.ok, status: res.status };
@@ -163,6 +174,8 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
         actorName: await actorName(db, data.requester_id),
       }),
       route: "/social/friends",
+      threadId: threadIdFor(data.requester_id),
+      photoPath: null,
     };
   }
 
@@ -179,6 +192,10 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
     const blocks = await blocksOf(db, alert.owner_id);
     const name = await actorName(db, alert.owner_id);
     const route = `/social/alerts/${alert.id}`;
+    const threadId = threadIdFor(alert.owner_id);
+    const photoPath = typeof alert.photo_path === "string" && alert.photo_path.length > 0
+      ? alert.photo_path
+      : null;
 
     if (alert.kind === "lost_day") {
       // All accepted friends of the owner, minus a block in either direction.
@@ -192,6 +209,8 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
           mustWinsTotal: alert.must_wins_total ?? 0,
         }),
         route,
+        threadId,
+        photoPath,
       };
     }
 
@@ -211,9 +230,11 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
         kind: alert.kind,
         minutes: minutes ?? 0,
         taskTitle: alert.task_title,
-        hasPhoto: typeof alert.photo_path === "string" && alert.photo_path.length > 0,
+        hasPhoto: photoPath !== null,
       }),
       route,
+      threadId,
+      photoPath,
     };
   }
 
@@ -243,6 +264,8 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
       alertKind: alert.kind,
     }),
     route: `/social/alerts/${alert.id}`,
+    threadId: threadIdFor(reactorId),
+    photoPath: null,
   };
 }
 
@@ -326,6 +349,13 @@ Deno.serve(async (req: Request) => {
 
   const jwt = await makeApnsJwt({ teamId, keyId, privateKeyP8 });
 
+  // One signed URL for all devices. A failure does not stop the push.
+  // Then the push goes without the image.
+  const imageUrl = await photoUrlFor(
+    plan.photoPath,
+    (path, expiresIn) => db.storage.from(PHOTO_BUCKET).createSignedUrl(path, expiresIn),
+  );
+
   let sent = 0;
   for (const device of devices) {
     try {
@@ -336,6 +366,8 @@ Deno.serve(async (req: Request) => {
         useSandbox,
         message: plan.message,
         route: plan.route,
+        threadId: plan.threadId,
+        imageUrl,
       });
       if (r.ok) {
         sent++;

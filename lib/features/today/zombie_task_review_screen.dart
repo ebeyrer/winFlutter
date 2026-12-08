@@ -16,10 +16,9 @@ import '../../ui/spacing.dart';
 import '../../app/errors.dart';
 import '../../ui/components/error_state.dart';
 
-/// Tinder-style review screen for cleaning up zombie tasks.
+/// Shows the old tasks one at a time, so the user can review them.
 ///
-/// Swipe right → Move to Today
-/// Swipe left → Delete
+/// Swipe right to move the task to today. Swipe left to delete it.
 class ZombieTaskReviewScreen extends ConsumerStatefulWidget {
   const ZombieTaskReviewScreen({super.key});
 
@@ -41,7 +40,7 @@ class _ZombieTaskReviewScreenState
     final zombiesAsync = ref.watch(zombieTasksProvider);
 
     return AppScaffold(
-      title: 'Clean Up Tasks',
+      title: 'Review old tasks',
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.s16),
         child: zombiesAsync.when(
@@ -167,19 +166,24 @@ class _ZombieTaskReviewScreenState
 
   Future<void> _deleteTask(AllTask task) async {
     final messenger = ScaffoldMessenger.of(context);
-    final repo = ref.read(tasksRepositoryProvider);
+    // The all-tasks repository works in demo mode and when signed in.
+    final repo = ref.read(allTasksRepositoryProvider);
     if (repo == null) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Tasks not available.')),
       );
       return;
     }
+    // Undo needs a server that keeps deleted rows.
+    final undoRepo = ref.read(tasksRepositoryProvider);
 
     try {
-      final canUndo = await repo.supportsSoftDelete();
-      await repo.delete(id: task.id);
+      await repo.delete(ymd: task.ymd, taskId: task.id);
+      final canUndo =
+          undoRepo != null && await undoRepo.supportsSoftDelete();
 
       unawaited(HapticFeedback.mediumImpact());
+      if (!mounted) return;
 
       setState(() {
         _queue.remove(task);
@@ -187,37 +191,31 @@ class _ZombieTaskReviewScreenState
         _deleted++;
       });
 
-      if (!canUndo) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Deleted "${_truncate(task.title)}"')),
-        );
-        return;
-      }
-
       messenger.showSnackBar(
         SnackBar(
           content: Text('Deleted "${_truncate(task.title)}"'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () async {
-              try {
-                await repo.restore(id: task.id);
-                // Re-add to queue if restored
-                setState(() {
-                  _queue.insert(0, task);
-                  _processed--;
-                  _deleted--;
-                });
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Restored "${_truncate(task.title)}"')),
-                );
-              } catch (_) {
-                messenger.showSnackBar(
-                  const SnackBar(content: Text('Could not restore task.')),
-                );
-              }
-            },
-          ),
+          action: !canUndo
+              ? null
+              : SnackBarAction(
+                  label: 'Undo',
+                  onPressed: () async {
+                    try {
+                      await undoRepo.restore(id: task.id);
+                      if (!mounted) return;
+                      setState(() {
+                        _queue.insert(0, task);
+                        _processed--;
+                        _deleted--;
+                      });
+                    } catch (_) {
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          content: Text('Could not restore task.'),
+                        ),
+                      );
+                    }
+                  },
+                ),
         ),
       );
     } catch (e) {
@@ -273,7 +271,7 @@ class _ProgressHeader extends StatelessWidget {
               '$remaining',
               style: theme.textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: theme.colorScheme.primary,
+                color: theme.colorScheme.onSurface,
               ),
             ),
             Text(
@@ -311,15 +309,18 @@ class _SwipeHints extends StatelessWidget {
           children: [
             Icon(Icons.arrow_back, size: 16, color: theme.colorScheme.error),
             Gap.w4,
-            Text('Delete', style: TextStyle(color: muted, fontSize: 13)),
+            Text('Delete', style: theme.textTheme.bodySmall?.copyWith(color: muted)),
           ],
         ),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Move to Today', style: TextStyle(color: muted, fontSize: 13)),
+            Text(
+              'Move to Today',
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            ),
             Gap.w4,
-            const Icon(Icons.arrow_forward, size: 16, color: Colors.green),
+            Icon(Icons.arrow_forward, size: 16, color: theme.colorScheme.primary),
           ],
         ),
       ],
@@ -449,11 +450,11 @@ class _SwipeableTaskCardState extends State<_SwipeableTaskCard>
               Expanded(
                 child: Container(
                   alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.only(left: 32),
+                  padding: const EdgeInsets.only(left: AppSpace.s24),
                   child: Opacity(
                     opacity: leftProgress,
                     child: Container(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(AppSpace.s16),
                       decoration: BoxDecoration(
                         color: scheme.errorContainer,
                         shape: BoxShape.circle,
@@ -471,18 +472,18 @@ class _SwipeableTaskCardState extends State<_SwipeableTaskCard>
               Expanded(
                 child: Container(
                   alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.only(right: 32),
+                  padding: const EdgeInsets.only(right: AppSpace.s24),
                   child: Opacity(
                     opacity: rightProgress,
                     child: Container(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(AppSpace.s16),
                       decoration: BoxDecoration(
-                        color: Colors.green.shade100,
+                        color: scheme.primaryContainer,
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         Icons.today,
-                        color: Colors.green.shade700,
+                        color: scheme.onPrimaryContainer,
                         size: 32,
                       ),
                     ),
@@ -571,15 +572,8 @@ class _TaskCard extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpace.s24),
         decoration: BoxDecoration(
           color: scheme.surface,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: scheme.outlineVariant),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.12),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -687,7 +681,7 @@ class _TaskCard extends StatelessWidget {
                   color: scheme.primary,
                 ),
                 label: Text(
-                  'View Details',
+                  'View details',
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: scheme.primary,
                     fontWeight: FontWeight.w600,
@@ -794,8 +788,8 @@ class _ActionButtons extends StatelessWidget {
             // Move to Today button
             _CircleActionButton(
               icon: Icons.check,
-              color: Colors.green.shade700,
-              backgroundColor: Colors.green.shade100,
+              color: scheme.onPrimaryContainer,
+              backgroundColor: scheme.primaryContainer,
               onPressed: onMoveToToday,
               tooltip: 'Move to Today',
               label: 'Today',
@@ -813,7 +807,7 @@ class _ActionButtons extends StatelessWidget {
             color: scheme.primary,
           ),
           label: Text(
-            'Edit or Add Details',
+            'Edit details',
             style: theme.textTheme.labelLarge?.copyWith(
               color: scheme.primary,
             ),
@@ -855,7 +849,6 @@ class _CircleActionButton extends StatelessWidget {
           child: Material(
             color: backgroundColor,
             shape: const CircleBorder(),
-            elevation: 2,
             child: InkWell(
               onTap: onPressed,
               customBorder: const CircleBorder(),
@@ -907,27 +900,27 @@ class _CompletionState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(AppSpace.s24),
               decoration: BoxDecoration(
-                color: Colors.green.shade100,
+                color: scheme.primaryContainer,
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Icons.celebration,
+                Icons.check,
                 size: 48,
-                color: Colors.green.shade700,
+                color: scheme.onPrimaryContainer,
               ),
             ),
             Gap.h24,
             Text(
-              'All caught up!',
+              'Nothing left to review.',
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
             Gap.h8,
             Text(
-              'No more zombie tasks to review.',
+              'Old tasks show here after 3 days.',
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -946,7 +939,7 @@ class _CompletionState extends StatelessWidget {
                     _StatChip(
                       icon: Icons.today,
                       label: '$movedToToday moved',
-                      color: Colors.green,
+                      color: scheme.primary,
                     ),
                     Gap.w16,
                     _StatChip(

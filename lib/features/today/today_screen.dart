@@ -34,11 +34,13 @@ import '../score/score_providers.dart';
 import '../tasks/task_details_screen.dart';
 import 'dashboard/dashboard_layout_controller.dart';
 import 'dashboard/dashboard_section_id.dart';
+import 'reflection_field_sync.dart';
 import 'today_controller.dart';
 import 'today_models.dart';
 import 'today_date_label.dart';
 import 'today_timebox_controller.dart';
 import 'widgets/starter_step_editor_sheet.dart';
+import 'widgets/today_trackers_card.dart';
 
 enum _TodayOverflowAction {
   customizeDashboard,
@@ -73,6 +75,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   bool _quickAddInFlight = false;
   final _reflectionController = TextEditingController();
   final _reflectionFocus = FocusNode();
+  final _reflectionSync = ReflectionFieldSync();
+  final _quickAddCardKey = GlobalKey();
   final _habitAddController = TextEditingController();
   final _assistantController = TextEditingController();
   final _assistantFocus = FocusNode();
@@ -100,7 +104,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   /// Shows the day-won celebration, once for each date on this device.
   Future<void> _celebrateOnce(String ymd, ScoreSummary summary) async {
     final prefs = ref.read(sharedPreferencesProvider);
-    final key = '$_celebratedKeyPrefix$ymd';
+    // The key has the user id. Thus each user on the device sees it once.
+    final uid = ref.read(supabaseProvider).client?.auth.currentUser?.id;
+    final key = '$_celebratedKeyPrefix${uid ?? 'local'}.$ymd';
     if (prefs.getBool(key) == true) return;
     await prefs.setBool(key, true);
     if (!mounted) return;
@@ -124,17 +130,29 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       }
     }
     _reflectionFocus.addListener(() {
-      if (_reflectionFocus.hasFocus) return;
+      if (_reflectionFocus.hasFocus) {
+        _reflectionSync.onFocusGained(_reflectionController.text);
+        return;
+      }
       final ymd = DateFormat('yyyy-MM-dd').format(_date);
       final today = ref.read(todayControllerProvider(ymd));
-      final draft = _reflectionController.text;
-      if (draft != today.reflection) {
-        ref.read(todayControllerProvider(ymd).notifier).setReflection(draft);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Reflection saved')),
-          );
-        }
+      final action = _reflectionSync.onBlur(
+        fieldText: _reflectionController.text,
+        latest: today.reflection,
+      );
+      switch (action) {
+        case ReflectionKeep():
+          break;
+        case ReflectionShowLatest(:final text):
+          // The user did not edit. Show the newer value, and do not save.
+          _reflectionController.text = text;
+        case ReflectionSave(:final text):
+          ref.read(todayControllerProvider(ymd).notifier).setReflection(text);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Reflection saved')),
+            );
+          }
       }
     });
   }
@@ -430,6 +448,20 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       },
     );
 
+    // A new reflection can come from the server (for example, from another
+    // device). Show it in the field only when the user does not edit the
+    // field. If the field text is not the previous value, the user has a
+    // draft, so keep the draft.
+    ref.listen<String>(
+      todayControllerProvider(ymd).select((d) => d.reflection),
+      (previous, next) {
+        if (_reflectionFocus.hasFocus) return;
+        if (_reflectionController.text == next) return;
+        if (_reflectionController.text != (previous ?? '')) return;
+        _reflectionController.text = next;
+      },
+    );
+
     final today = ref.watch(todayControllerProvider(ymd));
     final controller = ref.read(todayControllerProvider(ymd).notifier);
     final activeSession = ref.watch(activeFocusSessionProvider).valueOrNull;
@@ -686,20 +718,21 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                 Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
-                  ],
-                  Gap.h8,
-                  // Secondary: Add a Must-Win
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () => _scrollToQuickAdd(context),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add a Must-Win'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 48),
+                    Gap.h8,
+                    // Secondary: Add a Must-Win. Show it only when the day
+                    // has no Must-Wins.
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _scrollToQuickAdd(context),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add a Must-Win'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 48),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ] else
                   _FocusActionLane(
                             focusTask: focusTask,
@@ -810,6 +843,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               children: [
                 buildHeader('Quick add', editing: editing, index: index),
                 Card(
+                  key: _quickAddCardKey,
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpace.s16),
                     child: Column(
@@ -823,7 +857,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                           enabled: !_quickAddInFlight,
                           decoration: const InputDecoration(
                             labelText: 'What’s the task?',
-                            hintText: 'Ex: Send the email',
+                            hintText: 'e.g. Send the invoice',
                           ),
                         ),
                         Gap.h12,
@@ -831,10 +865,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                           segments: const [
                             ButtonSegment(
                                 value: TodayTaskType.mustWin,
-                                label: Text('Must‑Win'),),
+                                label: Text('Must-Win'),),
                             ButtonSegment(
                                 value: TodayTaskType.niceToDo,
-                                label: Text('Nice‑to‑Do'),),
+                                label: Text('Nice-to-Do'),),
                           ],
                           selected: {_quickAddType},
                           onSelectionChanged: _quickAddInFlight
@@ -867,8 +901,18 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
         case DashboardSectionId.assistant:
         case DashboardSectionId.habits:
-        case DashboardSectionId.trackers:
           return const SizedBox.shrink();
+
+        case DashboardSectionId.trackers:
+          return wrap(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                buildHeader('Trackers', editing: editing, index: index),
+                TodayTrackersCard(ymd: todayYmd),
+              ],
+            ),
+          );
 
         case DashboardSectionId.mustWins:
           return wrap(
@@ -876,7 +920,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 buildHeader(
-                  'Must‑Wins',
+                  'Must-Wins',
                   editing: editing,
                   index: index,
                   trailing: Text(
@@ -946,10 +990,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         ),
                       EmptyStateCard(
                         icon: Icons.flag_outlined,
-                        title: 'Pick 1–3 Must‑Wins',
+                        title: 'Pick 1–3 Must-Wins',
                         description:
-                            'Must‑Wins are the few things that make now a win. Keep it small.',
-                        ctaLabel: 'Add a Must‑Win',
+                            'Must-Wins are the few things that make now a win. Keep it small.',
+                        ctaLabel: 'Add a Must-Win',
                         onCtaPressed: () {
                           setState(() => _quickAddType = TodayTaskType.mustWin);
                           _scrollToQuickAdd(context);
@@ -1037,7 +1081,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 buildHeader(
-                  'Nice‑to‑Do',
+                  'Nice-to-Do',
                   editing: editing,
                   index: index,
                   trailing: Text(
@@ -1048,8 +1092,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     icon: Icons.playlist_add_check_circle_outlined,
                     title: 'Optional wins live here',
                     description:
-                        'If you have extra energy, add a few “nice-to-dos”. No guilt if they wait.',
-                    ctaLabel: 'Add a Nice‑to‑Do',
+                        'If you have extra energy, add a few Nice-to-Dos. No guilt if they wait.',
+                    ctaLabel: 'Add a Nice-to-Do',
                     onCtaPressed: () {
                       setState(() => _quickAddType = TodayTaskType.niceToDo);
                       _scrollToQuickAdd(context);
@@ -1227,7 +1271,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       ),
       body: _isCustomizingDashboard
           ? ReorderableListView.builder(
-              padding: const EdgeInsets.all(AppSpace.s16),
+              // Keep the last section clear of the Voice FAB.
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.s16,
+                AppSpace.s16,
+                AppSpace.s16,
+                AppScaffold.fabClearance,
+              ),
               buildDefaultDragHandles: false,
               itemCount: dashboardOrder.length,
               onReorder: dashboardController.onReorder,
@@ -1338,10 +1388,20 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
   }
 
-  void _scrollToQuickAdd(BuildContext context) {
-    // AppScaffold uses a ListView; focusing the input is the lowest-friction
-    // “take me there” behavior for now.
-    FocusScope.of(context).requestFocus(_quickAddFocus);
+  Future<void> _scrollToQuickAdd(BuildContext context) async {
+    // Scroll the quick add card into view first. Then put the focus on the
+    // field, so that the keyboard does not cover the card.
+    final cardContext = _quickAddCardKey.currentContext;
+    if (cardContext != null) {
+      await Scrollable.ensureVisible(
+        cardContext,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+        alignment: 0.1,
+      );
+    }
+    if (!mounted) return;
+    _quickAddFocus.requestFocus();
   }
 
   Future<void> _submitQuickAdd(TodayController controller) async {
@@ -1361,8 +1421,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(_quickAddType == TodayTaskType.mustWin
-              ? 'Added to Must‑Wins'
-              : 'Added to Nice‑to‑Do',),
+              ? 'Added to Must-Wins'
+              : 'Added to Nice-to-Do',),
         ),
       );
     } catch (e) {
@@ -1392,7 +1452,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 style: Theme.of(context)
                     .textTheme
                     .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
               Gap.h12,
               for (final t in mustWins)
@@ -1496,7 +1556,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               style: Theme.of(context)
                   .textTheme
                   .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
             Gap.h4,
             Text(
@@ -1513,7 +1573,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             ListTile(
               leading: const Icon(Icons.swap_horiz),
               title: const Text('Switch focus'),
-              subtitle: const Text('Pick a different Must‑Win.'),
+              subtitle: const Text('Pick a different Must-Win.'),
               onTap: onSwitchTask,
             ),
             ListTile(
@@ -1750,11 +1810,11 @@ class _TaskRow extends StatelessWidget {
             child: Text(
               task.title,
               style: task.completed
-                  ? theme.textTheme.bodyLarge?.copyWith(
+                  ? theme.textTheme.bodyMedium?.copyWith(
                       decoration: TextDecoration.lineThrough,
                       color: theme.colorScheme.onSurface.withOpacity(0.6),
                     )
-                  : theme.textTheme.bodyLarge,
+                  : theme.textTheme.bodyMedium,
             ),
           ),
           subtitle: (showInProgress || hasGoal)
@@ -1992,9 +2052,9 @@ class _FocusActionLane extends ConsumerWidget {
         children: [
           Text(
             mustWins.isEmpty
-                ? 'Add a Must‑Win, then focus on it.'
-                : 'No Must‑Wins left. Nice work.',
-            style: theme.textTheme.titleSmall
+                ? 'Add a Must-Win, then focus on it.'
+                : 'No Must-Wins left. Nice work.',
+            style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
           Gap.h12,
@@ -2032,15 +2092,15 @@ class _FocusActionLane extends ConsumerWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(AppSpace.s12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             color: theme.colorScheme.primaryContainer.withOpacity(0.35),
             border: Border.all(color: theme.dividerColor.withOpacity(0.4)),
           ),
           child: SelectionArea(
             child: Text(
               task.title,
-              style: theme.textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w900),
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -2049,7 +2109,7 @@ class _FocusActionLane extends ConsumerWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(AppSpace.s12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: theme.dividerColor.withOpacity(0.5)),
             color: theme.colorScheme.surfaceContainerHighest.withOpacity(0.18),
           ),
@@ -2058,8 +2118,8 @@ class _FocusActionLane extends ConsumerWidget {
             children: [
               Text(
                 'Starter step (next 2 minutes)',
-                style: theme.textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w800),
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
               Gap.h8,
               if (hasStarterStep)
@@ -2193,7 +2253,7 @@ class _ActiveFocusTimerCardState
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.s12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         color: theme.colorScheme.primaryContainer.withOpacity(0.35),
         border: Border.all(color: theme.dividerColor.withOpacity(0.5)),
       ),
@@ -2207,8 +2267,8 @@ class _ActiveFocusTimerCardState
               Expanded(
                 child: Text(
                   'Focus timer',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -2222,8 +2282,8 @@ class _ActiveFocusTimerCardState
           Center(
             child: Text(
               mmss,
-              style: theme.textTheme.displayMedium?.copyWith(
-                fontWeight: FontWeight.w800,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w600,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),

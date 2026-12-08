@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:win_flutter/data/habits/habit.dart';
-import 'package:win_flutter/data/habits/habits_repository.dart';
 import 'package:win_flutter/features/today/controllers/today_tasks_controller.dart';
 import 'package:win_flutter/features/today/today_models.dart';
 
@@ -24,7 +22,6 @@ void main() {
         ymd: ymd,
         tasksRepository: null,
         taskDetailsRepository: null,
-        habitsRepository: _FakeHabitsRepo(),
         linearIssueRepository: null,
         recordLinearSyncStatus: ({required at, String? error}) async {},
       );
@@ -67,7 +64,6 @@ void main() {
         ymd: ymd,
         tasksRepository: null,
         taskDetailsRepository: null,
-        habitsRepository: _FakeHabitsRepo(),
         linearIssueRepository: null,
         recordLinearSyncStatus: ({required at, String? error}) async {},
       );
@@ -77,26 +73,5 @@ void main() {
       expect(controller.state.tasks.single.inProgress, false);
     });
   });
-}
-
-class _FakeHabitsRepo implements HabitsRepository {
-  @override
-  Future<List<Habit>> listHabits() async => const [];
-
-  @override
-  Future<Habit> create({required String name}) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<Set<String>> getCompletedHabitIds({required String ymd}) async =>
-      const {};
-
-  @override
-  Future<void> setCompleted({
-    required String habitId,
-    required String ymd,
-    required bool completed,
-  }) async {}
 }
 

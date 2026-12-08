@@ -30,6 +30,18 @@ abstract interface class TasksRepository {
     bool? inProgress,
   });
 
+  /// Moves the tasks with the given [ids] to the date [ymd] (YYYY-MM-DD) in
+  /// one request. Thus all the tasks move, or no task moves.
+  ///
+  /// The move changes only incomplete tasks. If [fromYmd] is not null, it
+  /// changes only the tasks that are on that date now.
+  /// Returns the number of tasks that moved.
+  Future<int> moveTasksToDate({
+    required List<String> ids,
+    required String ymd,
+    String? fromYmd,
+  });
+
   Future<void> delete({required String id});
 
   /// Permanently deletes a task (no undo).

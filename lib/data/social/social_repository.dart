@@ -74,4 +74,8 @@ abstract interface class SocialRepository {
     List<String> userIds, {
     required DateTime since,
   });
+
+  /// Returns my ledger rows of [date] (a local date). These are the
+  /// Must-Wins that left that day before the server settled it.
+  Future<List<DayLedgerEntry>> myDayTaskLedger({required DateTime date});
 }

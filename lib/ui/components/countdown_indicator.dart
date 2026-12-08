@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../spacing.dart';
+
 /// A simple countdown indicator with a linear progress bar above the number.
 class CountdownIndicator extends StatelessWidget {
   const CountdownIndicator({
@@ -34,7 +36,7 @@ class CountdownIndicator extends StatelessWidget {
       children: [
         // Linear progress bar
         ClipRRect(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(999),
           child: LinearProgressIndicator(
             value: progress.clamp(0.0, 1.0),
             minHeight: 8,
@@ -42,7 +44,7 @@ class CountdownIndicator extends StatelessWidget {
             valueColor: AlwaysStoppedAnimation(barColor),
           ),
         ),
-        const SizedBox(height: 24),
+        Gap.h24,
         // Countdown number
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 150),

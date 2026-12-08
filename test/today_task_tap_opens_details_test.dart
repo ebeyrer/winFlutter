@@ -58,8 +58,8 @@ void main() {
 
       Finder scrollable() => find.byType(Scrollable).first;
 
-      // Scroll to the Must‑Wins section and then to the task row title.
-      final mustWinsHeader = find.text('Must‑Wins');
+      // Scroll to the Must-Wins section and then to the task row title.
+      final mustWinsHeader = find.text('Must-Wins');
       await tester.scrollUntilVisible(mustWinsHeader, 250, scrollable: scrollable());
 
       final taskRow = find.text(title);

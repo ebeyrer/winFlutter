@@ -19,6 +19,7 @@ import '../../ui/app_scaffold.dart';
 import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 import '../account/delete_account_sheet.dart';
+import '../account/sign_out_service.dart';
 import '../onboarding/reminder_settings_tile.dart';
 import '../score/share_results_tile.dart';
 
@@ -27,24 +28,24 @@ class SettingsScreen extends ConsumerWidget {
 
   static String _linearStatusText(LinearIntegrationState? linear) {
     if (linear == null || !linear.hasApiKey) {
-      return 'Add API key to sync';
+      return 'Connect your account';
     }
     final lastError = (linear.lastSyncError ?? '').trim();
     if (lastError.isNotEmpty) {
       // Show abbreviated error status
       if (lastError.contains('401') || lastError.contains('Unauthorized')) {
-        return 'Auth error — tap to fix';
+        return 'Sign-in failed. Tap to fix.';
       }
       if (lastError.contains('400') || lastError.contains('Bad Request')) {
-        return 'Config error — tap to fix';
+        return 'Setup error. Tap to fix.';
       }
-      return 'Sync error — tap to fix';
+      return 'Sync failed. Tap to fix.';
     }
     // Key saved and no recent error
     if (linear.lastSyncAtMs != null) {
       return 'Connected';
     }
-    return 'Key saved — tap to test';
+    return 'Key saved. Tap to test.';
   }
 
   Future<void> _openLinearSheet(BuildContext context) async {
@@ -70,15 +71,18 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _confirmAndSignOut(
     BuildContext context, {
     required bool enabled,
-    required SupabaseClient? client,
+    required SignOutService? service,
   }) async {
-    if (!enabled || client == null) return;
+    if (!enabled || service == null) return;
 
     final shouldSignOut = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Log out?'),
-        content: const Text("You'll be signed out on this device."),
+        content: const Text(
+          "You'll be signed out on this device. Data that is only on this "
+          'device, such as your habits, will be removed.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -94,7 +98,9 @@ class SettingsScreen extends ConsumerWidget {
     if (shouldSignOut != true) return;
 
     try {
-      await client.auth.signOut();
+      // The service signs out, clears the user data on this device and
+      // resets the user state in memory.
+      await service.signOut();
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Signed out.')),
@@ -148,7 +154,7 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => _confirmAndSignOut(
               context,
               enabled: auth?.isDemo != true,
-              client: client,
+              service: ref.read(signOutServiceProvider),
             ),
           ),
           const Divider(),
@@ -168,7 +174,7 @@ class SettingsScreen extends ConsumerWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Progress'),
-          subtitle: const Text('Your scores by week, month and year'),
+          subtitle: const Text('Streaks and your W–L record'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.go('/settings/rollups'),
         ),
@@ -186,7 +192,7 @@ class SettingsScreen extends ConsumerWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Notes'),
-          subtitle: const Text('Your notes and the daily scratchpad'),
+          subtitle: const Text('Your notes'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.go('/settings/notes'),
         ),

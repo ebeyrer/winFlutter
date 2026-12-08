@@ -225,7 +225,7 @@ class _QuickCaptureDialogState extends State<QuickCaptureDialog> {
             width: 480,
             decoration: BoxDecoration(
               color: scheme.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withOpacity(0.25),
@@ -270,7 +270,7 @@ class _QuickCaptureDialogState extends State<QuickCaptureDialog> {
                         ),
                         decoration: BoxDecoration(
                           color: scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           'esc',
@@ -340,7 +340,7 @@ class _QuickCaptureDialogState extends State<QuickCaptureDialog> {
                           ),
                           decoration: BoxDecoration(
                             color: _typeColor(scheme).withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -350,7 +350,7 @@ class _QuickCaptureDialogState extends State<QuickCaptureDialog> {
                                 size: 16,
                                 color: _typeColor(scheme),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: AppSpace.s8),
                               Text(
                                 _typeLabel,
                                 style: theme.textTheme.labelMedium?.copyWith(
@@ -370,7 +370,7 @@ class _QuickCaptureDialogState extends State<QuickCaptureDialog> {
                             ),
                             decoration: BoxDecoration(
                               color: scheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -408,7 +408,7 @@ class _QuickCaptureDialogState extends State<QuickCaptureDialog> {
                     spacing: AppSpace.s12,
                     runSpacing: AppSpace.s8,
                     children: [
-                      _HintChip(label: '!task', description: 'Must-Win'),
+                      _HintChip(label: '!', description: 'Start with ! for a Must-Win'),
                       _HintChip(label: '#habit', description: 'Habit'),
                       _HintChip(label: 'note:', description: 'Reflection'),
                       _HintChip(label: 'tomorrow', description: 'Schedule'),
@@ -486,10 +486,13 @@ class _HintChip extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.s8,
+            vertical: AppSpace.s4,
+          ),
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
             label,

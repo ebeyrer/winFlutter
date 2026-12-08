@@ -26,7 +26,7 @@ class LinearAssigneeChip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _buildAvatar(scheme, name),
+        _buildAvatar(theme, name),
         Gap.w4,
         Flexible(
           child: Text(
@@ -42,7 +42,8 @@ class LinearAssigneeChip extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatar(ColorScheme scheme, String name) {
+  Widget _buildAvatar(ThemeData theme, String name) {
+    final scheme = theme.colorScheme;
     final avatarUrl = assignee?.avatarUrl;
 
     if (avatarUrl != null && avatarUrl.isNotEmpty) {
@@ -61,11 +62,10 @@ class LinearAssigneeChip extends StatelessWidget {
       backgroundColor: scheme.surfaceContainerHighest,
       child: Text(
         initials,
-        style: TextStyle(
-          fontSize: 9,
-          fontWeight: FontWeight.w700,
-          color: scheme.onSurfaceVariant,
-        ),
+        style: theme.textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurfaceVariant,
+            ),
       ),
     );
   }

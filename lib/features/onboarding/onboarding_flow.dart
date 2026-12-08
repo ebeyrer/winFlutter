@@ -104,7 +104,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
                               children: [
                                 Expanded(
                                   child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(2),
+                                    borderRadius: BorderRadius.circular(999),
                                     child: LinearProgressIndicator(
                                       value: (_step + 1) /
                                           OnboardingFlow.stepCount,

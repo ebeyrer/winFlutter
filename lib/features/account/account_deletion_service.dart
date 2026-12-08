@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/env.dart';
 import '../../app/supabase.dart';
+import 'sign_out_service.dart';
 
 /// One step of the account deletion.
 typedef AccountDeletionStep = Future<void> Function();
@@ -18,19 +19,21 @@ typedef AccountDeletionStep = Future<void> Function();
 /// 1. Call the RPC `public.delete_my_account()`. The server deletes all the
 ///    data of the user and the `auth.users` row.
 /// 2. Sign out on this device.
-/// 3. Clear the local data (SharedPreferences and the secure storage).
+/// 3. Clear the local data with [SignOutService.clearUserData] (the same
+///    clear as sign-out), then clear all the secure storage.
 ///
 /// If step 1 fails, [deleteAccount] throws and the steps 2 and 3 do not run.
 /// If step 1 succeeds, a failure in step 2 or 3 does not throw, because the
 /// account is already gone on the server.
 class AccountDeletionService {
-  /// Uses [client] for the RPC and the sign-out.
-  AccountDeletionService(SupabaseClient client)
+  /// Uses [client] for the RPC and the sign-out, and [signOutService] for
+  /// the local clear.
+  AccountDeletionService(SupabaseClient client, SignOutService signOutService)
       : this.withSteps(
           deletePhotos: () => deleteClownPhotos(client),
           deleteRemote: () => client.rpc<void>('delete_my_account'),
           signOut: () => client.auth.signOut(scope: SignOutScope.local),
-          clearLocalData: clearAllLocalData,
+          clearLocalData: () => clearAllLocalData(signOutService),
         );
 
   /// Uses the given steps. Tests use this constructor.
@@ -115,9 +118,17 @@ const FlutterSecureStorage _appSecureStorage = FlutterSecureStorage(
 );
 
 /// Clears all the local data of the app on this device.
-Future<void> clearAllLocalData() async {
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.clear();
+///
+/// With [signOutService], the clear of sign-out runs: the device settings
+/// stay, and the user state in memory resets. With no service, all of
+/// SharedPreferences is cleared.
+Future<void> clearAllLocalData([SignOutService? signOutService]) async {
+  if (signOutService != null) {
+    await signOutService.clearUserData();
+  } else {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+  }
 
   await const FlutterSecureStorage().deleteAll();
   await _appSecureStorage.deleteAll();
@@ -130,8 +141,11 @@ final accountDeletionServiceProvider = Provider<AccountDeletionService?>((ref) {
   final env = ref.watch(envProvider);
   final supabase = ref.watch(supabaseProvider);
 
+  final signOutService = ref.watch(signOutServiceProvider);
+
   if (env.demoMode) return null;
   if (!supabase.isInitialized) return null;
+  if (signOutService == null) return null;
 
-  return AccountDeletionService(Supabase.instance.client);
+  return AccountDeletionService(Supabase.instance.client, signOutService);
 });

@@ -829,7 +829,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Policy: ${policy.name}'),
+                  Text('Blocks: ${policy.name}'),
                   Text(
                       '${duration.inMinutes} minutes, ends at ${DateFormat.jm().format(endsAt)}',),
                   const SizedBox(height: 16),
@@ -842,25 +842,25 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                     'To end early',
                     style: Theme.of(ctx).textTheme.titleSmall,
                   ),
-                  const SizedBox(height: 6),
+                  Gap.h4,
                   Text(
                     'Hold to end session early (${friction.holdToUnlockSeconds}s hold, then ${friction.unlockDelaySeconds}s delay).',
                   ),
                   if (requiredUnlockTaskCount > 0) ...[
-                    const SizedBox(height: 6),
+                    Gap.h4,
                     Text(
                       'You must complete $requiredUnlockTaskCount selected task${requiredUnlockTaskCount > 1 ? "s" : ""} first.',
                     ),
                   ],
                   if (requireSelfieToEndEarly) ...[
-                    const SizedBox(height: 6),
+                    Gap.h4,
                     const Text(
                       'A selfie check is required to end early.',
                     ),
                   ],
-                  const SizedBox(height: 20),
+                  Gap.h16,
                   Text(
-                    'Good luck - you have got this!',
+                    'Good luck.',
                     style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                           color: Theme.of(ctx).colorScheme.primary,
@@ -904,8 +904,6 @@ class _RemoteStartOnIPhoneCardState
 
   String? _lastCommandId;
   String? _lastCommandStatus; // pending|processing|completed|failed|expired
-  String? _lastCommandError;
-  String? _lastCommandType; // start|stop
   DateTime? _lastCommandCreatedAt;
   Timer? _commandPollTimer;
 
@@ -1006,16 +1004,12 @@ class _RemoteStartOnIPhoneCardState
 
       final id = (inserted['id'] as String?)?.trim();
       final status = (inserted['status'] as String?)?.trim();
-      final cmd = (inserted['command'] as String?)?.trim();
-      final err = inserted['error_message'] as String?;
       final createdAtRaw = inserted['created_at'] as String?;
 
       if (mounted) {
         setState(() {
           _lastCommandId = id;
           _lastCommandStatus = status;
-          _lastCommandType = cmd;
-          _lastCommandError = err;
           _lastCommandCreatedAt =
               createdAtRaw != null ? DateTime.tryParse(createdAtRaw)?.toLocal() : null;
         });
@@ -1087,7 +1081,6 @@ class _RemoteStartOnIPhoneCardState
 
       final nextStatus = (row['status'] as String?)?.trim();
       final nextCommand = (row['command'] as String?)?.trim();
-      final nextError = row['error_message'] as String?;
       final createdAtRaw = row['created_at'] as String?;
       final nextCreatedAt =
           createdAtRaw != null ? DateTime.tryParse(createdAtRaw)?.toLocal() : null;
@@ -1096,8 +1089,6 @@ class _RemoteStartOnIPhoneCardState
       setState(() {
         _lastCommandId = id;
         _lastCommandStatus = nextStatus;
-        _lastCommandType = nextCommand;
-        _lastCommandError = nextError;
         _lastCommandCreatedAt = nextCreatedAt;
       });
 
@@ -1113,8 +1104,8 @@ class _RemoteStartOnIPhoneCardState
             'completed' => nextCommand == 'stop'
                 ? 'iPhone stopped Focus.'
                 : 'iPhone started Focus.',
-            'failed' => 'iPhone failed: ${nextError ?? 'unknown error'}',
-            'expired' => 'Remote command expired before iPhone processed it.',
+            'failed' => 'The iPhone could not run the request.',
+            'expired' => 'The iPhone did not answer in time. Try again.',
             _ => null,
           };
           if (msg != null) {
@@ -1210,37 +1201,37 @@ class _RemoteStartOnIPhoneCardState
                         _policyId = v;
                       }),
               decoration: const InputDecoration(
-                labelText: 'Policy (optional)',
-                helperText:
-                    'Note: policies are currently stored per-device. If the ID does not exist on iPhone, it will fall back to the first policy.',
+                labelText: 'Blocks (optional)',
+                helperText: 'Settings are saved on this device only.',
               ),
             ),
             Gap.h8,
             if (_lastCommandId != null && _lastCommandId!.isNotEmpty)
               Text(
                 [
-                  'Last: ${_lastCommandType ?? 'command'}',
-                  if (_lastCommandStatus != null && _lastCommandStatus!.isNotEmpty)
-                    'status=${_lastCommandStatus!}',
                   if (_lastCommandCreatedAt != null)
-                    'at ${DateFormat.jm().format(_lastCommandCreatedAt!)}',
-                  if ((_lastCommandError ?? '').trim().isNotEmpty)
-                    'error=${_lastCommandError!.trim()}',
-                ].join(' • '),
+                    'Last sent ${DateFormat.jm().format(_lastCommandCreatedAt!)}'
+                  else
+                    'Last sent',
+                  if (_commandStatusLabel(_lastCommandStatus) != null)
+                    _commandStatusLabel(_lastCommandStatus)!,
+                ].join(' · '),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
             if (_loadError != null)
               Text(
-                'Device check failed: $_loadError',
+                'Could not check your devices. Try again.',
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
               )
             else if (_iosDeviceCount != null)
               Text(
                 _iosDeviceCount == 0
-                    ? 'No iOS devices registered yet (open the iPhone app once).'
-                    : 'iOS devices registered: $_iosDeviceCount',
+                    ? 'No iPhone found. Open Win the Year on your iPhone once.'
+                    : _iosDeviceCount == 1
+                        ? '1 iPhone connected'
+                        : '$_iosDeviceCount iPhones connected',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -1407,3 +1398,14 @@ class _UnlockToEndEarlySection extends ConsumerWidget {
   }
 }
 
+/// Returns a short label for the status of a remote command, or null when
+/// the status has no label.
+String? _commandStatusLabel(String? status) {
+  return switch (status) {
+    'pending' => 'Waiting',
+    'completed' => 'Done',
+    'failed' => 'Failed',
+    'expired' => 'Expired',
+    _ => null,
+  };
+}

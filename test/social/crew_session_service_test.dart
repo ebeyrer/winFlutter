@@ -40,6 +40,7 @@ void main() {
   Future<void> setUpContainer({
     Map<String, Object> initialPrefs = const {},
     FakeSocialRepository? repository,
+    String? userId = 'me',
   }) async {
     // Keep the test output clean. The service logs failures.
     final print = debugPrint;
@@ -69,6 +70,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        socialUserIdProvider.overrideWithValue(userId),
         socialRepositoryProvider.overrideWithValue(repo),
         restrictionEngineProvider.overrideWithValue(engine),
         focusPolicyRepositoryProvider.overrideWithValue(policies),
@@ -96,7 +98,7 @@ void main() {
   }
 
   List<Map<String, Object?>> pendingEnds() {
-    final raw = prefs.getString('social.pendingEnds');
+    final raw = prefs.getString('social.pendingEnds.me');
     if (raw == null) return const [];
     return (jsonDecode(raw) as List<Object?>).cast<Map<String, Object?>>();
   }
@@ -134,8 +136,8 @@ void main() {
   test('remote_start_uses_last_crew', () async {
     await setUpContainer(
       initialPrefs: {
-        'social.lastCrew': ['u2'],
-        'social.hideTaskName': true,
+        'social.lastCrew.me': ['u2'],
+        'social.hideTaskName.me': true,
       },
     );
     expect(container.read(pendingCrewChoiceProvider), isNull);
@@ -213,7 +215,7 @@ void main() {
       expect(repo.photos['s1'], png);
       expect(repo.calls.last, 'attach:s1');
       expect(await photoStore.pending('s1'), isNull);
-      expect(prefs.getString('social.pendingPhotos'), isNull);
+      expect(prefs.getString('social.pendingPhotos.me'), isNull);
     });
 
     test('offline_end_sends_the_photo_before_the_queued_end', () async {
@@ -356,7 +358,7 @@ void main() {
     await setUpContainer(
       repository: failing,
       initialPrefs: {
-        'social.pendingEnds': jsonEncode([
+        'social.pendingEnds.me': jsonEncode([
           {
             'id': 's1',
             'completed': false,
@@ -379,7 +381,7 @@ void main() {
     final now = DateTime.now().toUtc();
     await setUpContainer(
       initialPrefs: {
-        'social.pendingEnds': jsonEncode([
+        'social.pendingEnds.me': jsonEncode([
           {
             'id': 'old',
             'completed': false,
@@ -499,8 +501,26 @@ void main() {
     expect(await service().startedCrew('s1'), ['u2', 'u3']);
   });
 
+  test('a_null_user_id_never_reads_or_writes_the_queue', () async {
+    final shared = {
+      'social.activeCrewSession': 's1',
+      'social.pendingEnds': jsonEncode([
+        {'id': 's0', 'completed': false, 'queuedAt': '2026-12-01T00:00:00Z'},
+      ]),
+    };
+    await setUpContainer(initialPrefs: shared, userId: null);
+
+    expect(service().activeSessionId, isNull);
+    await service().onAppStarted();
+    await service().onSessionEnded(session(), FocusSessionEndReason.userEarlyExit);
+
+    expect(repo.calls, isEmpty);
+    expect(prefs.getKeys(), shared.keys.toSet());
+    expect(prefs.getString('social.pendingEnds'), shared['social.pendingEnds']);
+  });
+
   test('app_restart_resumes_heartbeat_and_sends_end', () async {
-    await setUpContainer(initialPrefs: {'social.activeCrewSession': 's1'});
+    await setUpContainer(initialPrefs: {'social.activeCrewSession.me': 's1'});
 
     fakeAsync((async) {
       service().onAppStarted().ignore();
@@ -517,7 +537,7 @@ void main() {
     });
 
     expect(repo.calls.last, 'end:s1:completed');
-    expect(prefs.getString('social.activeCrewSession'), isNull);
+    expect(prefs.getString('social.activeCrewSession.me'), isNull);
   });
 
   test('revoked_screen_time_ends_session_early', () async {
@@ -590,7 +610,7 @@ void main() {
         .subtract(const Duration(hours: 1));
     await setUpContainer(
       initialPrefs: {
-        'social.pendingEnds': jsonEncode([
+        'social.pendingEnds.me': jsonEncode([
           {
             'id': 's1',
             'completed': false,
@@ -607,14 +627,14 @@ void main() {
   });
 
   test('end_orphaned_session_lets_the_server_decide_the_reason', () async {
-    await setUpContainer(initialPrefs: {'social.activeCrewSession': 's1'});
+    await setUpContainer(initialPrefs: {'social.activeCrewSession.me': 's1'});
     expect(service().activeSessionId, 's1');
 
     await service().endOrphanedSession();
 
     expect(repo.calls, ['end:s1:completed']);
     expect(service().activeSessionId, isNull);
-    expect(prefs.getString('social.activeCrewSession'), isNull);
+    expect(prefs.getString('social.activeCrewSession.me'), isNull);
 
     // A second call does nothing.
     await service().endOrphanedSession();
@@ -622,7 +642,7 @@ void main() {
   });
 
   test('end_with_no_focus_session_ends_the_orphaned_crew_session', () async {
-    await setUpContainer(initialPrefs: {'social.activeCrewSession': 's1'});
+    await setUpContainer(initialPrefs: {'social.activeCrewSession.me': 's1'});
     final controller = container.read(activeFocusSessionProvider.notifier);
     expect(await container.read(activeFocusSessionProvider.future), isNull);
 

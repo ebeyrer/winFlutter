@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../ui/spacing.dart';
 
 /// Generic copy that is safe to show to users in release builds.
 const String kOfflineErrorMessage =
@@ -74,13 +75,13 @@ String friendlyError(Object error, {bool? debug}) {
   if (error is AuthException) {
     final msg = error.message.toLowerCase();
     if (msg.contains('invalid login credentials')) {
-      return 'That email/password combination doesn’t look right.';
+      return 'The email or password is not correct.';
     }
     if (msg.contains('user already registered')) {
       return 'That email is already registered. Try signing in instead.';
     }
     if (msg.contains('email not confirmed')) {
-      return 'Please confirm your email, then try again.';
+      return 'Confirm your email, then try again.';
     }
     if (error.statusCode == '429' ||
         msg.contains('rate limit') ||
@@ -213,7 +214,7 @@ Future<void> showErrorDialog(
               if (showRaw) ...[
                 const SizedBox(height: 12),
                 Text('Details', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.s4),
                 SelectableText(
                   raw,
                   style: theme.textTheme.bodySmall,

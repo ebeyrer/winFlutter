@@ -12,6 +12,7 @@ import '../../../utils/iterable_extensions.dart';
 import '../focus_policy_controller.dart';
 import '../focus_providers.dart';
 import '../../../app/errors.dart';
+import '../../../ui/spacing.dart';
 
 class FocusPolicyEditorScreen extends ConsumerStatefulWidget {
   const FocusPolicyEditorScreen({
@@ -176,7 +177,7 @@ class _FocusPolicyEditorScreenState
                           'On iOS, app blocking requires Apple\'s Screen Time picker to select apps to block.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: AppSpace.s12),
                         FilledButton.icon(
                           onPressed: () async {
                             try {

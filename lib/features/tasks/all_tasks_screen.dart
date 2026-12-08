@@ -15,6 +15,7 @@ import '../../app/user_settings.dart';
 import 'all_tasks_query.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/components/empty_state_card.dart';
+import '../../ui/components/error_state.dart';
 import '../../ui/components/section_header.dart';
 import '../today/widgets/zombie_task_alert_card.dart';
 import '../../ui/components/task_list.dart';
@@ -53,6 +54,9 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
   bool _refreshing = false;
   bool _loadingMore = false;
   String? _loadError;
+  // True after the first page loads. Before that, an empty list means
+  // "not loaded yet", not "no tasks".
+  bool _loadedOnce = false;
   List<AllTask> _loaded = const [];
   String? _nextCursor;
   bool _hasMore = true;
@@ -143,6 +147,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
         _loaded = const [];
         _hasMore = false;
         _nextCursor = null;
+        _loadedOnce = false;
       });
       return;
     }
@@ -152,6 +157,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       if (!mounted) return;
       setState(() {
         _loaded = res.items;
+        _loadedOnce = true;
         _nextCursor = res.nextCursor;
         _hasMore = res.hasMore;
         _loadingInitial = false;
@@ -604,33 +610,26 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
         ),
       );
     } else if (_loaded.isEmpty && _loadError != null) {
-      mainContent = Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.s16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _loadError!,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-              Gap.h12,
-              FilledButton.icon(
-                onPressed: _refresh,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
+      mainContent = ErrorState(
+        title: 'Couldn’t load tasks',
+        message: 'Check your connection and try again.',
+        onRetry: _refresh,
       );
-    } else if (_loaded.isEmpty) {
-      // First-frame placeholder while the initial load kicks off.
+    } else if (!_loadedOnce) {
+      // The first load did not finish yet.
       mainContent = const Card(
         child: Padding(
           padding: EdgeInsets.all(AppSpace.s16),
           child: Center(child: CircularProgressIndicator()),
         ),
+      );
+    } else if (_loaded.isEmpty) {
+      mainContent = EmptyStateCard(
+        icon: Icons.inbox_outlined,
+        title: 'No tasks yet',
+        description: 'Tasks you plan on Today show here.',
+        ctaLabel: 'Add a task',
+        onCtaPressed: () => context.go('/today'),
       );
     } else {
       mainContent = _buildTasksBody(
@@ -866,6 +865,7 @@ class _FiltersCard extends StatelessWidget {
                     ButtonSegment(
                         value: AllTasksStatusFilter.all, label: Text('All'),),
                   ],
+                  showSelectedIcon: false,
                   selected: {status},
                   onSelectionChanged: (s) => onStatusChanged(s.first),
                 ),
@@ -879,18 +879,19 @@ class _FiltersCard extends StatelessWidget {
                         value: AllTasksDateScope.today, label: Text('Today'),),
                     ButtonSegment(
                         value: AllTasksDateScope.upcoming,
-                        label: Text('Upcoming'),),
+                        label: Text('Later'),),
                   ],
+                  showSelectedIcon: false,
                   selected: {dateScope},
                   onSelectionChanged: (s) => onDateScopeChanged(s.first),
                 ),
                 FilterChip(
-                  label: const Text('Must‑Win'),
+                  label: const Text('Must-Win'),
                   selected: types.contains(TaskType.mustWin),
                   onSelected: (v) => onTypeToggled(TaskType.mustWin, v),
                 ),
                 FilterChip(
-                  label: const Text('Nice‑to‑Do'),
+                  label: const Text('Nice-to-Do'),
                   selected: types.contains(TaskType.niceToDo),
                   onSelected: (v) => onTypeToggled(TaskType.niceToDo, v),
                 ),
@@ -964,8 +965,8 @@ class _TasksListCard extends StatelessWidget {
 
   String _typeLabel(TaskType type) {
     return switch (type) {
-      TaskType.mustWin => 'Must‑Win',
-      TaskType.niceToDo => 'Nice‑to‑Do',
+      TaskType.mustWin => 'Must-Win',
+      TaskType.niceToDo => 'Nice-to-Do',
     };
   }
 

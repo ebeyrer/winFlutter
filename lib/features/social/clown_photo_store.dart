@@ -24,12 +24,15 @@ class ClownPhotoStore {
   static const String extension = 'png';
   static const String contentType = 'image/png';
 
+  /// The folder of the photos in the app support folder.
+  static const String folderName = 'clown_photos';
+
   /// Returns the storage path of the photo in the `clown-photos` bucket.
   static String storagePath(String ownerId, String sessionId) =>
       '$ownerId/$sessionId.$extension';
 
   Future<File> _file(String sessionId) async {
-    final dir = Directory('${(await _directory()).path}/clown_photos');
+    final dir = Directory('${(await _directory()).path}/$folderName');
     if (!await dir.exists()) await dir.create(recursive: true);
     final safe = sessionId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
     return File('${dir.path}/$safe.$extension');
@@ -50,5 +53,11 @@ class ClownPhotoStore {
   Future<void> clear(String sessionId) async {
     final f = await _file(sessionId);
     if (await f.exists()) await f.delete();
+  }
+
+  /// Deletes the photo folder and all the photos in it. Sign-out uses this.
+  Future<void> deleteAll() async {
+    final dir = Directory('${(await _directory()).path}/$folderName');
+    if (await dir.exists()) await dir.delete(recursive: true);
   }
 }

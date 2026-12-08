@@ -188,6 +188,40 @@ class DayResult {
   }
 }
 
+/// A Must-Win that left a past day before the server settled that day
+/// (a row of `day_task_ledger`). The server counts it on that day.
+class DayLedgerEntry {
+  const DayLedgerEntry({
+    required this.taskId,
+    required this.date,
+    required this.completed,
+  });
+
+  final String taskId;
+
+  /// The local date that the Must-Win had, at midnight.
+  final DateTime date;
+
+  /// The completed value when the Must-Win left the day.
+  final bool completed;
+
+  factory DayLedgerEntry.fromJson(Map<String, dynamic> json) {
+    final d = DateTime.parse(json['date'] as String);
+    return DayLedgerEntry(
+      taskId: json['task_id'] as String,
+      date: DateTime(d.year, d.month, d.day),
+      completed: json['completed'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return {'task_id': taskId, 'date': '$y-$m-$d', 'completed': completed};
+  }
+}
+
 class Reaction {
   const Reaction({
     required this.alertId,

@@ -5,6 +5,7 @@ import '../../data/social/social_providers.dart';
 import '../../utils/ymd_utils.dart';
 import '../today/today_controller.dart';
 import '../today/today_date_label.dart' show shiftCalendarDays;
+import 'day_ledger.dart';
 import 'day_score.dart';
 
 /// The number of days of server results that the app loads.
@@ -53,8 +54,11 @@ final scoreSummaryProvider =
     todayControllerProvider(yesterdayYmd).select((d) => d.tasks),
   );
   final settled = ref.watch(myDayResultsProvider).valueOrNull ?? const [];
+  final ledger = ref.watch(dayLedgerProvider(yesterdayYmd)).valueOrNull;
   final tally = DayTally.of(todayTasks);
-  final yesterday = DayTally.of(yesterdayTasks);
+  // A Must-Win that moved off yesterday before 03:00 still counts there.
+  final yesterday =
+      tallyWithLedger(tasks: yesterdayTasks, ledger: ledger ?? const []);
   return ScoreSummary(
     today: today,
     tally: tally,

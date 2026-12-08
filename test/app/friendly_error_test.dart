@@ -30,7 +30,7 @@ void main() {
     test('keeps the friendly auth mappings', () {
       expect(
         release(const AuthException('Invalid login credentials')),
-        contains('email/password'),
+        contains('email or password'),
       );
       expect(
         release(const AuthException('User already registered')),
@@ -38,7 +38,7 @@ void main() {
       );
       expect(
         release(const AuthException('Email not confirmed')),
-        contains('confirm your email'),
+        contains('Confirm your email'),
       );
     });
 

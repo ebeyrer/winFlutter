@@ -105,7 +105,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     final result = await showDialog<NoteType>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('New Note'),
+        title: const Text('New note'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -242,11 +242,11 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                           ? 'No ${_selectedType!.name} notes'
                           : 'No notes yet',
                   description: _searchQuery.trim().isNotEmpty
-                      ? 'Try a different search query.'
-                      : 'Create your first note to get started.',
+                      ? 'Try a different search.'
+                      : 'Write your first note.',
                   ctaLabel: _searchQuery.trim().isNotEmpty
                       ? null
-                      : 'Create Note',
+                      : 'New note',
                   onCtaPressed: _searchQuery.trim().isNotEmpty
                       ? null
                       : _createNote,

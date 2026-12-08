@@ -277,4 +277,14 @@ class FakeSocialRepository implements SocialRepository {
         if (ids.contains(r.userId) && !r.date.isBefore(since)) r,
     ]..sort((a, b) => b.date.compareTo(a.date));
   }
+
+  /// The ledger rows of the signed-in user.
+  List<DayLedgerEntry> ledger = [];
+
+  @override
+  Future<List<DayLedgerEntry>> myDayTaskLedger({required DateTime date}) async {
+    _enter(null);
+    final d = DateTime(date.year, date.month, date.day);
+    return [for (final e in ledger) if (e.date == d) e];
+  }
 }

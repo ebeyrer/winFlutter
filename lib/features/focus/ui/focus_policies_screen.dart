@@ -6,6 +6,7 @@ import '../../../ui/app_scaffold.dart';
 import '../focus_policy_controller.dart';
 import '../../../app/errors.dart';
 import '../../../ui/components/error_state.dart';
+import '../../../ui/spacing.dart';
 
 class FocusPoliciesScreen extends ConsumerWidget {
   const FocusPoliciesScreen({super.key});
@@ -87,7 +88,7 @@ class FocusPoliciesScreen extends ConsumerWidget {
                       onTap: () => context.go('/focus/policies/edit/${p.id}'),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppSpace.s12),
                 ],
               ],
             );

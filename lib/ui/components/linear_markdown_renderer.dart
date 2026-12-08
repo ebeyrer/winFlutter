@@ -232,12 +232,12 @@ class _InlineCodeBuilder extends MarkdownElementBuilder {
 
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: 5,
-        vertical: 1,
+        horizontal: AppSpace.s4,
+        vertical: 0,
       ),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withOpacity(0.6),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: scheme.outlineVariant.withOpacity(0.3),
           width: 0.5,
@@ -245,10 +245,11 @@ class _InlineCodeBuilder extends MarkdownElementBuilder {
       ),
       child: Text(
         code,
-        style: TextStyle(
+        // The preferred style is the theme-based code style of the sheet.
+        style: (preferredStyle ?? const TextStyle()).copyWith(
           fontFamily: _kMonoFontFamily,
-          fontSize: 13,
           color: scheme.onSurface,
+          backgroundColor: Colors.transparent,
           height: 1.4,
         ),
       ),
@@ -387,9 +388,8 @@ class _FencedCodeBlockState extends State<_FencedCodeBlock> {
           if (hasLanguage)
             Text(
               widget.language!.toLowerCase(),
-              style: TextStyle(
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 fontFamily: _kMonoFontFamily,
-                fontSize: 11,
                 color: scheme.onSurfaceVariant.withOpacity(0.7),
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.5,
@@ -414,7 +414,7 @@ class _FencedCodeBlockState extends State<_FencedCodeBlock> {
               ),
               label: Text(
                 _copied ? 'Copied' : 'Copy',
-                style: const TextStyle(fontSize: 12),
+                style: Theme.of(context).textTheme.labelMedium,
               ),
             ),
           ),
@@ -442,9 +442,8 @@ class _FencedCodeBlockState extends State<_FencedCodeBlock> {
               padding: const EdgeInsets.all(AppSpace.s12),
               child: SelectableText(
                 widget.code,
-                style: TextStyle(
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   fontFamily: _kMonoFontFamily,
-                  fontSize: 13,
                   height: 1.5,
                   color: scheme.onSurface,
                 ),
@@ -530,7 +529,7 @@ class _MarkdownImage extends StatelessWidget {
               fit: BoxFit.contain,
               loadingBuilder: (context, child, loadingProgress) {
                 if (loadingProgress == null) return child;
-                return _buildLoadingState(loadingProgress);
+                return _buildLoadingState(context, loadingProgress);
               },
               errorBuilder: (context, error, stackTrace) {
                 return _buildErrorState(context, imageUrl);
@@ -542,7 +541,10 @@ class _MarkdownImage extends StatelessWidget {
     );
   }
 
-  Widget _buildLoadingState(ImageChunkEvent loadingProgress) {
+  Widget _buildLoadingState(
+    BuildContext context,
+    ImageChunkEvent loadingProgress,
+  ) {
     final progress = loadingProgress.expectedTotalBytes != null
         ? loadingProgress.cumulativeBytesLoaded /
             loadingProgress.expectedTotalBytes!
@@ -568,8 +570,7 @@ class _MarkdownImage extends StatelessWidget {
             Gap.h8,
             Text(
               '${(progress * 100).toInt()}%',
-              style: TextStyle(
-                fontSize: 12,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),
@@ -593,8 +594,7 @@ class _MarkdownImage extends StatelessWidget {
           Gap.h8,
           Text(
             'Image failed to load',
-            style: TextStyle(
-              fontSize: 12,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant.withOpacity(0.7),
             ),
           ),
@@ -606,7 +606,10 @@ class _MarkdownImage extends StatelessWidget {
               minimumSize: const Size(44, 36),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text('Open in browser', style: TextStyle(fontSize: 12)),
+            child: Text(
+              'Open in browser',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
           ),
         ],
       ),
@@ -742,9 +745,8 @@ class _FullImageDialog extends StatelessWidget {
               child: Text(
                 alt!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Colors.white70,
-                  fontSize: 12,
                 ),
               ),
             ),

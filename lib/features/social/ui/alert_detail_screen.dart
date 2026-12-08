@@ -335,7 +335,7 @@ class ReactionTile extends StatelessWidget {
             ),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(8),
             child: ReactionImage(reactionKey: reactionKey),
           ),
         ),

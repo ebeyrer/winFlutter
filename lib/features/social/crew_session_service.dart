@@ -126,11 +126,12 @@ class CrewSessionService {
         _pendingEndsKey = userScopedKey(pendingEndsKey, userId),
         _screenTimeKey = userScopedKey(screenTimeAtStartKey, userId),
         _pendingPhotosKey = userScopedKey(pendingPhotosKey, userId) {
-    _activeId = prefs.getString(_activeKey);
+    _activeId = _getString(_activeKey);
   }
 
   /// The base keys. The service adds the user id (see [userScopedKey]).
   /// Thus the queue of user A is sent only when user A is signed in.
+  /// With no user id, the service does not read or write these values.
   static const String activeSessionKey = 'social.activeCrewSession';
   static const String pendingEndsKey = 'social.pendingEnds';
 
@@ -157,10 +158,10 @@ class CrewSessionService {
   final String? Function() _taskTitle;
   final RestrictionEngine Function() _engine;
   final Future<void> Function() _endFocusSessionEarly;
-  final String _activeKey;
-  final String _pendingEndsKey;
-  final String _screenTimeKey;
-  final String _pendingPhotosKey;
+  final String? _activeKey;
+  final String? _pendingEndsKey;
+  final String? _screenTimeKey;
+  final String? _pendingPhotosKey;
   final ClownPhotoStore _photoStore;
 
   /// The focus session id of the crew session that the server accepted.
@@ -177,6 +178,24 @@ class CrewSessionService {
 
   /// The focus session id of the active crew session, or null.
   String? get activeSessionId => _activeId;
+
+  // A null key means that no user is signed in. Then these helpers do not
+  // read or write. Thus the data of one user never goes to a shared key.
+  String? _getString(String? key) => key == null ? null : _prefs.getString(key);
+
+  bool? _getBool(String? key) => key == null ? null : _prefs.getBool(key);
+
+  Future<void> _setString(String? key, String value) async {
+    if (key != null) await _prefs.setString(key, value);
+  }
+
+  Future<void> _setBool(String? key, bool value) async {
+    if (key != null) await _prefs.setBool(key, value);
+  }
+
+  Future<void> _remove(String? key) async {
+    if (key != null) await _prefs.remove(key);
+  }
 
   Future<void> onSessionStarted(FocusSession s, {String? taskTitle}) {
     final future = _start(s, taskTitle);
@@ -260,8 +279,8 @@ class CrewSessionService {
       _activeId = s.id;
       _activeMemberIds = List.unmodifiable(choice.memberIds);
       _activeConfirmed = confirmed;
-      await _prefs.setString(_activeKey, s.id);
-      await _prefs.setBool(
+      await _setString(_activeKey, s.id);
+      await _setBool(
         _screenTimeKey,
         await _screenTimeAuthorized() == true,
       );
@@ -316,8 +335,8 @@ class CrewSessionService {
       _activeConfirmed = true;
       _heartbeat?.cancel();
       _heartbeat = null;
-      await _prefs.remove(_activeKey);
-      await _prefs.remove(_screenTimeKey);
+      await _remove(_activeKey);
+      await _remove(_screenTimeKey);
 
       final repo = _repository();
       if (repo == null) {
@@ -371,7 +390,7 @@ class CrewSessionService {
   /// A session can start with no Screen Time authorization. Such a session
   /// must not end on each resume.
   Future<bool> _screenTimeRevoked() async {
-    if (_prefs.getBool(_screenTimeKey) != true) return false;
+    if (_getBool(_screenTimeKey) != true) return false;
     return await _screenTimeAuthorized() == false;
   }
 
@@ -407,7 +426,7 @@ class CrewSessionService {
   }
 
   List<_PendingEnd> _readPendingEnds() {
-    final raw = _prefs.getString(_pendingEndsKey);
+    final raw = _getString(_pendingEndsKey);
     if (raw == null || raw.isEmpty) return [];
     try {
       final list = jsonDecode(raw) as List<Object?>;
@@ -429,10 +448,10 @@ class CrewSessionService {
 
   Future<void> _writePendingEnds(List<_PendingEnd> ends) async {
     if (ends.isEmpty) {
-      await _prefs.remove(_pendingEndsKey);
+      await _remove(_pendingEndsKey);
       return;
     }
-    await _prefs.setString(
+    await _setString(
       _pendingEndsKey,
       jsonEncode([
         for (final e in ends)
@@ -487,7 +506,7 @@ class CrewSessionService {
   }
 
   Map<String, DateTime> _readPendingPhotos() {
-    final raw = _prefs.getString(_pendingPhotosKey);
+    final raw = _getString(_pendingPhotosKey);
     if (raw == null || raw.isEmpty) return {};
     try {
       final map = jsonDecode(raw) as Map<String, Object?>;
@@ -503,10 +522,10 @@ class CrewSessionService {
 
   Future<void> _writePendingPhotos(Map<String, DateTime> photos) async {
     if (photos.isEmpty) {
-      await _prefs.remove(_pendingPhotosKey);
+      await _remove(_pendingPhotosKey);
       return;
     }
-    await _prefs.setString(
+    await _setString(
       _pendingPhotosKey,
       jsonEncode({
         for (final e in photos.entries) e.key: e.value.toUtc().toIso8601String(),

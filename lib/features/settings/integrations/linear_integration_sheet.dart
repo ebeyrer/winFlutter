@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/linear_integration_controller.dart';
 import '../../../ui/spacing.dart';
@@ -105,7 +106,7 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
       setState(() {
         _busy = false;
         final who = (viewer.displayName ?? viewer.name ?? '').trim();
-        _success = who.isEmpty ? 'Connected!' : 'Connected as $who!';
+        _success = who.isEmpty ? 'Connected.' : 'Connected as $who.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -207,8 +208,8 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
             if (lastSyncAtMs != null || lastSyncError.isNotEmpty) ...[
               Text(
                 lastSyncError.isNotEmpty
-                    ? 'Last sync error: $lastSyncError'
-                    : 'Last sync: ${DateTime.fromMillisecondsSinceEpoch(lastSyncAtMs!).toLocal()}',
+                    ? 'Last sync failed. Try again.'
+                    : 'Last synced ${_formatSyncTime(lastSyncAtMs!)}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: lastSyncError.isNotEmpty
                       ? theme.colorScheme.error
@@ -274,3 +275,16 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
   }
 }
 
+/// Formats the time of the last sync for the user.
+///
+/// A sync today shows only the time ("3:02 PM"). An older sync also shows
+/// the date ("Dec 7, 3:02 PM").
+String _formatSyncTime(int epochMs) {
+  final at = DateTime.fromMillisecondsSinceEpoch(epochMs);
+  final now = DateTime.now();
+  final sameDay =
+      at.year == now.year && at.month == now.month && at.day == now.day;
+  return sameDay
+      ? DateFormat.jm().format(at)
+      : DateFormat('MMM d, ').add_jm().format(at);
+}

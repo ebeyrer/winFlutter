@@ -388,4 +388,18 @@ class SupabaseSocialRepository implements SocialRepository {
         .order('date', ascending: false);
     return _rows(data).map(DayResult.fromJson).toList();
   }
+
+  @override
+  Future<List<DayLedgerEntry>> myDayTaskLedger({required DateTime date}) async {
+    final uid = _requireUserId();
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    final data = await _client
+        .from('day_task_ledger')
+        .select('task_id,date,completed')
+        .eq('user_id', uid)
+        .eq('date', '$y-$m-$d');
+    return _rows(data).map(DayLedgerEntry.fromJson).toList();
+  }
 }

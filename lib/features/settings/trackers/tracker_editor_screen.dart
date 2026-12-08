@@ -202,7 +202,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
               controller: _nameController,
               decoration: const InputDecoration(
                 labelText: 'Tracker name',
-                hintText: 'Ex: Water',
+                hintText: 'e.g. Water',
               ),
               textInputAction: TextInputAction.next,
             ),
@@ -303,7 +303,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
       if (emoji.isEmpty || desc.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Each item needs an emoji + description'),),
+              content: Text('Each item needs a symbol and a description.'),),
         );
         return;
       }
@@ -416,8 +416,8 @@ class _ItemEditor extends StatelessWidget {
                   child: TextField(
                     controller: emojiController,
                     decoration: const InputDecoration(
-                      labelText: 'Emoji',
-                      hintText: '🥤',
+                      labelText: 'Symbol',
+                      hintText: 'A',
                     ),
                     textInputAction: TextInputAction.next,
                     inputFormatters: [

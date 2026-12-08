@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0E234D2C7C44A101758E62FB /* WinTheYearNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4794B31C0F96468EFC848457 /* WinTheYearNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		140A7E7B7DAD113D767D2572 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C84FF031608667694AE51DDD /* Pods_RunnerTests.framework */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
@@ -16,6 +17,7 @@
 		6C804B5196DFF9A51E5C6A79 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1286CB65962157FC748B8D7 /* Pods_Runner.framework */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7E90CE4B032390144352A152 /* FaceLandmarksMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0E435CE3E409AD8B5A35E0 /* FaceLandmarksMath.swift */; };
+		871462D503AC62827230AF90 /* WinTheYearShieldConfig.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C72E016E2F21B32500721EB3 /* WinTheYearShieldConfig.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
@@ -25,6 +27,7 @@
 		C72E01702F21B32500721EB3 /* ManagedSettingsUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C72E01532F20417D00721EB3 /* ManagedSettingsUI.framework */; };
 		C7E7BFBC2F37A62500C5923B /* ManagedSettings.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C72E01512F20417C00721EB3 /* ManagedSettings.framework */; };
 		C7E7BFC42F37A62500C5923B /* WinTheYearShieldAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C7E7BFBB2F37A62500C5923B /* WinTheYearShieldAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E2906B5B1B50E0281EE1835E /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DAD6CECDEF6DD30F14A8081 /* NotificationService.swift */; };
 		E5F60718293A4B5C6D7E8F91 /* PushNotificationsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F60718293A4B5C6D7E8F90 /* PushNotificationsPlugin.swift */; };
 /* End PBXBuildFile section */
 
@@ -36,12 +39,26 @@
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
 		};
+		A6D04485411DE213CBFAE861 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C72E016D2F21B32500721EB3;
+			remoteInfo = WinTheYearShieldConfig;
+		};
 		C7E7BFC22F37A62500C5923B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = C7E7BFBA2F37A62500C5923B;
 			remoteInfo = WinTheYearShieldAction;
+		};
+		EF205D78920487A9C075B55C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4868C2DB14FFCE7B9D8184B8;
+			remoteInfo = WinTheYearNotificationService;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -63,6 +80,8 @@
 			dstSubfolderSpec = 13;
 			files = (
 				C7E7BFC42F37A62500C5923B /* WinTheYearShieldAction.appex in Embed Foundation Extensions */,
+				871462D503AC62827230AF90 /* WinTheYearShieldConfig.appex in Embed Foundation Extensions */,
+				0E234D2C7C44A101758E62FB /* WinTheYearNotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -70,6 +89,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		04FF9F68162447A4B483CF5A /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		1683AF7A30B49B324F1E1FB7 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
@@ -78,7 +98,10 @@
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
+		4794B31C0F96468EFC848457 /* WinTheYearNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WinTheYearNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		5E7643BA7F80D216F9274681 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+		6DAD6CECDEF6DD30F14A8081 /* NotificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = Extension.xcconfig; path = Flutter/Extension.xcconfig; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
@@ -90,6 +113,7 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		9C539E84928025E7A747F975 /* RunnerRelease.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = RunnerRelease.entitlements; sourceTree = "<group>"; };
 		A1286CB65962157FC748B8D7 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F60718293A4B5C /* RestrictionEnginePlugin.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RestrictionEnginePlugin.swift; sourceTree = "<group>"; };
 		A7F1E3C2D4B5968778695A4B /* SceneDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
@@ -205,6 +229,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D0D1EFFBE3A915B89A8997E4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -214,6 +245,16 @@
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 			);
 			path = RunnerTests;
+			sourceTree = "<group>";
+		};
+		88F3E6C6E3D9441F6F1F52FD /* WinTheYearNotificationService */ = {
+			isa = PBXGroup;
+			children = (
+				6DAD6CECDEF6DD30F14A8081 /* NotificationService.swift */,
+				04FF9F68162447A4B483CF5A /* Info.plist */,
+			);
+			name = WinTheYearNotificationService;
+			path = WinTheYearNotificationService;
 			sourceTree = "<group>";
 		};
 		897227F9464568D445787EF8 /* Pods */ = {
@@ -237,6 +278,7 @@
 				C0FFEE000000000000000002 /* Profile.xcconfig */,
 				7AFA3C8E1D35360C0083082E /* Release.xcconfig */,
 				9740EEB31CF90195004384FC /* Generated.xcconfig */,
+				70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */,
 			);
 			name = Flutter;
 			sourceTree = "<group>";
@@ -253,6 +295,7 @@
 				D1A2B3C4E5F6071800000007 /* WinTheYearShieldConfig */,
 				897227F9464568D445787EF8 /* Pods */,
 				ABFD08D158573E6B41FDE4FA /* Frameworks */,
+				88F3E6C6E3D9441F6F1F52FD /* WinTheYearNotificationService */,
 			);
 			sourceTree = "<group>";
 		};
@@ -263,6 +306,7 @@
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 				C72E016E2F21B32500721EB3 /* WinTheYearShieldConfig.appex */,
 				C7E7BFBB2F37A62500C5923B /* WinTheYearShieldAction.appex */,
+				4794B31C0F96468EFC848457 /* WinTheYearNotificationService.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -285,6 +329,7 @@
 				E47ABFED58BE2242C20C28EF /* PrivacyInfo.xcprivacy */,
 				DB824EB7D171CD373C608510 /* FaceLandmarksPlugin.swift */,
 				CF0E435CE3E409AD8B5A35E0 /* FaceLandmarksMath.swift */,
+				9C539E84928025E7A747F975 /* RunnerRelease.entitlements */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -333,6 +378,23 @@
 			productReference = 331C8081294A63A400263BE5 /* RunnerTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		4868C2DB14FFCE7B9D8184B8 /* WinTheYearNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1A6384B25C1744EFE48CF39 /* Build configuration list for PBXNativeTarget "WinTheYearNotificationService" */;
+			buildPhases = (
+				F2411E486319BE073B40F781 /* Sources */,
+				D0D1EFFBE3A915B89A8997E4 /* Frameworks */,
+				E62D4DC81B2F06D16A63987D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WinTheYearNotificationService;
+			productName = WinTheYearNotificationService;
+			productReference = 4794B31C0F96468EFC848457 /* WinTheYearNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		97C146ED1CF9000F007C117D /* Runner */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 97C147051CF9000F007C117D /* Build configuration list for PBXNativeTarget "Runner" */;
@@ -345,12 +407,15 @@
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
 				C72E015D2F20417D00721EB3 /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
+				C3D1DE57FDB43FA43FEC0596 /* Strip Debug Info.plist Keys */,
 				48D6BDB0C6D146ED31B550A7 /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				C7E7BFC32F37A62500C5923B /* PBXTargetDependency */,
+				0616B14D5BC813DC52A96023 /* PBXTargetDependency */,
+				C308DF73581A940EB0CEC34F /* PBXTargetDependency */,
 			);
 			name = Runner;
 			productName = Runner;
@@ -441,6 +506,7 @@
 				331C8080294A63A400263BE5 /* RunnerTests */,
 				C72E016D2F21B32500721EB3 /* WinTheYearShieldConfig */,
 				C7E7BFBA2F37A62500C5923B /* WinTheYearShieldAction */,
+				4868C2DB14FFCE7B9D8184B8 /* WinTheYearNotificationService */,
 			);
 		};
 /* End PBXProject section */
@@ -473,6 +539,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C7E7BFB92F37A62500C5923B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E62D4DC81B2F06D16A63987D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -574,6 +647,26 @@
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" build";
 		};
+		C3D1DE57FDB43FA43FEC0596 /* Strip Debug Info.plist Keys */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Strip Debug Info.plist Keys";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Flutter tools use these keys in Debug and Profile builds only.\n# In a Release build, remove them from the built Info.plist.\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n  /usr/libexec/PlistBuddy -c \"Delete :NSBonjourServices\" \"${PLIST}\" 2>/dev/null || true\n  /usr/libexec/PlistBuddy -c \"Delete :NSLocalNetworkUsageDescription\" \"${PLIST}\" 2>/dev/null || true\nfi\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -613,13 +706,33 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F2411E486319BE073B40F781 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E2906B5B1B50E0281EE1835E /* NotificationService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		0616B14D5BC813DC52A96023 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = WinTheYearShieldConfig;
+			target = C72E016D2F21B32500721EB3 /* WinTheYearShieldConfig */;
+			targetProxy = A6D04485411DE213CBFAE861 /* PBXContainerItemProxy */;
+		};
 		331C8086294A63A400263BE5 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
+		};
+		C308DF73581A940EB0CEC34F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = WinTheYearNotificationService;
+			target = 4868C2DB14FFCE7B9D8184B8 /* WinTheYearNotificationService */;
+			targetProxy = EF205D78920487A9C075B55C /* PBXContainerItemProxy */;
 		};
 		C7E7BFC32F37A62500C5923B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -709,7 +822,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Runner/RunnerRelease.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
@@ -725,6 +838,7 @@
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Profile;
@@ -776,6 +890,35 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
+			};
+			name = Profile;
+		};
+		6A135A152A907D1F8758C5B6 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = W27R4MDT29;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WinTheYearNotificationService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Win the Year Notifications";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wintheyear.winFlutter.dev.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
 			};
 			name = Profile;
 		};
@@ -919,6 +1062,7 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Debug;
@@ -929,7 +1073,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Runner/RunnerRelease.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
@@ -945,12 +1089,44 @@
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Release;
 		};
+		ACB3F0AB5B08242F1F23C6FC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = W27R4MDT29;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WinTheYearNotificationService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Win the Year Notifications";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wintheyear.winFlutter.dev.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 		C72E01792F21B32500721EB3 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */;
 			buildSettings = {
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -960,22 +1136,20 @@
 				CODE_SIGN_ENTITLEMENTS = WinTheYearShieldConfig/WinTheYearShieldConfig.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W27R4MDT29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WinTheYearShieldConfig/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = WinTheYearShieldConfig;
+				INFOPLIST_KEY_CFBundleDisplayName = "Win the Year Shield";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wintheyear.winFlutter.dev.ShieldConfig;
@@ -989,12 +1163,13 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
 		C72E017A2F21B32500721EB3 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */;
 			buildSettings = {
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -1004,22 +1179,20 @@
 				CODE_SIGN_ENTITLEMENTS = WinTheYearShieldConfig/WinTheYearShieldConfig.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W27R4MDT29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WinTheYearShieldConfig/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = WinTheYearShieldConfig;
+				INFOPLIST_KEY_CFBundleDisplayName = "Win the Year Shield";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wintheyear.winFlutter.dev.ShieldConfig;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1030,12 +1203,13 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
 		C72E017B2F21B32500721EB3 /* Profile */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */;
 			buildSettings = {
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -1045,22 +1219,20 @@
 				CODE_SIGN_ENTITLEMENTS = WinTheYearShieldConfig/WinTheYearShieldConfig.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W27R4MDT29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WinTheYearShieldConfig/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = WinTheYearShieldConfig;
+				INFOPLIST_KEY_CFBundleDisplayName = "Win the Year Shield";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wintheyear.winFlutter.dev.ShieldConfig;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1071,12 +1243,13 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Profile;
 		};
 		C7E7BFC52F37A62500C5923B /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */;
 			buildSettings = {
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -1086,22 +1259,20 @@
 				CODE_SIGN_ENTITLEMENTS = WinTheYearShieldAction/WinTheYearShieldAction.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W27R4MDT29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WinTheYearShieldAction/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = WinTheYearShieldAction;
+				INFOPLIST_KEY_CFBundleDisplayName = "Win the Year Shield Action";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wintheyear.winFlutter.dev.WinTheYearShieldAction;
@@ -1115,12 +1286,13 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
 		C7E7BFC62F37A62500C5923B /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */;
 			buildSettings = {
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -1130,22 +1302,20 @@
 				CODE_SIGN_ENTITLEMENTS = WinTheYearShieldAction/WinTheYearShieldAction.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W27R4MDT29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WinTheYearShieldAction/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = WinTheYearShieldAction;
+				INFOPLIST_KEY_CFBundleDisplayName = "Win the Year Shield Action";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wintheyear.winFlutter.dev.WinTheYearShieldAction;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1156,12 +1326,13 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
 		C7E7BFC72F37A62500C5923B /* Profile */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */;
 			buildSettings = {
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -1171,22 +1342,20 @@
 				CODE_SIGN_ENTITLEMENTS = WinTheYearShieldAction/WinTheYearShieldAction.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = W27R4MDT29;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WinTheYearShieldAction/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = WinTheYearShieldAction;
+				INFOPLIST_KEY_CFBundleDisplayName = "Win the Year Shield Action";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wintheyear.winFlutter.dev.WinTheYearShieldAction;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1197,9 +1366,38 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Profile;
+		};
+		E20524A36273E825789B085C /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 70D30381EE52EFF7EE9C7871 /* Extension.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = W27R4MDT29;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WinTheYearNotificationService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Win the Year Notifications";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wintheyear.winFlutter.dev.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
@@ -1230,6 +1428,16 @@
 				97C147061CF9000F007C117D /* Debug */,
 				97C147071CF9000F007C117D /* Release */,
 				249021D4217E4FDB00AE95B9 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1A6384B25C1744EFE48CF39 /* Build configuration list for PBXNativeTarget "WinTheYearNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E20524A36273E825789B085C /* Release */,
+				ACB3F0AB5B08242F1F23C6FC /* Debug */,
+				6A135A152A907D1F8758C5B6 /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import 'alert_detail_screen.dart';
+import '../../../ui/spacing.dart';
 
 /// The list of alerts, in two tabs: mine and from my friends.
 class AlertsScreen extends ConsumerWidget {
@@ -80,7 +81,7 @@ class _AlertList extends ConsumerWidget {
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: const [
-                SizedBox(height: 48),
+                SizedBox(height: AppSpace.s24),
                 Center(child: Text('No alerts yet.')),
               ],
             )

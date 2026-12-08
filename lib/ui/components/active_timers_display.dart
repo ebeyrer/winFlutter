@@ -193,7 +193,7 @@ class _TimerItem extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpace.s8),
           decoration: BoxDecoration(
             color: timer.color.withOpacity(0.15),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: timer.color.withOpacity(0.3),
               width: 1.5,
@@ -213,7 +213,6 @@ class _TimerItem extends StatelessWidget {
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: timer.color,
                   fontWeight: FontWeight.w700,
-                  fontSize: 11,
                 ),
               ),
               if (timer.isPaused) ...[
@@ -237,7 +236,7 @@ class _TimerItem extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpace.s12),
         decoration: BoxDecoration(
           color: timer.color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: timer.color.withOpacity(0.25),
             width: 1,
@@ -246,7 +245,7 @@ class _TimerItem extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(AppSpace.s4),
               decoration: BoxDecoration(
                 color: timer.color.withOpacity(0.2),
                 borderRadius: BorderRadius.circular(8),
@@ -267,7 +266,6 @@ class _TimerItem extends StatelessWidget {
                     timer.label,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
-                      fontSize: 11,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -280,7 +278,6 @@ class _TimerItem extends StatelessWidget {
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: timer.color,
                           fontWeight: FontWeight.w700,
-                          fontSize: 14,
                         ),
                       ),
                       if (timer.isPaused) ...[
@@ -295,7 +292,6 @@ class _TimerItem extends StatelessWidget {
                           'Paused',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: timer.color.withOpacity(0.7),
-                            fontSize: 10,
                           ),
                         ),
                       ],

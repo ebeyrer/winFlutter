@@ -8,6 +8,7 @@ import 'package:win_flutter/domain/focus/app_identifier.dart';
 import 'package:win_flutter/domain/focus/focus_friction.dart';
 import 'package:win_flutter/domain/focus/focus_policy.dart';
 import 'package:win_flutter/domain/focus/focus_session.dart';
+import 'package:win_flutter/features/account/sign_out_service.dart';
 import 'package:win_flutter/features/focus/focus_policy_controller.dart';
 import 'package:win_flutter/features/focus/focus_providers.dart';
 import 'package:win_flutter/features/focus/focus_session_controller.dart';
@@ -180,6 +181,52 @@ void main() {
 
     expect(social.calls.where((c) => c.startsWith('end:')), ['end:$id:early']);
     expect(social.calls.first, 'start:$id');
+  });
+
+  test('sign_out_helper_ends_the_active_session_and_its_shields', () async {
+    final policies = _MemPolicyRepo();
+    final sessions = _MemSessionRepo();
+    final engine = _FakeEngine();
+    await policies.upsertPolicy(
+      FocusPolicy(
+        id: 'p1',
+        name: 'Policy',
+        allowedApps: const [
+          AppIdentifier(platform: AppPlatform.android, id: 'a'),
+        ],
+        friction: FocusFrictionSettings.defaults,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        focusPolicyRepositoryProvider.overrideWithValue(policies),
+        focusSessionRepositoryProvider.overrideWithValue(sessions),
+        restrictionEngineProvider.overrideWithValue(engine),
+        notificationServiceProvider
+            .overrideWithValue(_FakeNotificationService()),
+        crewSessionServiceProvider
+            .overrideWithValue(_FakeCrewSessionService()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    // No session: the helper does nothing.
+    await endActiveFocusSession(container);
+    expect(engine.ended, isFalse);
+
+    await container.read(activeFocusSessionProvider.future);
+    await container.read(activeFocusSessionProvider.notifier).startSession(
+          policyId: 'p1',
+          duration: const Duration(minutes: 25),
+        );
+
+    await endActiveFocusSession(container);
+
+    expect(engine.ended, isTrue);
+    expect(sessions.active, isNull);
+    expect(container.read(activeFocusSessionProvider).valueOrNull, isNull);
   });
 }
 
