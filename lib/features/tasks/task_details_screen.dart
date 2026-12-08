@@ -950,6 +950,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         ),
         if (task != null)
           SegmentedButton<TodayTaskType>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(
                   value: TodayTaskType.mustWin, label: Text('Must-Win'),),

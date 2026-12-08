@@ -9,8 +9,8 @@ import '../spacing.dart';
 /// guides users to the main action.
 ///
 /// Design system:
-/// - Uses `kRadiusSmall` (8px) for button corners
-/// - Minimum 48px height for accessibility
+/// - Uses `kRadiusMedium` (12px) for button corners
+/// - 52px height, so it is easy to hit with a thumb
 /// - Full width by default to maximize tap target
 class PrimaryCTA extends StatelessWidget {
   const PrimaryCTA({
@@ -34,17 +34,15 @@ class PrimaryCTA extends StatelessWidget {
     return FilledButton(
       onPressed: loading ? null : onPressed,
       style: FilledButton.styleFrom(
-        minimumSize: const Size(double.infinity, 48),
+        minimumSize: const Size(double.infinity, 52),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.s24,
           vertical: AppSpace.s12,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(kRadiusSmall),
+          borderRadius: BorderRadius.circular(kRadiusMedium),
         ),
-        textStyle: theme.textTheme.titleSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-        ),
+        textStyle: theme.textTheme.labelLarge?.copyWith(fontSize: 16),
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
       ),

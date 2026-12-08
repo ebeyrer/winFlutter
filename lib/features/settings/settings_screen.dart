@@ -270,6 +270,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
         Gap.h8,
         SegmentedButton<ThemeMode>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: ThemeMode.system, label: Text('System')),
             ButtonSegment(value: ThemeMode.light, label: Text('Light')),
@@ -327,6 +328,7 @@ class SettingsScreen extends ConsumerWidget {
         if (userSettings.oneHandModeEnabled) ...[
           Gap.h8,
           SegmentedButton<OneHandModeHand>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: OneHandModeHand.left, label: Text('Left hand')),
               ButtonSegment(value: OneHandModeHand.right, label: Text('Right hand')),

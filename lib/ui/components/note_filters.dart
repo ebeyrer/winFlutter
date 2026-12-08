@@ -41,6 +41,7 @@ class NoteFilters extends StatelessWidget {
             Gap.h12,
             // Type filter
             SegmentedButton<NoteType?>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment<NoteType?>(
                   value: null,

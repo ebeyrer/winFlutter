@@ -57,7 +57,7 @@ System font (SF Pro on iOS). Letter spacing 0 for body, negative for large title
 | label | 14 / 18 | 600 |
 | caption | 13 / 18 | 400 |
 
-Section headers become small uppercase captions in muted ink with 0.6 letter spacing.
+Section headers become small captions (13 pt, 700) in muted ink. They keep their case, so screen readers and tests read the same text.
 
 ### Spacing, radii, elevation
 

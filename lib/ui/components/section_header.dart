@@ -5,6 +5,7 @@ import '../spacing.dart';
 /// A section header for content grouping.
 ///
 /// Design system:
+/// - A small caption in muted ink (the Scoreboard style)
 /// - Uses typography for hierarchy, not visual weight
 /// - Icons only when they improve scanning (avoid decorative icons)
 /// - Trailing action should be contextual, not always visible
@@ -35,7 +36,7 @@ class SectionHeader extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: padding ??
-          const EdgeInsets.only(top: AppSpace.s16, bottom: AppSpace.s8),
+          const EdgeInsets.only(top: AppSpace.s24, bottom: AppSpace.s8),
       child: Row(
         children: [
           if (icon != null) ...[
@@ -49,8 +50,9 @@ class SectionHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: textTheme.titleSmall?.copyWith(
+              style: textTheme.labelMedium?.copyWith(
                 fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
                 color: scheme.onSurfaceVariant,
               ),
             ),

@@ -862,6 +862,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         ),
                         Gap.h12,
                         SegmentedButton<TodayTaskType>(
+                          showSelectedIcon: false,
                           segments: const [
                             ButtonSegment(
                                 value: TodayTaskType.mustWin,

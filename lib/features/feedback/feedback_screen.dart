@@ -204,6 +204,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                       children: [
                         const SectionHeader(title: 'Type'),
                         SegmentedButton<FeedbackKind>(
+                          showSelectedIcon: false,
                           segments: [
                             ButtonSegment(
                               value: FeedbackKind.bug,

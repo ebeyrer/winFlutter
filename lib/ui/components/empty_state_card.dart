@@ -37,18 +37,13 @@ class EmptyState extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 24, color: scheme.onSurfaceVariant),
+        Icon(icon, size: 22, color: scheme.onSurfaceVariant),
         Gap.h12,
-        Text(
-          title,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        Text(title, style: theme.textTheme.titleMedium),
         Gap.h4,
         Text(
           description,
-          style: theme.textTheme.bodySmall?.copyWith(
+          style: theme.textTheme.bodyMedium?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
         ),
