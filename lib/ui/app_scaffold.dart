@@ -19,6 +19,7 @@ class AppScaffold extends ConsumerWidget {
     required this.children,
     this.body,
     this.actions,
+    this.leading,
     this.bottomNavigationBar,
     this.floatingActionButton,
     this.bottomAction,
@@ -29,6 +30,9 @@ class AppScaffold extends ConsumerWidget {
   final List<Widget> children;
   final Widget? body;
   final List<Widget>? actions;
+
+  /// The app bar leading widget. Null shows the default back button.
+  final Widget? leading;
   final Widget? bottomNavigationBar;
   final Widget? floatingActionButton;
 
@@ -99,7 +103,7 @@ class AppScaffold extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(title), actions: actions),
+      appBar: AppBar(leading: leading, title: Text(title), actions: actions),
       floatingActionButton: floatingActionButton,
       bottomNavigationBar: bottomNavigationBar ??
           (bottomAction == null

@@ -217,7 +217,7 @@ class SettingsScreen extends ConsumerWidget {
               title: const Text('Friends'),
               subtitle: const Text('Add friends and answer requests'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.go('/social/friends'),
+              onTap: () => context.push('/social/friends'),
             ),
             const Divider(),
             ListTile(
@@ -225,7 +225,7 @@ class SettingsScreen extends ConsumerWidget {
               title: const Text('Alerts'),
               subtitle: const Text('Quits, lost days and reactions'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.go('/social/alerts'),
+              onTap: () => context.push('/social/alerts'),
             ),
             const Divider(),
             const ShareResultsTile(),
