@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
@@ -17,6 +19,7 @@ import 'package:win_flutter/domain/focus/focus_policy.dart';
 import 'package:win_flutter/domain/focus/focus_session.dart';
 import 'package:win_flutter/features/focus/focus_providers.dart';
 import 'package:win_flutter/features/focus/focus_session_controller.dart';
+import 'package:win_flutter/features/social/clown_photo_store.dart';
 import 'package:win_flutter/features/social/crew_preferences.dart';
 import 'package:win_flutter/features/social/crew_session_service.dart';
 import 'package:win_flutter/platform/notifications/notification_service.dart';
@@ -32,6 +35,7 @@ void main() {
   late _Engine engine;
   late _MemSessionRepo sessions;
   late ProviderContainer container;
+  late ClownPhotoStore photoStore;
 
   Future<void> setUpContainer({
     Map<String, Object> initialPrefs = const {},
@@ -46,6 +50,9 @@ void main() {
     repo = repository ?? FakeSocialRepository();
     engine = _Engine();
     sessions = _MemSessionRepo();
+    final photoDir = await Directory.systemTemp.createTemp('clown_photos');
+    addTearDown(() => photoDir.delete(recursive: true));
+    photoStore = ClownPhotoStore(directory: () async => photoDir);
     final policies = _MemPolicyRepo();
     await policies.upsertPolicy(
       FocusPolicy(
@@ -68,6 +75,7 @@ void main() {
         focusSessionRepositoryProvider.overrideWithValue(sessions),
         notificationServiceProvider.overrideWithValue(_Notifications()),
         crewTaskTitleReaderProvider.overrideWithValue(() => 'Write report'),
+        clownPhotoStoreProvider.overrideWithValue(photoStore),
       ],
     );
     addTearDown(container.dispose);
@@ -159,6 +167,99 @@ void main() {
 
       expect(repo.calls.where((c) => c == 'heartbeat:s1').length, 2);
       expect(async.periodicTimerCount, 0);
+    });
+  });
+
+  group('clown photo', () {
+    final png = Uint8List.fromList([1, 2, 3]);
+
+    test('photo_goes_up_before_the_early_end', () async {
+      await setUpContainer();
+      container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+      await service().onSessionStarted(session());
+      await photoStore.savePending('s1', png);
+
+      await service().onSessionEnded(
+        session(),
+        FocusSessionEndReason.userEarlyExit,
+      );
+
+      final upload = repo.calls.indexOf('upload:s1');
+      final end = repo.calls.indexOf('end:s1:early');
+      expect(upload, isNonNegative);
+      expect(end, greaterThan(upload));
+      expect(repo.calls, isNot(contains('attach:s1')));
+      expect(repo.photos['s1'], png);
+      expect(await photoStore.pending('s1'), isNull);
+    });
+
+    test('failed_upload_is_retried_and_attached_on_resume', () async {
+      await setUpContainer();
+      container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+      await service().onSessionStarted(session());
+      await photoStore.savePending('s1', png);
+      repo.failUploads = true;
+
+      await service().onSessionEnded(
+        session(),
+        FocusSessionEndReason.userEarlyExit,
+      );
+      expect(repo.calls, contains('end:s1:early'));
+      expect(await photoStore.pending('s1'), isNotNull);
+
+      repo.failUploads = false;
+      await service().onAppResumed();
+
+      expect(repo.photos['s1'], png);
+      expect(repo.calls.last, 'attach:s1');
+      expect(await photoStore.pending('s1'), isNull);
+      expect(prefs.getString('social.pendingPhotos'), isNull);
+    });
+
+    test('offline_end_sends_the_photo_before_the_queued_end', () async {
+      await setUpContainer();
+      container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+      await service().onSessionStarted(session());
+      await photoStore.savePending('s1', png);
+      repo.offline = true;
+
+      await service().onSessionEnded(
+        session(),
+        FocusSessionEndReason.userEarlyExit,
+      );
+
+      repo.offline = false;
+      repo.calls.clear();
+      await service().onAppResumed();
+
+      // The queued end attaches the photo. No separate attach call.
+      expect(repo.calls.indexOf('upload:s1'), 0);
+      expect(repo.calls, contains('end:s1:early'));
+      expect(repo.calls, isNot(contains('attach:s1')));
+    });
+
+    test('photo_without_a_crew_is_deleted', () async {
+      await setUpContainer();
+      await photoStore.savePending('solo', png);
+
+      await service().onSessionEnded(
+        session('solo'),
+        FocusSessionEndReason.userEarlyExit,
+      );
+
+      expect(repo.calls, isNot(contains('upload:solo')));
+      expect(await photoStore.pending('solo'), isNull);
+    });
+
+    test('completed_end_sends_no_photo', () async {
+      await setUpContainer();
+      container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+      await service().onSessionStarted(session());
+      await photoStore.savePending('s1', png);
+
+      await service().onSessionEnded(session(), FocusSessionEndReason.completed);
+
+      expect(repo.calls, isNot(contains('upload:s1')));
     });
   });
 

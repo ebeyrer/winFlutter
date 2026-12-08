@@ -84,6 +84,25 @@ void main() {
     );
   }
 
+  test('photos go first, and a photo failure does not stop the delete',
+      () async {
+    AccountDeletionService withPhotos(Object? photoError) =>
+        AccountDeletionService.withSteps(
+          deletePhotos: () async {
+            log.add('photos');
+            if (photoError != null) throw photoError;
+          },
+          deleteRemote: () async => log.add('rpc'),
+          signOut: () async => log.add('signOut'),
+          clearLocalData: () async => log.add('clear'),
+        );
+    await withPhotos(null).deleteAccount();
+    expect(log, ['photos', 'rpc', 'signOut', 'clear']);
+    log.clear();
+    await withPhotos(StateError('storage')).deleteAccount();
+    expect(log, ['photos', 'rpc', 'signOut', 'clear']);
+  });
+
   test('runs the RPC, then the sign-out, then the local clear', () async {
     await service().deleteAccount();
     expect(log, ['rpc', 'signOut', 'clear']);

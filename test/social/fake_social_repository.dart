@@ -15,7 +15,9 @@ class FakeSocialRepository implements SocialRepository {
     List<QuitAlert>? alertList,
     Map<String, List<Reaction>>? reactionsByAlert,
     List<Profile>? matchResults,
-  })  : users = users ?? {},
+    List<DayResult>? dayResultList,
+  })  : dayResultList = dayResultList ?? [],
+        users = users ?? {},
         edges = edges ?? [],
         alertList = alertList ?? [],
         reactionsByAlert = reactionsByAlert ?? {},
@@ -27,6 +29,14 @@ class FakeSocialRepository implements SocialRepository {
   List<QuitAlert> alertList;
   Map<String, List<Reaction>> reactionsByAlert;
   List<Profile> matchResults;
+  List<DayResult> dayResultList;
+
+  /// Uploaded clown photos by session id.
+  final Map<String, List<int>> photos = {};
+
+  /// Set to make [uploadClownPhoto] throw a [SocketException].
+  bool failUploads = false;
+  String? timezone;
 
   final List<String> calls = [];
   bool offline = false;
@@ -214,5 +224,57 @@ class FakeSocialRepository implements SocialRepository {
         createdAt: DateTime.now(),
       ),
     );
+  }
+
+  @override
+  Future<void> uploadClownPhoto(String sessionId, List<int> bytes) async {
+    _enter('upload:$sessionId');
+    if (failUploads) throw const SocketException('upload failed');
+    photos[sessionId] = bytes;
+  }
+
+  @override
+  Future<String?> attachAlertPhoto(String sessionId) async {
+    _enter('attach:$sessionId');
+    return photos.containsKey(sessionId) ? 'alert-$sessionId' : null;
+  }
+
+  @override
+  Future<String?> clownPhotoUrl(String path) async {
+    _enter('photoUrl:$path');
+    return null;
+  }
+
+  @override
+  Future<void> setTimezone(String timezone) async {
+    _enter('tz:$timezone');
+    this.timezone = timezone;
+  }
+
+  bool share = true;
+
+  @override
+  Future<bool> shareDayResults() async {
+    _enter(null);
+    return share;
+  }
+
+  @override
+  Future<void> setShareDayResults(bool value) async {
+    _enter('share:$value');
+    share = value;
+  }
+
+  @override
+  Future<List<DayResult>> dayResults(
+    List<String> userIds, {
+    required DateTime since,
+  }) async {
+    _enter(null);
+    final ids = userIds.toSet();
+    return [
+      for (final r in dayResultList)
+        if (ids.contains(r.userId) && !r.date.isBefore(since)) r,
+    ]..sort((a, b) => b.date.compareTo(a.date));
   }
 }

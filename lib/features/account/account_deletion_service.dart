@@ -13,6 +13,8 @@ typedef AccountDeletionStep = Future<void> Function();
 /// Deletes the account of the signed-in user (Apple guideline 5.1.1(v)).
 ///
 /// The steps, in this order:
+/// 0. Delete the clown photos of the user from Storage. A failure here does
+///    not stop the deletion: the RPC also deletes the photo rows.
 /// 1. Call the RPC `public.delete_my_account()`. The server deletes all the
 ///    data of the user and the `auth.users` row.
 /// 2. Sign out on this device.
@@ -25,6 +27,7 @@ class AccountDeletionService {
   /// Uses [client] for the RPC and the sign-out.
   AccountDeletionService(SupabaseClient client)
       : this.withSteps(
+          deletePhotos: () => deleteClownPhotos(client),
           deleteRemote: () => client.rpc<void>('delete_my_account'),
           signOut: () => client.auth.signOut(scope: SignOutScope.local),
           clearLocalData: clearAllLocalData,
@@ -32,19 +35,31 @@ class AccountDeletionService {
 
   /// Uses the given steps. Tests use this constructor.
   AccountDeletionService.withSteps({
+    AccountDeletionStep? deletePhotos,
     required AccountDeletionStep deleteRemote,
     required AccountDeletionStep signOut,
     required AccountDeletionStep clearLocalData,
-  })  : _deleteRemote = deleteRemote,
+  })  : _deletePhotos = deletePhotos,
+        _deleteRemote = deleteRemote,
         _signOut = signOut,
         _clearLocalData = clearLocalData;
 
+  final AccountDeletionStep? _deletePhotos;
   final AccountDeletionStep _deleteRemote;
   final AccountDeletionStep _signOut;
   final AccountDeletionStep _clearLocalData;
 
   /// Deletes the account. Throws if the server does not delete it.
   Future<void> deleteAccount() async {
+    final deletePhotos = _deletePhotos;
+    if (deletePhotos != null) {
+      try {
+        await deletePhotos();
+      } catch (e) {
+        debugPrint('Account deletion: photo delete failed: $e');
+      }
+    }
+
     await _deleteRemote();
 
     try {
@@ -58,6 +73,25 @@ class AccountDeletionService {
     } catch (e) {
       debugPrint('Account deletion: local data clear failed: $e');
     }
+  }
+}
+
+/// Deletes the files in the folder of the user in the `clown-photos` bucket.
+///
+/// SQL deletes only the rows of the files. The Storage API also deletes the
+/// stored files.
+Future<void> deleteClownPhotos(SupabaseClient client) async {
+  final uid = client.auth.currentUser?.id;
+  if (uid == null) return;
+  final bucket = client.storage.from('clown-photos');
+  // Delete in pages of 100 files until the folder is empty.
+  for (var i = 0; i < 100; i++) {
+    final files = await bucket.list(
+      path: uid,
+      searchOptions: const SearchOptions(limit: 100),
+    );
+    if (files.isEmpty) return;
+    await bucket.remove([for (final f in files) '$uid/${f.name}']);
   }
 }
 

@@ -542,6 +542,12 @@ class _FriendsStep extends StatelessWidget {
           ),
           Gap.h16,
           Text(
+            'If a day ends with an open Must-Win, all your friends get an '
+            'alert that you lost the day. You can turn this off in Settings.',
+            style: muted,
+          ),
+          Gap.h16,
+          Text(
             'Pick a username so your friends can find you. You can also do '
             'this later from Settings.',
             style: muted,

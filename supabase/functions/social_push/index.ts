@@ -2,6 +2,8 @@
 ///
 /// Purpose:
 /// - Send visible APNs pushes for friend requests, quit alerts and reactions.
+/// - A quit alert of kind "lost_day" goes to all accepted friends of the owner.
+///   The other kinds go to the crew members of the session.
 /// - The database triggers call this function through pg_net.
 ///
 /// Expected request body:
@@ -23,7 +25,14 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { importPKCS8, SignJWT } from "npm:jose@6.1.3";
 import { buildMessage, REACTION_LABELS, type ReactionKey } from "./messages.ts";
-import { type BlockRow, currentDevices, type DeviceRow, withoutBlocked } from "./recipients.ts";
+import {
+  acceptedFriendIds,
+  type BlockRow,
+  currentDevices,
+  type DeviceRow,
+  type FriendshipRow,
+  withoutBlocked,
+} from "./recipients.ts";
 
 type PushType = "friend_request" | "quit_alert" | "reaction";
 
@@ -127,6 +136,17 @@ async function blocksOf(db: Db, userId: string): Promise<BlockRow[]> {
   return (data ?? []) as BlockRow[];
 }
 
+/// Returns the accepted friends of the user.
+async function friendsOf(db: Db, userId: string): Promise<string[]> {
+  const { data, error } = await db
+    .from("friendships")
+    .select("requester_id, addressee_id, status")
+    .eq("status", "accepted")
+    .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`);
+  if (error) throw new Error(`friendship_query_failed: ${error.message}`);
+  return acceptedFriendIds(userId, (data ?? []) as FriendshipRow[]);
+}
+
 /// Returns a plan, or null when the source row does not exist.
 async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null> {
   if (type === "friend_request") {
@@ -149,10 +169,32 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
   if (type === "quit_alert") {
     const { data: alert } = await db
       .from("quit_alerts")
-      .select("id, session_id, owner_id, kind, minutes_left, minutes_in, task_title")
+      .select(
+        "id, session_id, owner_id, kind, minutes_left, minutes_in, task_title, " +
+          "must_wins_total, must_wins_done, photo_path",
+      )
       .eq("id", id)
       .maybeSingle();
     if (!alert) return null;
+    const blocks = await blocksOf(db, alert.owner_id);
+    const name = await actorName(db, alert.owner_id);
+    const route = `/social/alerts/${alert.id}`;
+
+    if (alert.kind === "lost_day") {
+      // All accepted friends of the owner, minus a block in either direction.
+      return {
+        recipientIds: withoutBlocked(await friendsOf(db, alert.owner_id), alert.owner_id, blocks),
+        message: buildMessage({
+          type,
+          actorName: name,
+          kind: "lost_day",
+          mustWinsDone: alert.must_wins_done ?? 0,
+          mustWinsTotal: alert.must_wins_total ?? 0,
+        }),
+        route,
+      };
+    }
+
     const { data: members } = await db
       .from("crew_members")
       .select("member_id")
@@ -162,15 +204,16 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
     // A member that is no longer a friend (with no block) still gets the push.
     const memberIds = (members ?? []).map((m: { member_id: string }) => m.member_id);
     return {
-      recipientIds: withoutBlocked(memberIds, alert.owner_id, await blocksOf(db, alert.owner_id)),
+      recipientIds: withoutBlocked(memberIds, alert.owner_id, blocks),
       message: buildMessage({
         type,
-        actorName: await actorName(db, alert.owner_id),
+        actorName: name,
         kind: alert.kind,
         minutes: minutes ?? 0,
         taskTitle: alert.task_title,
+        hasPhoto: typeof alert.photo_path === "string" && alert.photo_path.length > 0,
       }),
-      route: `/social/alerts/${alert.id}`,
+      route,
     };
   }
 
@@ -186,7 +229,7 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
   if (!reaction || !(reaction.reaction_key in REACTION_LABELS)) return null;
   const { data: alert } = await db
     .from("quit_alerts")
-    .select("id, owner_id")
+    .select("id, owner_id, kind")
     .eq("id", alertId)
     .maybeSingle();
   if (!alert) return null;
@@ -197,6 +240,7 @@ async function planFor(db: Db, type: PushType, id: string): Promise<Plan | null>
       type,
       actorName: await actorName(db, reactorId),
       reactionKey: reaction.reaction_key as ReactionKey,
+      alertKind: alert.kind,
     }),
     route: `/social/alerts/${alert.id}`,
   };

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+
 import '../../../app/env.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
@@ -12,6 +13,7 @@ import '../../../platform/push/push_notification_service.dart';
 import '../../../ui/app_scaffold.dart';
 import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
+import '../../score/score_providers.dart';
 import '../contacts_reader.dart';
 import 'user_profile_sheet.dart';
 
@@ -304,10 +306,17 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       for (final e in edges)
         if (e.status == FriendStatus.pending && !e.incoming) e,
     ];
+    // The friends with the longest streak come first.
+    final streaks = ref.watch(friendStreaksProvider);
     final friends = [
       for (final e in edges)
         if (e.status == FriendStatus.accepted) e,
-    ];
+    ]..sort((a, b) {
+        final byStreak = (streaks[b.other.userId] ?? 0)
+            .compareTo(streaks[a.other.userId] ?? 0);
+        if (byStreak != 0) return byStreak;
+        return a.other.label.toLowerCase().compareTo(b.other.label.toLowerCase());
+      });
     final nothing = incoming.isEmpty && outgoing.isEmpty && friends.isEmpty;
     final searchActive =
         _searchController.text.trim().length >= _minSearchLength;
@@ -411,7 +420,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(e.other.label),
-              subtitle: Text('@${e.other.username}'),
+              subtitle: Text(
+                _friendSubtitle(e.other.username, streaks[e.other.userId]),
+              ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => UserProfileSheet.show(context, e.other),
             ),
@@ -463,4 +474,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       ],
     );
   }
+}
+
+/// Returns "@sam" or "@sam · 5-day streak". A streak of 0 shows nothing.
+String _friendSubtitle(String username, int? streak) {
+  if (streak == null || streak <= 0) return '@$username';
+  return '@$username · $streak-day streak';
 }

@@ -83,3 +83,70 @@ Deno.test("friend request", () => {
     "Sam wants to be your accountability friend.",
   );
 });
+
+Deno.test("early exit with a clown photo", () => {
+  assertEquals(
+    buildMessage({
+      type: "quit_alert",
+      actorName: "Evan",
+      kind: "early_exit",
+      minutes: 12,
+      taskTitle: "Write Q1 plan",
+      hasPhoto: true,
+    }),
+    "Evan quit focus 12 min early. Task: Write Q1 plan. See the clown photo.",
+  );
+  assertEquals(
+    buildMessage({ type: "quit_alert", actorName: "Evan", kind: "early_exit", minutes: 3, hasPhoto: true }),
+    "Evan quit focus 3 min early. See the clown photo.",
+  );
+});
+
+Deno.test("early exit with hasPhoto false adds no photo text", () => {
+  assertEquals(
+    buildMessage({ type: "quit_alert", actorName: "Evan", kind: "early_exit", minutes: 3, hasPhoto: false }),
+    "Evan quit focus 3 min early.",
+  );
+});
+
+Deno.test("lost day with more than one Must-Win", () => {
+  assertEquals(
+    buildMessage({
+      type: "quit_alert",
+      actorName: "Sam",
+      kind: "lost_day",
+      mustWinsDone: 1,
+      mustWinsTotal: 3,
+    }),
+    "Sam lost the day: 1 of 3 Must-Wins done.",
+  );
+});
+
+Deno.test("lost day with one Must-Win uses the singular", () => {
+  assertEquals(
+    buildMessage({
+      type: "quit_alert",
+      actorName: "Sam",
+      kind: "lost_day",
+      mustWinsDone: 0,
+      mustWinsTotal: 1,
+    }),
+    "Sam lost the day: 0 of 1 Must-Win done.",
+  );
+});
+
+Deno.test("reaction to a lost day", () => {
+  assertEquals(
+    buildMessage({ type: "reaction", actorName: "Sam", reactionKey: "skull", alertKind: "lost_day" }),
+    "Sam reacted to your lost day: Skull",
+  );
+});
+
+Deno.test("reaction to a quit alert of each focus kind", () => {
+  for (const alertKind of ["early_exit", "went_dark", undefined] as const) {
+    assertEquals(
+      buildMessage({ type: "reaction", actorName: "Sam", reactionKey: "clown", alertKind }),
+      "Sam reacted to your quit: Clown",
+    );
+  }
+});

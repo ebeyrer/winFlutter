@@ -1,0 +1,164 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:win_flutter/data/social/social_models.dart';
+import 'package:win_flutter/domain/tasks/task.dart';
+import 'package:win_flutter/features/score/day_score.dart';
+
+Task _task(String id, {TaskType type = TaskType.mustWin, bool done = false, bool deleted = false}) {
+  final now = DateTime(2026, 12, 8);
+  return Task(
+    id: id,
+    title: id,
+    type: type,
+    date: '2026-12-08',
+    completed: done,
+    inProgress: false,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: deleted ? now : null,
+  );
+}
+
+DayResult _r(DateTime date, bool won, {String user = 'me'}) => DayResult(
+      userId: user,
+      date: date,
+      won: won,
+      mustWinsTotal: 2,
+      mustWinsDone: won ? 2 : 1,
+    );
+
+void main() {
+  final today = DateTime(2026, 12, 8, 15, 30);
+  DateTime day(int offset) => DateTime(2026, 12, 8 + offset);
+
+  group('DayTally', () {
+    test('counts live Must-Wins only', () {
+      final t = DayTally.of([
+        _task('a', done: true),
+        _task('b'),
+        _task('c', type: TaskType.niceToDo, done: true),
+        _task('d', deleted: true),
+      ]);
+      expect((t.total, t.done), (2, 1));
+      expect(t.todayState, DayState.open);
+      expect(t.pastState, DayState.lost);
+    });
+
+    test('all done is a W, none is no plan', () {
+      expect(DayTally.of([_task('a', done: true)]).todayState, DayState.won);
+      expect(DayTally.of(const []).todayState, DayState.noPlan);
+      expect(DayTally.of(const []).pastState, DayState.noPlan);
+    });
+  });
+
+  group('currentStreak', () {
+    const open = DayTally(total: 2, done: 1);
+    const won = DayTally(total: 2, done: 2);
+
+    test('open today does not break the streak', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-1), true), _r(day(-2), true), _r(day(-3), false)],
+      );
+      expect(n, 2);
+    });
+
+    test('a W today adds one', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: won,
+        settled: [_r(day(-1), true)],
+      );
+      expect(n, 2);
+    });
+
+    test('a day with no result ends the streak', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-1), true), _r(day(-3), true)],
+      );
+      expect(n, 1);
+    });
+
+    test('local tasks fill an unsettled yesterday', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-2), true)],
+        yesterday: won,
+      );
+      expect(n, 2);
+      final lost = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-2), true)],
+        yesterday: open,
+      );
+      expect(lost, 0);
+    });
+
+    test('a server result for yesterday wins over local tasks', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-1), false)],
+        yesterday: won,
+      );
+      expect(n, 0);
+    });
+
+    test('the streak crosses a month and a DST change', () {
+      final t = DateTime(2026, 11, 2);
+      final settled = [
+        for (var i = 1; i <= 10; i++) _r(DateTime(2026, 11, 2 - i), true),
+      ];
+      expect(
+        currentStreak(today: t, todayTally: open, settled: settled),
+        10,
+      );
+    });
+  });
+
+  test('lastSevenDays gives 7 days, oldest first, today last', () {
+    final week = lastSevenDays(
+      today: today,
+      todayTally: const DayTally(total: 1, done: 0),
+      settled: [_r(day(-6), true), _r(day(-2), false)],
+      yesterday: const DayTally(total: 1, done: 1),
+    );
+    expect(week.length, 7);
+    expect(week.first.date, day(-6));
+    expect(week.last.date, day(0));
+    expect(week.map((d) => d.state), [
+      DayState.won,
+      DayState.noPlan,
+      DayState.noPlan,
+      DayState.noPlan,
+      DayState.lost,
+      DayState.won,
+      DayState.open,
+    ]);
+  });
+
+  group('friendStreak', () {
+    test('counts from yesterday', () {
+      expect(
+        friendStreak([_r(day(-1), true), _r(day(-2), true)], today: today),
+        2,
+      );
+    });
+
+    test('allows one unsettled day for a friend in another zone', () {
+      expect(
+        friendStreak([_r(day(-2), true), _r(day(-3), true)], today: today),
+        2,
+      );
+    });
+
+    test('an old last result gives 0', () {
+      expect(friendStreak([_r(day(-3), true)], today: today), 0);
+      expect(friendStreak(const [], today: today), 0);
+    });
+  });
+}

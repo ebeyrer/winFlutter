@@ -20,6 +20,7 @@ import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 import '../account/delete_account_sheet.dart';
 import '../onboarding/reminder_settings_tile.dart';
+import '../score/share_results_tile.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -203,10 +204,12 @@ class SettingsScreen extends ConsumerWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Alerts'),
-          subtitle: const Text('When a friend quits, and reactions to you'),
+          subtitle: const Text('Quits, lost days and reactions'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.go('/social/alerts'),
         ),
+        const Divider(),
+        const ShareResultsTile(),
 
         // -- Integrations (internal tools only) --
         if (kDebugMode || isAdminAsync.valueOrNull == true) ...[

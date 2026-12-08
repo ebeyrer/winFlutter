@@ -19,7 +19,6 @@ const String kGenericErrorMessage = 'Something went wrong. Try again.';
 /// messages are developer text and show as [kGenericErrorMessage].
 const Set<String> kUserFacingStateErrorMessages = {
   'No cameras available on this device.',
-  'Photo Library access denied.',
   'End time must be in the future.',
   'No emergency exceptions remaining for this session',
   'A daily note already exists for this date',

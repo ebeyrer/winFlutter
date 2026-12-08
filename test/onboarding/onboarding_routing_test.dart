@@ -134,6 +134,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('How a day is won'), findsNothing);
+    expect(find.text('0 of 1 Must-Win done.'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Ship the launch build'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Ship the launch build'), findsWidgets);
   });
 }

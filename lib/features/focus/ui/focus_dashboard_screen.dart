@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:gal/gal.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -445,27 +444,6 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                 final gateController =
                     ref.read(dumbPhoneSessionGateControllerProvider.notifier);
 
-                // Pre-request photo library permission BEFORE the delay if clown cam is required.
-                // This avoids the awkward permission prompt after waiting.
-                // Note: We use add-only permission (no toAlbum) to avoid "Select Photos" dialog on iOS 14+.
-                if (requireSelfieToEndEarly && !kIsWeb) {
-                  final hasAccess = await Gal.hasAccess();
-                  if (!hasAccess) {
-                    final granted = await Gal.requestAccess();
-                    if (!granted) {
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Photo Library access is required for the clown cam check.',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
-                  }
-                }
-
                 // Apply the configured "unlock delay" as a baseline.
                 // (Android also enforces this delay on the native blocking screen.)
                 if (effectiveFriction.unlockDelaySeconds > 0) {
@@ -489,7 +467,14 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                     }
                     return false;
                   }
-                  return await ClownCamGateSheet.show(ctx);
+                  // Round the minutes that are left up, so 30 s shows as 1 min.
+                  final left =
+                      session.plannedEndAt.difference(DateTime.now()).inSeconds;
+                  return await ClownCamGateSheet.show(
+                    ctx,
+                    sessionId: session.id,
+                    minutesLeft: left > 0 ? (left / 60).ceil() : null,
+                  );
                 }
 
                 if (!context.mounted) return;

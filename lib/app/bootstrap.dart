@@ -15,6 +15,8 @@ import '../data/tasks/tasks_providers.dart';
 import '../data/tasks/tasks_schema.dart';
 import '../data/tasks/tasks_schema_detector.dart';
 import '../features/onboarding/onboarding_store.dart';
+import '../features/score/timezone_sync.dart';
+import '../data/social/social_providers.dart';
 
 /// App startup initialization (env loading happens before this in `main()`).
 ///
@@ -81,10 +83,22 @@ Future<void> bootstrap(ProviderContainer container) async {
 
   // Crew sessions: send queued ends and resume the heartbeat (non-blocking).
   unawaited(container.read(crewSessionServiceProvider).onAppStarted());
+
+  // Day results: the server needs the time zone of the user. Send it at
+  // each sign-in and on each resume (the user can travel).
+  container.listen<String?>(
+    socialUserIdProvider,
+    (previous, next) {
+      if (next != null) unawaited(container.read(timezoneSyncProvider).sync());
+    },
+    fireImmediately: true,
+  );
+
   // The binding keeps this listener for the life of the app.
   AppLifecycleListener(
     onResume: () {
       unawaited(container.read(crewSessionServiceProvider).onAppResumed());
+      unawaited(container.read(timezoneSyncProvider).sync());
     },
   );
 }

@@ -50,7 +50,7 @@
 		<string>_dartobservatory._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Win the Year uses the front camera for the clown photo you take when you end a focus session early.</string>
+	<string>Win the Year uses the front camera for the clown photo you take when you end a focus session early. Your crew sees the photo.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Win the Year sends the email addresses in your contacts to its server to find friends who already use the app. The server does not keep them.</string>
 	<key>NSFamilyControlsUsageDescription</key>
@@ -59,8 +59,6 @@
 	<string>Win The Year uses the local network for debugging during development.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Win the Year uses the microphone when you add tasks by voice.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Win the Year saves your clown photo to your Photo Library when you end a focus session early.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Win the Year turns what you say into tasks when you add them by voice.</string>
 	<key>UIApplicationSceneManifest</key>

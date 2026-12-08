@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/social/clown_photo_store.dart';
 import 'social_models.dart';
 import 'social_repository.dart';
 
@@ -10,6 +13,7 @@ class SupabaseSocialRepository implements SocialRepository {
 
   static const _profileColumns =
       'user_id,username,display_name,discoverable_by_email';
+  static const _photoBucket = 'clown-photos';
   static const _alertLimit = 50;
 
   String? get _userIdOrNull => _client.auth.currentSession?.user.id;
@@ -252,7 +256,8 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   static const _alertColumns =
-      'id,session_id,owner_id,kind,minutes_left,minutes_in,task_title,created_at';
+      'id,session_id,owner_id,kind,minutes_left,minutes_in,task_title,created_at,'
+      'day,must_wins_total,must_wins_done,photo_path';
 
   @override
   Future<List<QuitAlert>> alerts() async {
@@ -304,5 +309,83 @@ class SupabaseSocialRepository implements SocialRepository {
         'p_key': key.wire,
       },
     );
+  }
+
+  @override
+  Future<void> uploadClownPhoto(String sessionId, List<int> bytes) async {
+    final uid = _requireUserId();
+    await _client.storage.from(_photoBucket).uploadBinary(
+          ClownPhotoStore.storagePath(uid, sessionId),
+          Uint8List.fromList(bytes),
+          fileOptions: const FileOptions(
+            contentType: ClownPhotoStore.contentType,
+            upsert: true,
+          ),
+        );
+  }
+
+  @override
+  Future<String?> attachAlertPhoto(String sessionId) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>(
+      'attach_alert_photo',
+      params: {'p_session_id': sessionId},
+    );
+    return data as String?;
+  }
+
+  @override
+  Future<String?> clownPhotoUrl(String path) async {
+    _requireUserId();
+    return _client.storage.from(_photoBucket).createSignedUrl(path, 3600);
+  }
+
+  @override
+  Future<void> setTimezone(String timezone) async {
+    _requireUserId();
+    await _client.rpc<dynamic>(
+      'set_my_timezone',
+      params: {'p_tz': timezone},
+    );
+  }
+
+  @override
+  Future<bool> shareDayResults() async {
+    final uid = _userIdOrNull;
+    if (uid == null || uid.isEmpty) return true;
+    final row = await _client
+        .from('day_settings')
+        .select('share_day_results')
+        .eq('user_id', uid)
+        .maybeSingle();
+    return (row?['share_day_results'] as bool?) ?? true;
+  }
+
+  @override
+  Future<void> setShareDayResults(bool value) async {
+    _requireUserId();
+    await _client.rpc<dynamic>(
+      'set_share_day_results',
+      params: {'p_value': value},
+    );
+  }
+
+  @override
+  Future<List<DayResult>> dayResults(
+    List<String> userIds, {
+    required DateTime since,
+  }) async {
+    _requireUserId();
+    if (userIds.isEmpty) return const [];
+    final y = since.year.toString().padLeft(4, '0');
+    final m = since.month.toString().padLeft(2, '0');
+    final d = since.day.toString().padLeft(2, '0');
+    final data = await _client
+        .from('day_results')
+        .select('user_id,date,result,must_wins_total,must_wins_done')
+        .inFilter('user_id', userIds.toSet().toList())
+        .gte('date', '$y-$m-$d')
+        .order('date', ascending: false);
+    return _rows(data).map(DayResult.fromJson).toList();
   }
 }

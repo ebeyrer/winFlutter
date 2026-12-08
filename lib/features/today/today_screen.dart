@@ -25,6 +25,12 @@ import '../../ui/components/task_details_sheet.dart';
 import '../../ui/spacing.dart';
 import '../focus/focus_session_controller.dart';
 import '../focus/focus_ticker_provider.dart';
+import '../../app/theme.dart' show sharedPreferencesProvider;
+import '../score/day_score.dart' show DayState;
+import '../onboarding/year_grid.dart' show YearGrid;
+import '../score/day_won_celebration.dart';
+import '../score/score_card.dart';
+import '../score/score_providers.dart';
 import '../tasks/task_details_screen.dart';
 import 'dashboard/dashboard_layout_controller.dart';
 import 'dashboard/dashboard_section_id.dart';
@@ -88,6 +94,22 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   Future<void> Function()? _assistantFinishListeningAndRun;
 
   static DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+  static const String _celebratedKeyPrefix = 'score.celebrated.';
+
+  /// Shows the day-won celebration, once for each date on this device.
+  Future<void> _celebrateOnce(String ymd, ScoreSummary summary) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final key = '$_celebratedKeyPrefix$ymd';
+    if (prefs.getBool(key) == true) return;
+    await prefs.setBool(key, true);
+    if (!mounted) return;
+    await showDayWonCelebration(
+      context,
+      date: summary.today,
+      streak: summary.streak,
+    );
+  }
   static bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
@@ -383,6 +405,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final ymd = DateFormat('yyyy-MM-dd').format(_date);
     final dateLabel = todayHeaderLabel(_date, now);
     final isToday = _isSameDay(_date, now);
+    final todayYmd = DateFormat('yyyy-MM-dd').format(now);
+
+    // Celebrate once each day when the last Must-Win of today is done.
+    // Only a change from "open" counts. Thus a first load of a won day
+    // shows nothing. A done task in the Focus tab also counts.
+    ref.listen<ScoreSummary>(scoreSummaryProvider(todayYmd), (prev, next) {
+      if (prev == null) return;
+      if (prev.tally.todayState != DayState.open) return;
+      if (next.tally.todayState != DayState.won) return;
+      unawaited(_celebrateOnce(todayYmd, next));
+    });
 
     // Listen for realtime task changes from other devices.
     // When a change is detected for this date, refresh the task list.
@@ -579,6 +612,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     ],
                   ),
                 ),
+                if (isToday) ...[
+                  Gap.h8,
+                  ScoreCard(todayYmd: todayYmd),
+                ],
               ],
             ),
           );
@@ -1127,7 +1164,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
 
     return AppScaffold(
-      title: 'Now',
+      // The day number of the year is the frame of the app: each day is one
+      // of 365 to win.
+      title: 'Day ${YearGrid.dayOfYear(_date)} of '
+          '${YearGrid.daysInYear(_date.year)}',
       actions: [
         IconButton(
           tooltip: 'All tasks',
