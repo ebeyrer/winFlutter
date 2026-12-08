@@ -22,6 +22,7 @@ import '../account/delete_account_sheet.dart';
 import '../account/sign_out_service.dart';
 import '../onboarding/reminder_settings_tile.dart';
 import '../score/share_results_tile.dart';
+import '../../ui/components/fit_segments.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -293,7 +294,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
             Gap.h8,
-            SegmentedButton<ThemeMode>(
+            FitSegments(child: SegmentedButton<ThemeMode>(
               showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: ThemeMode.system, label: Text('System')),
@@ -304,7 +305,7 @@ class SettingsScreen extends ConsumerWidget {
               onSelectionChanged: (set) => ref
                   .read(themeControllerProvider.notifier)
                   .setThemeMode(set.first),
-            ),
+            ),),
             Gap.h16,
             Text(
               'Color',
@@ -351,7 +352,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
             if (userSettings.oneHandModeEnabled) ...[
               Gap.h8,
-              SegmentedButton<OneHandModeHand>(
+              FitSegments(child: SegmentedButton<OneHandModeHand>(
                 showSelectedIcon: false,
                 segments: const [
                   ButtonSegment(
@@ -367,7 +368,7 @@ class SettingsScreen extends ConsumerWidget {
                 onSelectionChanged: (set) => ref
                     .read(userSettingsControllerProvider.notifier)
                     .setOneHandModeHand(set.first),
-              ),
+              ),),
             ],
             Gap.h8,
           ],

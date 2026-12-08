@@ -33,6 +33,7 @@ import '../../../ui/components/shame_delay_sheet.dart';
 import '../../social/ui/crew_picker_sheet.dart';
 import '../../../app/errors.dart';
 import '../../../ui/components/error_state.dart';
+import '../../../ui/components/fit_segments.dart';
 
 class FocusDashboardScreen extends ConsumerStatefulWidget {
   const FocusDashboardScreen({super.key});
@@ -606,7 +607,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
             decoration: const InputDecoration(labelText: 'Policy'),
           ),
         Gap.h16,
-        SegmentedButton<_StartSessionMode>(
+        FitSegments(child: SegmentedButton<_StartSessionMode>(
           showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: _StartSessionMode.duration, label: Text('Duration')),
@@ -617,7 +618,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
             if (set.isEmpty) return;
             setState(() => _mode = set.first);
           },
-        ),
+        ),),
         Gap.h12,
         if (_mode == _StartSessionMode.duration) ...[
           Text(
@@ -682,7 +683,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
           ),
         ),
         Gap.h8,
-        SegmentedButton<_SessionPreset>(
+        FitSegments(child: SegmentedButton<_SessionPreset>(
           showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: _SessionPreset.zero, label: Text('0')),
@@ -695,7 +696,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
             if (set.isEmpty) return;
             setState(() => _preset = set.first);
           },
-        ),
+        ),),
         if (requiredUnlockCount > 0) ...[
           Gap.h4,
           Text(

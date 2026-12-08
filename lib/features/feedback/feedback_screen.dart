@@ -8,6 +8,7 @@ import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 import 'feedback_models.dart';
 import 'feedback_submitter.dart';
+import '../../ui/components/fit_segments.dart';
 
 class FeedbackScreen extends ConsumerStatefulWidget {
   const FeedbackScreen({
@@ -203,7 +204,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SectionHeader(title: 'Type'),
-                        SegmentedButton<FeedbackKind>(
+                        FitSegments(child: SegmentedButton<FeedbackKind>(
                           showSelectedIcon: false,
                           segments: [
                             ButtonSegment(
@@ -221,7 +222,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                           onSelectionChanged: (set) {
                             setState(() => _kind = set.first);
                           },
-                        ),
+                        ),),
                         Gap.h12,
                         Text(
                           _guidanceText(),
