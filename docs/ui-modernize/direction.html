@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Win the Year: Scoreboard design direction</title>
+<style>
+  :root{
+    --paper:#F6F5F2; --card:#FFFFFF; --hair:#E4E2DC; --ink:#15171A; --muted:#5F6368;
+    --accent:#2747D6; --w:#0E8040; --l:#D93036;
+    --d-bg:#0D0E10; --d-card:#17181B; --d-raised:#202226; --d-hair:#2A2C31; --d-ink:#F2F2F0; --d-muted:#A3A6AD;
+    --d-accent:#8DA2FF; --d-w:#3DD68C; --d-l:#FF6369;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;background:#ECEAE4;color:var(--ink);line-height:1.45}
+  main{max-width:1180px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:34px;letter-spacing:-.6px;margin:0 0 6px;font-weight:800}
+  h2{font-size:22px;letter-spacing:-.3px;margin:56px 0 6px;font-weight:800}
+  p.lead{color:var(--muted);max-width:720px;margin:0 0 8px;font-size:16px}
+  .note{color:var(--muted);font-size:14px;max-width:720px}
+  /* compare rows */
+  .compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;margin-top:20px;align-items:start}
+  .col h3{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 10px;font-weight:600}
+  .col ul{font-size:14px;color:var(--muted);padding-left:18px;margin:12px 0 0}
+  .shot{width:100%;max-width:330px;border-radius:28px;border:1px solid #d6d3cb;display:block;background:#fff}
+  /* phone frame for mockups */
+  .phone{width:330px;height:716px;border-radius:40px;border:10px solid #111;overflow:hidden;position:relative;background:var(--paper);font-size:15px}
+  .phone.dark{background:var(--d-bg);color:var(--d-ink)}
+  .status{height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font-weight:600;font-size:14px}
+  .scroll{position:absolute;top:44px;left:0;right:0;bottom:74px;overflow:hidden;padding:4px 16px}
+  .nav{position:absolute;left:0;right:0;bottom:0;height:74px;background:var(--card);border-top:1px solid var(--hair);display:flex;justify-content:space-around;padding-top:8px}
+  .dark .nav{background:var(--d-card);border-color:var(--d-hair)}
+  .nav div{display:flex;flex-direction:column;align-items:center;font-size:10.5px;font-weight:600;color:var(--muted);gap:3px;width:64px}
+  .dark .nav div{color:var(--d-muted)}
+  .nav .on{color:var(--accent)} .dark .nav .on{color:var(--d-accent)}
+  .ico{width:22px;height:22px;border:2px solid currentColor;border-radius:6px}
+  .nav .on .ico{background:currentColor}
+  .title{font-size:28px;font-weight:800;letter-spacing:-.6px;margin:6px 0 2px}
+  .sub{color:var(--muted);font-size:13px;font-weight:600}
+  .dark .sub{color:var(--d-muted)}
+  .cap{font-size:11.5px;font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin:20px 0 8px;display:flex;justify-content:space-between}
+  .dark .cap{color:var(--d-muted)}
+  .card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px}
+  .dark .card{background:var(--d-card);border-color:var(--d-hair)}
+  .score{display:flex;justify-content:space-between;align-items:flex-end}
+  .big{font-size:40px;font-weight:800;letter-spacing:-1px;line-height:1;font-variant-numeric:tabular-nums}
+  .week{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:14px}
+  .t{height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;border:1px solid var(--hair);color:var(--muted)}
+  .dark .t{border-color:var(--d-hair);color:var(--d-muted)}
+  .t.w{background:var(--w);border-color:var(--w);color:#fff}
+  .t.l{background:var(--l);border-color:var(--l);color:#fff}
+  .dark .t.w{background:var(--d-w);border-color:var(--d-w);color:#0D0E10}
+  .dark .t.l{background:var(--d-l);border-color:var(--d-l);color:#0D0E10}
+  .t.today{border:2px solid var(--ink);color:var(--ink)}
+  .dark .t.today{border-color:var(--d-ink);color:var(--d-ink)}
+  .days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;font-size:10.5px;color:var(--muted);text-align:center;margin-top:4px}
+  .btn{height:52px;border-radius:12px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:16px}
+  .dark .btn{background:var(--d-accent);color:#0D0E10}
+  .row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--hair);min-height:48px}
+  .dark .row{border-color:var(--d-hair)}
+  .row:first-child{border-top:0;padding-top:2px}
+  .box{width:22px;height:22px;border-radius:7px;border:2px solid var(--muted);flex:none}
+  .box.done{background:var(--accent);border-color:var(--accent);position:relative}
+  .box.done:after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .strike{text-decoration:line-through;color:var(--muted)}
+  .meta{font-size:12.5px;color:var(--muted)}
+  .dark .meta,.dark .strike{color:var(--d-muted)}
+  .seg{display:flex;background:#EDEBE6;border-radius:10px;padding:3px;gap:3px;font-size:13px;font-weight:600}
+  .dark .seg{background:var(--d-raised)}
+  .seg span{flex:1;text-align:center;padding:7px 0;border-radius:8px;color:var(--muted)}
+  .seg .on{background:var(--ink);color:#fff}
+  .dark .seg .on{background:var(--d-ink);color:#0D0E10}
+  .input{height:46px;border:1px solid var(--hair);border-radius:12px;background:var(--card);display:flex;align-items:center;padding:0 14px;color:var(--muted)}
+  .dark .input{background:var(--d-card);border-color:var(--d-hair);color:var(--d-muted)}
+  .chips{display:flex;gap:6px;overflow:hidden;margin:10px 0 4px}
+  .chip{white-space:nowrap;border:1px solid var(--hair);border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;background:var(--card)}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .pinned{position:absolute;left:0;right:0;bottom:74px;padding:12px 16px 14px;background:linear-gradient(to top,var(--paper) 70%,rgba(246,245,242,0))}
+  .num{font-size:13px;font-weight:800;color:var(--accent);width:22px;flex:none;font-variant-numeric:tabular-nums;padding-top:2px}
+  .fab{position:absolute;right:16px;bottom:88px;width:52px;height:52px;border-radius:16px;background:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.18)}
+  .dark .fab{background:var(--d-raised);border:1px solid var(--d-hair)}
+  /* tokens */
+  .swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+  .sw{width:132px;border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:#fff;font-size:12px}
+  .sw div:first-child{height:56px}
+  .sw div:last-child{padding:8px 10px}
+  .sw b{display:block;font-size:13px}
+  table{border-collapse:collapse;margin-top:14px;font-size:14px;background:#fff;border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+  td,th{padding:10px 14px;border-top:1px solid var(--hair);text-align:left}
+  th{background:#FAF9F6;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+  .pal{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .pal div{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--hair);border-radius:10px;padding:8px 12px;font-size:13px;font-weight:600}
+  .pal i{width:18px;height:18px;border-radius:5px;display:inline-block}
+</style>
+</head>
+<body>
+<main>
+  <h1>Scoreboard: the design direction for Win the Year</h1>
+  <p class="lead">The app scores each day as a W or an L. The new look is a scoreboard for one person: high contrast, large numbers, flat cards and one accent color. Each section shows the current screen (left) and a mockup of the proposed screen (right).</p>
+  <p class="note">The mockups are HTML sketches, not the final Flutter code. The final screens use the same tokens. All behavior and data stay the same.</p>
+
+  <!-- TODAY -->
+  <h2>1. Today</h2>
+  <p class="note">The score card becomes the hero: a large streak and the week as W and L tiles. The grey filled sections become white hairline cards. Section labels become small captions. The large "Voice" button that covers content becomes a small floating button.</p>
+  <div class="compare">
+    <div class="col"><h3>Before: top</h3><img class="shot" src="before/02-today-top.png" alt="Today screen before, top"></div>
+    <div class="col"><h3>Before: tasks</h3><img class="shot" src="before/03-today-mid.png" alt="Today screen before, task list"></div>
+    <div class="col"><h3>Proposed</h3>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="scroll">
+          <div class="sub">TUESDAY, DEC 8</div>
+          <div class="title">Day 342 of 365</div>
+          <div class="card" style="margin-top:14px">
+            <div class="score">
+              <div><div style="font-weight:600;font-size:16px">1 of 2 Must-Wins done</div><div class="meta">Finish both to win the day.</div></div>
+              <div style="text-align:right"><div class="big">12</div><div class="meta">day streak</div></div>
+            </div>
+            <div class="week"><div class="t w">W</div><div class="t w">W</div><div class="t l">L</div><div class="t w">W</div><div class="t w">W</div><div class="t w">W</div><div class="t today">·</div></div>
+            <div class="days"><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><span>M</span><span><b>T</b></span></div>
+          </div>
+          <div style="margin-top:14px" class="btn">Start focus</div>
+          <div class="cap"><span>Must-Wins</span><span>1/2</span></div>
+          <div class="card" style="padding:6px 14px">
+            <div class="row"><div class="box done"></div><div><div class="strike">Write the Q1 plan</div></div></div>
+            <div class="row"><div class="box"></div><div><div>Ship the onboarding redesign</div><div class="meta">25 min focus today</div></div></div>
+          </div>
+          <div class="cap"><span>Nice-to-Do</span><span>0/1</span></div>
+          <div class="card" style="padding:6px 14px">
+            <div class="row"><div class="box"></div><div>Book the dentist</div></div>
+          </div>
+        </div>
+        <div class="fab"></div>
+        <div class="nav"><div class="on"><span class="ico"></span>Today</div><div><span class="ico"></span>Tasks</div><div><span class="ico"></span>Focus</div><div><span class="ico"></span>Settings</div></div>
+      </div>
+      <ul><li>The streak uses tabular figures, 40 pt.</li><li>W is green and L is red. These colors are used only for results.</li><li>Quick add moves into the small floating button (the voice option is inside it).</li></ul>
+    </div>
+  </div>
+
+  <!-- DARK -->
+  <h2>2. Dark mode</h2>
+  <p class="note">Now the dark theme uses pastel blue buttons with low energy. The proposal uses a near-black base, raised cards and a bright accent with dark text on it.</p>
+  <div class="compare">
+    <div class="col"><h3>Before</h3><img class="shot" src="before/09-today-dark.png" alt="Today screen before, dark"></div>
+    <div class="col"><h3>Proposed</h3>
+      <div class="phone dark">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="scroll">
+          <div class="sub">TUESDAY, DEC 8</div>
+          <div class="title">Day 342 of 365</div>
+          <div class="card" style="margin-top:14px">
+            <div class="score">
+              <div><div style="font-weight:600;font-size:16px">1 of 2 Must-Wins done</div><div class="meta">Finish both to win the day.</div></div>
+              <div style="text-align:right"><div class="big">12</div><div class="meta">day streak</div></div>
+            </div>
+            <div class="week"><div class="t w">W</div><div class="t w">W</div><div class="t l">L</div><div class="t w">W</div><div class="t w">W</div><div class="t w">W</div><div class="t today">·</div></div>
+            <div class="days"><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><span>M</span><span><b>T</b></span></div>
+          </div>
+          <div style="margin-top:14px" class="btn">Start focus</div>
+          <div class="cap"><span>Must-Wins</span><span>1/2</span></div>
+          <div class="card" style="padding:6px 14px">
+            <div class="row"><div class="box done" style="background:var(--d-accent);border-color:var(--d-accent)"></div><div class="strike">Write the Q1 plan</div></div>
+            <div class="row"><div class="box"></div><div><div>Ship the onboarding redesign</div><div class="meta">25 min focus today</div></div></div>
+          </div>
+        </div>
+        <div class="fab"></div>
+        <div class="nav"><div class="on"><span class="ico"></span>Today</div><div><span class="ico"></span>Tasks</div><div><span class="ico"></span>Focus</div><div><span class="ico"></span>Settings</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TASKS -->
+  <h2>3. Tasks</h2>
+  <p class="note">The filter panel now fills half of the first screen. The proposal keeps every filter, but puts search at the top and the filters in one row of chips. Sort and grouping move into a "Sort" sheet. The task list starts above the fold.</p>
+  <div class="compare">
+    <div class="col"><h3>Before</h3><img class="shot" src="before/05-tasks.png" alt="Tasks screen before"></div>
+    <div class="col"><h3>Proposed</h3>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="scroll">
+          <div class="title">Tasks</div>
+          <div class="input" style="margin-top:10px">Search tasks</div>
+          <div class="chips"><span class="chip on">Active</span><span class="chip">Completed</span><span class="chip">All</span><span class="chip">Overdue</span><span class="chip">Today</span></div>
+          <div class="chips" style="margin-top:0"><span class="chip">Must-Win ✓</span><span class="chip">Nice-to-Do ✓</span><span class="chip">Sort: Date ↑</span></div>
+          <div class="cap"><span>Today</span><span>3</span></div>
+          <div class="card" style="padding:6px 14px">
+            <div class="row"><div class="box"></div><div><div>Ship the onboarding redesign</div><div class="meta">Must-Win · Dec 8</div></div></div>
+            <div class="row"><div class="box"></div><div><div>Write the Q1 plan</div><div class="meta">Nice-to-Do · Dec 8</div></div></div>
+            <div class="row"><div class="box"></div><div><div>Book the dentist</div><div class="meta">Nice-to-Do · Dec 8</div></div></div>
+          </div>
+          <div class="cap"><span>Later</span><span>2</span></div>
+          <div class="card" style="padding:6px 14px">
+            <div class="row"><div class="box"></div><div><div>Renew passport</div><div class="meta">Nice-to-Do · Dec 14</div></div></div>
+          </div>
+        </div>
+        <div class="nav"><div><span class="ico"></span>Today</div><div class="on"><span class="ico"></span>Tasks</div><div><span class="ico"></span>Focus</div><div><span class="ico"></span>Settings</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOCUS -->
+  <h2>4. Focus setup</h2>
+  <p class="note">Now the "Get started" button is below the fold, and the intro uses icons in tinted squares. The proposal pins the button above the nav bar, so it shows without a scroll on an iPhone SE. The three points become a numbered list with no icon tiles.</p>
+  <div class="compare">
+    <div class="col"><h3>Before</h3><img class="shot" src="before/06-focus-onboarding.png" alt="Focus setup before"></div>
+    <div class="col"><h3>Proposed</h3>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="scroll">
+          <div class="sub" style="display:flex;justify-content:space-between"><span>SETUP</span><span>1 OF 3</span></div>
+          <div style="height:4px;background:var(--hair);border-radius:2px;margin:8px 0 22px"><div style="width:33%;height:4px;background:var(--accent);border-radius:2px"></div></div>
+          <div class="title" style="font-size:30px;line-height:1.1">Make your phone dumb until the work is done.</div>
+          <p class="meta" style="font-size:15px;margin:10px 0 18px">Dumb Phone Mode blocks the apps you choose for a set time.</p>
+          <div style="display:flex;gap:10px;padding:12px 0;border-top:1px solid var(--hair)"><span class="num">01</span><div><b>Block distracting apps</b><div class="meta">Pick the apps. They stay locked until the timer ends.</div></div></div>
+          <div style="display:flex;gap:10px;padding:12px 0;border-top:1px solid var(--hair)"><span class="num">02</span><div><b>Set your focus time</b><div class="meta">From 5 minutes to 3 hours.</div></div></div>
+          <div style="display:flex;gap:10px;padding:12px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)"><span class="num">03</span><div><b>Add friction to quitting</b><div class="meta">An early exit takes effort, so you finish more often.</div></div></div>
+        </div>
+        <div class="pinned"><div class="btn">Get started</div></div>
+        <div class="nav"><div><span class="ico"></span>Today</div><div><span class="ico"></span>Tasks</div><div class="on"><span class="ico"></span>Focus</div><div><span class="ico"></span>Settings</div></div>
+      </div>
+      <ul><li>The same pinned-button rule applies to onboarding, welcome, sign-in, setup and editors with a Save button.</li></ul>
+    </div>
+  </div>
+
+  <!-- SETTINGS / PROGRESS -->
+  <h2>5. Settings and Progress</h2>
+  <p class="note">Settings rows move into grouped hairline cards, like the iOS Settings app. On Progress, the year grid uses the W and L colors, and the empty state is plain text with one action.</p>
+  <div class="compare">
+    <div class="col"><h3>Settings before</h3><img class="shot" src="before/07-settings.png" alt="Settings before"></div>
+    <div class="col"><h3>Progress before</h3><img class="shot" src="before/08-progress.png" alt="Progress before"></div>
+    <div class="col"><h3>Settings proposed</h3>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="scroll">
+          <div class="title">Settings</div>
+          <div class="cap"><span>Account</span></div>
+          <div class="card" style="padding:6px 14px"><div class="row"><div><div>Email</div><div class="meta">demo@local</div></div></div></div>
+          <div class="cap"><span>Your day</span></div>
+          <div class="card" style="padding:6px 14px">
+            <div class="row" style="justify-content:space-between"><div><div>Progress</div><div class="meta">Streaks and your W–L record</div></div><span class="meta">›</span></div>
+            <div class="row" style="justify-content:space-between"><div><div>Daily reminder</div><div class="meta">Off</div></div><span class="meta">›</span></div>
+            <div class="row" style="justify-content:space-between"><div><div>Trackers</div><div class="meta">Counts you log each day</div></div><span class="meta">›</span></div>
+            <div class="row" style="justify-content:space-between"><div><div>Notes</div></div><span class="meta">›</span></div>
+          </div>
+          <div class="cap"><span>Friends</span></div>
+          <div class="card" style="padding:6px 14px">
+            <div class="row" style="justify-content:space-between"><div><div>Friends</div><div class="meta">Add friends and answer requests</div></div><span class="meta">›</span></div>
+            <div class="row" style="justify-content:space-between"><div><div>Alerts</div><div class="meta">Quits, lost days and reactions</div></div><span class="meta">›</span></div>
+          </div>
+        </div>
+        <div class="nav"><div><span class="ico"></span>Today</div><div><span class="ico"></span>Tasks</div><div><span class="ico"></span>Focus</div><div class="on"><span class="ico"></span>Settings</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOKENS -->
+  <h2>6. Tokens</h2>
+  <p class="note">One central theme holds these values. Screens read them from the theme and do not use their own colors.</p>
+  <div class="swatches">
+    <div class="sw"><div style="background:#F6F5F2"></div><div><b>Paper</b>#F6F5F2</div></div>
+    <div class="sw"><div style="background:#FFFFFF;border-bottom:1px solid #E4E2DC"></div><div><b>Card</b>#FFFFFF</div></div>
+    <div class="sw"><div style="background:#E4E2DC"></div><div><b>Hairline</b>#E4E2DC</div></div>
+    <div class="sw"><div style="background:#15171A"></div><div><b>Ink</b>#15171A</div></div>
+    <div class="sw"><div style="background:#5F6368"></div><div><b>Muted ink</b>#5F6368 · 5.5:1</div></div>
+    <div class="sw"><div style="background:#0E8040"></div><div><b>W</b>#0E8040 / dark #3DD68C</div></div>
+    <div class="sw"><div style="background:#D93036"></div><div><b>L</b>#D93036 / dark #FF6369</div></div>
+    <div class="sw"><div style="background:#0D0E10"></div><div><b>Dark base</b>#0D0E10</div></div>
+    <div class="sw"><div style="background:#17181B"></div><div><b>Dark card</b>#17181B</div></div>
+  </div>
+  <p class="note" style="margin-top:18px">The palette picker in Settings stays. Each palette sets one accent color. The contrast with the text on it is AA or better.</p>
+  <div class="pal">
+    <div><i style="background:#2747D6"></i>Slate: cobalt #2747D6 (7.1:1)</div>
+    <div><i style="background:#1E7A4C"></i>Forest #1E7A4C (5.3:1)</div>
+    <div><i style="background:#C4470F"></i>Sunset #C4470F (4.9:1)</div>
+    <div><i style="background:#6B2FD6"></i>Grape #6B2FD6 (7.0:1)</div>
+  </div>
+  <table>
+    <tr><th>Role</th><th>Size / line</th><th>Weight</th><th>Use</th></tr>
+    <tr><td style="font-size:28px;font-weight:800;letter-spacing:-1px">40</td><td>40 / 44</td><td>800</td><td>Scores, streak (tabular figures)</td></tr>
+    <tr><td style="font-size:22px;font-weight:800;letter-spacing:-.5px">Title</td><td>28 / 34</td><td>800</td><td>Screen title</td></tr>
+    <tr><td style="font-weight:600;font-size:17px">Section title</td><td>17 / 22</td><td>600</td><td>Card titles</td></tr>
+    <tr><td>Body text</td><td>16 / 22</td><td>400</td><td>Tasks, rows</td></tr>
+    <tr><td style="font-size:11.5px;font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:#5F6368">Caption</td><td>12 / 16</td><td>600</td><td>Section labels</td></tr>
+  </table>
+  <p class="note" style="margin-top:14px">Spacing: 4, 8, 12, 16, 24 and 32. Radii: 8 for chips, 12 for buttons, inputs and cards, 20 for sheet tops. Flat surfaces with hairlines; only the floating button and sheets have a shadow. Motion: 200 ms, off when "Reduce motion" is on. Haptics on toggles, task done and a won day.</p>
+</main>
+</body>
+</html>
