@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,8 +9,6 @@ import '../features/focus/ui/focus_history_screen.dart';
 import '../features/focus/ui/focus_policies_screen.dart';
 import '../features/focus/ui/focus_policy_editor_screen.dart';
 import '../data/social/social_providers.dart';
-import '../features/projects/projects_screen.dart';
-import '../features/projects/secret_notes_screen.dart';
 import '../features/rollups/rollups_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/trackers/tracker_editor_screen.dart';
@@ -24,7 +22,9 @@ import '../features/admin/admin_dashboard_screen.dart';
 import '../features/feedback/feedback_screen.dart';
 import '../features/notes/note_editor_screen.dart';
 import '../features/notes/notes_screen.dart';
-import '../features/pitch/pitch_page.dart';
+import '../features/onboarding/onboarding_flow.dart';
+import '../features/onboarding/onboarding_store.dart';
+import '../features/onboarding/welcome_screen.dart';
 import '../features/tasks/all_tasks_screen.dart';
 import '../features/today/today_screen.dart';
 import '../features/today/zombie_task_review_screen.dart';
@@ -65,6 +65,8 @@ final _routerRefreshNotifierProvider = Provider<_RouterRefreshNotifier>((ref) {
   final notifier = _RouterRefreshNotifier();
   // Any auth state change should refresh the router so redirects apply.
   ref.listen(authStateProvider, (_, __) => notifier.refresh());
+  // Finishing the onboarding must release the onboarding redirect.
+  ref.listen(onboardingVersionProvider, (_, __) => notifier.refresh());
   ref.onDispose(notifier.dispose);
   return notifier;
 });
@@ -81,7 +83,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       final needsSetup = auth?.needsSetup == true;
       final needsPasswordReset = auth?.needsPasswordReset == true;
 
-      final goingToAuth = state.matchedLocation == '/auth';
+      final goingToAuth = state.matchedLocation == '/auth' ||
+          state.matchedLocation == '/welcome';
+      final goingToOnboarding = state.matchedLocation == '/onboarding';
       final goingToSetup = state.matchedLocation == '/setup';
       final goingToPasswordRecovery = state.matchedLocation == '/auth/recovery';
 
@@ -98,11 +102,25 @@ final routerProvider = Provider<GoRouter>((ref) {
         // state even if a session couldn't be established.
         if (goingToPasswordRecovery) return null;
         if (goingToAuth) return null;
-        final next = Uri.encodeComponent(state.uri.toString());
-        return '/auth?next=$next';
+        final location = state.uri.toString();
+        if (location == '/today' || location == '/') return '/welcome';
+        return Uri(path: '/welcome', queryParameters: {'next': location})
+            .toString();
       }
 
-      if (isSignedIn && (goingToAuth || goingToSetup)) {
+      // A new account sees the onboarding once, before anything else.
+      final userId = auth?.userId;
+      final needsOnboarding = userId != null &&
+          ref.read(onboardingStoreProvider).needsOnboarding(
+                userId: userId,
+                accountCreatedAt: auth?.accountCreatedAt,
+              );
+      if (needsOnboarding) {
+        return goingToOnboarding ? null : '/onboarding';
+      }
+      if (goingToOnboarding) return '/today';
+
+      if (goingToAuth || goingToSetup) {
         final safeNext = _safeRelativeLocationFromNextParam(
             state.uri.queryParameters['next'],);
         return safeNext ?? '/today';
@@ -121,7 +139,20 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       return null;
     },
+    errorBuilder: (context, state) => const _NotFoundScreen(),
     routes: [
+      GoRoute(
+        path: '/welcome',
+        builder: (context, state) => WelcomeScreen(
+          next: _safeRelativeLocationFromNextParam(
+            state.uri.queryParameters['next'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingFlow(),
+      ),
       GoRoute(
         path: '/social/username',
         builder: (context, state) => UsernameScreen(
@@ -165,6 +196,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        // Old links to the top-level admin page.
+        path: '/admin',
+        redirect: (context, state) => '/settings/admin',
+      ),
+      GoRoute(
+        // Old links to the progress page.
+        path: '/rollups',
+        redirect: (context, state) => '/settings/rollups',
+      ),
+      GoRoute(
         path: '/setup',
         builder: (context, state) => const SetupScreen(),
       ),
@@ -172,6 +213,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/auth',
         builder: (context, state) => AuthScreen(
           next: state.uri.queryParameters['next'],
+          mode: state.uri.queryParameters['mode'],
         ),
       ),
       GoRoute(
@@ -201,20 +243,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/tasks',
-                builder: (context, state) => const AllTasksScreen(),
-                routes: [
-                  GoRoute(
-                    path: 'cleanup',
-                    builder: (context, state) => const ZombieTaskReviewScreen(),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
                 path: '/today',
                 builder: (context, state) => TodayScreen(
                   initialYmd: state.uri.queryParameters['ymd'],
@@ -226,6 +254,20 @@ final routerProvider = Provider<GoRouter>((ref) {
                       taskId: state.pathParameters['id'] ?? '',
                       ymd: state.uri.queryParameters['ymd'] ?? '',
                     ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/tasks',
+                builder: (context, state) => const AllTasksScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'cleanup',
+                    builder: (context, state) => const ZombieTaskReviewScreen(),
                   ),
                 ],
               ),
@@ -295,10 +337,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                   GoRoute(
-                    path: 'pitch',
-                    builder: (context, state) => const PitchPage(),
-                  ),
-                  GoRoute(
                     path: 'admin',
                     builder: (context, state) => const AdminDashboardScreen(),
                   ),
@@ -314,27 +352,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                       ),
                     ],
                   ),
-                  GoRoute(
-                    path: 'projects',
-                    builder: (context, state) => const ProjectsScreen(),
-                    routes: [
-                      GoRoute(
-                        path: 'secret-notes',
-                        builder: (context, state) => SecretNotesScreen(
-                          noteId: state.uri.queryParameters['note'],
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/admin',
-                builder: (context, state) => const AdminDashboardScreen(),
               ),
             ],
           ),
@@ -346,4 +364,45 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 class _RouterRefreshNotifier extends ChangeNotifier {
   void refresh() => notifyListeners();
+}
+
+/// Shown for a link to a page that does not exist.
+class _NotFoundScreen extends StatelessWidget {
+  const _NotFoundScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'This page doesn’t exist',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'The link may be old. Your tasks are safe.',
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const Spacer(),
+              FilledButton(
+                onPressed: () => GoRouter.of(context).go('/today'),
+                child: const Text('Go to today'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

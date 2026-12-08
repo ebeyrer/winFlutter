@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/linear_integration_controller.dart';
 import '../../../ui/spacing.dart';
+import '../../../app/errors.dart';
 
 class LinearIntegrationSheet extends ConsumerStatefulWidget {
   const LinearIntegrationSheet({super.key});
@@ -61,7 +62,7 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e.toString();
+        _error = friendlyError(e);
       });
     }
   }
@@ -85,7 +86,7 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e.toString();
+        _error = friendlyError(e);
       });
     }
   }
@@ -109,23 +110,18 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
     } catch (e) {
       if (!mounted) return;
       final msg = e.toString();
-      String friendlyError;
+      String message;
       if (msg.contains('401') || msg.contains('Unauthorized')) {
-        friendlyError = 'Authentication failed (401). '
-            'Please re-paste your API key. '
-            'Tip: On iOS, try typing the key manually or use "Paste and Match Style".';
+        message = 'Linear didn’t accept this API key. Paste it again, then try again.';
       } else if (msg.contains('400') || msg.contains('Bad Request')) {
-        friendlyError = 'Invalid request (400). '
-            'The API key may contain hidden characters. '
-            'Try clearing and re-entering it.';
-      } else if (msg.contains('SocketException') || msg.contains('ClientException')) {
-        friendlyError = 'Network error. Check your internet connection.';
+        message = 'The API key may contain hidden characters. '
+            'Clear it, enter it again, then try again.';
       } else {
-        friendlyError = msg;
+        message = friendlyError(e);
       }
       setState(() {
         _busy = false;
-        _error = friendlyError;
+        _error = message;
       });
     }
   }

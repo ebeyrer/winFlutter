@@ -9,6 +9,8 @@ import 'package:intl/intl.dart';
 import '../../data/notes/notes_providers.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/spacing.dart';
+import '../../app/errors.dart';
+import '../../ui/components/error_state.dart';
 
 class DailyScratchpadScreen extends ConsumerStatefulWidget {
   const DailyScratchpadScreen({
@@ -111,7 +113,7 @@ class _DailyScratchpadScreenState
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Save failed: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -291,10 +293,12 @@ class _DailyScratchpadScreenState
         ],
       ),
       error: (error, stack) => AppScaffold(
-        title: 'Error',
+        title: 'Daily note',
         children: [
-          Center(
-            child: Text('Failed to load daily note: $error'),
+          ErrorState(
+            title: "Couldn't load your daily note",
+            message: friendlyError(error),
+            onRetry: () => ref.invalidate(dailyNoteProvider(_ymd)),
           ),
         ],
       ),

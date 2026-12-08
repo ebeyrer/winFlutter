@@ -21,11 +21,6 @@ class GoToFocusIntent extends Intent {
   const GoToFocusIntent();
 }
 
-/// Navigate to Projects screen.
-class GoToProjectsIntent extends Intent {
-  const GoToProjectsIntent();
-}
-
 /// Navigate to Tasks screen.
 class GoToTasksIntent extends Intent {
   const GoToTasksIntent();
@@ -165,11 +160,6 @@ class AppShortcuts {
             const GoToRollupsIntent(),
         const SingleActivator(LogicalKeyboardKey.digit3, control: true):
             const GoToRollupsIntent(),
-
-        const SingleActivator(LogicalKeyboardKey.digit4, meta: true):
-            const GoToProjectsIntent(),
-        const SingleActivator(LogicalKeyboardKey.digit4, control: true):
-            const GoToProjectsIntent(),
 
         const SingleActivator(LogicalKeyboardKey.digit5, meta: true):
             const GoToSettingsIntent(),

@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 70;
+	objectVersion = 54;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -11,6 +11,7 @@
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
+		646AEAB9D8B48F5A552B16DB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E47ABFED58BE2242C20C28EF /* PrivacyInfo.xcprivacy */; };
 		6C804B5196DFF9A51E5C6A79 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1286CB65962157FC748B8D7 /* Pods_Runner.framework */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
@@ -101,33 +102,34 @@
 		D1A2B3C4E5F6071800000004 /* ShieldConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldConfig.swift; sourceTree = "<group>"; };
 		D1A2B3C4E5F6071800000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D1A2B3C4E5F6071800000006 /* WinTheYearShieldConfig.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WinTheYearShieldConfig.entitlements; sourceTree = "<group>"; };
+		E47ABFED58BE2242C20C28EF /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		E5F60718293A4B5C6D7E8F90 /* PushNotificationsPlugin.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PushNotificationsPlugin.swift; sourceTree = "<group>"; };
 		F28E9B58693F8A612FB71FFB /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		C72E01832F21B41200721EB3 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		C72E01832F21B41200721EB3 /* Exceptions for "WinTheYearShieldConfig" folder in "Runner" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				ShieldTaskData.swift,
 			);
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 		};
-		C72E01882F21B42C00721EB3 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		C72E01882F21B42C00721EB3 /* Exceptions for "WinTheYearShieldConfig" folder in "RunnerTests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				ShieldTaskData.swift,
 			);
 			target = 331C8080294A63A400263BE5 /* RunnerTests */;
 		};
-		C72E01AC2F21B63E00721EB3 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		C72E01AC2F21B63E00721EB3 /* Exceptions for "WinTheYearShieldConfig" folder in "WinTheYearShieldConfig" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
 			target = C72E016D2F21B32500721EB3 /* WinTheYearShieldConfig */;
 		};
-		C7E7BFC92F37A62500C5923B /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		C7E7BFC92F37A62500C5923B /* Exceptions for "WinTheYearShieldAction" folder in "WinTheYearShieldAction" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -137,8 +139,32 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		C72E01712F21B32500721EB3 /* WinTheYearShieldConfig */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (C72E01832F21B41200721EB3 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, C72E01882F21B42C00721EB3 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, C72E01AC2F21B63E00721EB3 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = WinTheYearShieldConfig; sourceTree = "<group>"; };
-		C7E7BFBD2F37A62500C5923B /* WinTheYearShieldAction */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (C7E7BFC92F37A62500C5923B /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = WinTheYearShieldAction; sourceTree = "<group>"; };
+		C72E01712F21B32500721EB3 /* WinTheYearShieldConfig */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C72E01832F21B41200721EB3 /* Exceptions for "WinTheYearShieldConfig" folder in "Runner" target */,
+				C72E01882F21B42C00721EB3 /* Exceptions for "WinTheYearShieldConfig" folder in "RunnerTests" target */,
+				C72E01AC2F21B63E00721EB3 /* Exceptions for "WinTheYearShieldConfig" folder in "WinTheYearShieldConfig" target */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = WinTheYearShieldConfig;
+			sourceTree = "<group>";
+		};
+		C7E7BFBD2F37A62500C5923B /* WinTheYearShieldAction */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C7E7BFC92F37A62500C5923B /* Exceptions for "WinTheYearShieldAction" folder in "WinTheYearShieldAction" target */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = WinTheYearShieldAction;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -252,6 +278,7 @@
 				A1B2C3D4E5F60718293A4B5C /* RestrictionEnginePlugin.swift */,
 				E5F60718293A4B5C6D7E8F90 /* PushNotificationsPlugin.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
+				E47ABFED58BE2242C20C28EF /* PrivacyInfo.xcprivacy */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -360,8 +387,6 @@
 				C7E7BFBD2F37A62500C5923B /* WinTheYearShieldAction */,
 			);
 			name = WinTheYearShieldAction;
-			packageProductDependencies = (
-			);
 			productName = WinTheYearShieldAction;
 			productReference = C7E7BFBB2F37A62500C5923B /* WinTheYearShieldAction.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -430,6 +455,7 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				646AEAB9D8B48F5A552B16DB /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -496,13 +522,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-frameworks-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;

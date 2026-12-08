@@ -13,6 +13,8 @@ import '../../data/tasks/tasks_providers.dart';
 import '../../data/tasks/zombie_tasks_provider.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/spacing.dart';
+import '../../app/errors.dart';
+import '../../ui/components/error_state.dart';
 
 /// Tinder-style review screen for cleaning up zombie tasks.
 ///
@@ -44,7 +46,15 @@ class _ZombieTaskReviewScreenState
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.s16),
         child: zombiesAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => _ErrorState(error: e.toString()),
+          error: (e, _) => Center(
+            child: ErrorState(
+              title: "Couldn't load tasks",
+              message: friendlyError(e),
+              onRetry: () => ref.invalidate(zombieTasksProvider),
+              actionLabel: 'Back to tasks',
+              onAction: () => context.go('/tasks'),
+            ),
+          ),
           data: (zombies) {
             // Initialize queue once
             if (!_initialized) {
@@ -150,7 +160,7 @@ class _ZombieTaskReviewScreenState
       );
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Failed to move task: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -212,7 +222,7 @@ class _ZombieTaskReviewScreenState
       );
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Failed to delete task: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     }
   }
@@ -990,48 +1000,3 @@ class _StatChip extends StatelessWidget {
   }
 }
 
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.error});
-
-  final String error;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.s24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 48,
-              color: theme.colorScheme.error,
-            ),
-            Gap.h16,
-            Text(
-              'Failed to load tasks',
-              style: theme.textTheme.titleMedium,
-            ),
-            Gap.h8,
-            Text(
-              error,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            Gap.h24,
-            FilledButton.icon(
-              onPressed: () => context.go('/tasks'),
-              icon: const Icon(Icons.arrow_back),
-              label: const Text('Back to Tasks'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

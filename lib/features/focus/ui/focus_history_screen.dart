@@ -8,6 +8,8 @@ import '../../../ui/app_scaffold.dart';
 import '../../../ui/spacing.dart';
 import '../focus_session_controller.dart';
 import '../focus_session_stats_controller.dart';
+import '../../../app/errors.dart';
+import '../../../ui/components/error_state.dart';
 
 class FocusHistoryScreen extends ConsumerWidget {
   const FocusHistoryScreen({super.key});
@@ -56,11 +58,10 @@ class FocusHistoryScreen extends ConsumerWidget {
         // Session history list
         history.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.s12),
-              child: Text('Failed to load history: $e'),
-            ),
+          error: (e, _) => ErrorState(
+            title: 'Couldn’t load history',
+            message: friendlyError(e),
+            onRetry: () => ref.invalidate(focusSessionHistoryProvider),
           ),
           data: (items) {
             if (items.isEmpty) {

@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../ui/app_scaffold.dart';
 import '../focus_policy_controller.dart';
+import '../../../app/errors.dart';
+import '../../../ui/components/error_state.dart';
 
 class FocusPoliciesScreen extends ConsumerWidget {
   const FocusPoliciesScreen({super.key});
@@ -32,11 +34,10 @@ class FocusPoliciesScreen extends ConsumerWidget {
       children: [
         policies.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text('Failed to load policies: $e'),
-            ),
+          error: (e, _) => ErrorState(
+            title: 'Couldn’t load policies',
+            message: friendlyError(e),
+            onRetry: () => ref.invalidate(focusPolicyListProvider),
           ),
           data: (items) {
             if (items.isEmpty) {

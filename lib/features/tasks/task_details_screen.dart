@@ -768,7 +768,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
             Gap.h8,
-            Text(error.toString(),
+            Text(friendlyError(error),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.error,
                     ),),

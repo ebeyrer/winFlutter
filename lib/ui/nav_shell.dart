@@ -19,12 +19,12 @@ class NavShell extends ConsumerWidget {
     final hand = settings.oneHandModeHand;
 
     const destinations = [
+      CornerNavBubbleDestination(icon: Icons.today, label: 'Today'),
       CornerNavBubbleDestination(
         icon: Icons.check_circle_outline,
         label: 'Tasks',
       ),
-      CornerNavBubbleDestination(icon: Icons.today, label: 'Now'),
-      CornerNavBubbleDestination(icon: Icons.lock, label: 'Dumb'),
+      CornerNavBubbleDestination(icon: Icons.lock_outline, label: 'Focus'),
       CornerNavBubbleDestination(icon: Icons.settings, label: 'Settings'),
     ];
 
@@ -69,13 +69,23 @@ class NavShell extends ConsumerWidget {
               selectedIndex: navigationShell.currentIndex,
               destinations: const [
                 NavigationDestination(
+                  icon: Icon(Icons.today_outlined),
+                  selectedIcon: Icon(Icons.today),
+                  label: 'Today',
+                ),
+                NavigationDestination(
                   icon: Icon(Icons.check_circle_outline),
+                  selectedIcon: Icon(Icons.check_circle),
                   label: 'Tasks',
                 ),
-                NavigationDestination(icon: Icon(Icons.today), label: 'Now'),
-                NavigationDestination(icon: Icon(Icons.lock), label: 'Dumb'),
                 NavigationDestination(
-                  icon: Icon(Icons.settings),
+                  icon: Icon(Icons.lock_outline),
+                  selectedIcon: Icon(Icons.lock),
+                  label: 'Focus',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.settings_outlined),
+                  selectedIcon: Icon(Icons.settings),
                   label: 'Settings',
                 ),
               ],

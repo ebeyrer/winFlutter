@@ -248,7 +248,7 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
                           children: [
                             _TimeChip(
                               icon: Icons.play_arrow,
-                              label: DateFormat.Hm().format(session.startedAt),
+                              label: DateFormat.jm().format(session.startedAt),
                               color: scheme.onSurfaceVariant,
                             ),
                             Gap.w8,
@@ -260,7 +260,7 @@ class DumbPhoneCountdownCard extends ConsumerWidget {
                             Gap.w8,
                             _TimeChip(
                               icon: Icons.flag,
-                              label: DateFormat.Hm().format(session.plannedEndAt),
+                              label: DateFormat.jm().format(session.plannedEndAt),
                               color: accentColor,
                             ),
                           ],

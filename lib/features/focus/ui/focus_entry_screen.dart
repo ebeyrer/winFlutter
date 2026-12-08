@@ -9,6 +9,8 @@ import '../restriction_permissions_provider.dart';
 import 'dumb_phone_onboarding_flow.dart';
 import 'focus_dashboard_screen.dart';
 import 'widgets/pomodoro_timer_card.dart';
+import '../../../app/errors.dart';
+import '../../../ui/components/error_state.dart';
 
 class FocusEntryScreen extends ConsumerWidget {
   const FocusEntryScreen({super.key});
@@ -27,11 +29,10 @@ class FocusEntryScreen extends ConsumerWidget {
       error: (e, _) => AppScaffold(
         title: 'Dumb Phone Mode',
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text('Failed to load restriction permissions: $e'),
-            ),
+          ErrorState(
+            title: 'Couldn’t check Screen Time access',
+            message: friendlyError(e),
+            onRetry: () => ref.invalidate(restrictionPermissionsProvider),
           ),
         ],
       ),
@@ -44,11 +45,11 @@ class FocusEntryScreen extends ConsumerWidget {
                 const RemoteStartOnIPhoneCard(),
                 Gap.h12,
               ],
-              Card(
+              const Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.s12),
+                  padding: EdgeInsets.all(AppSpace.s12),
                   child: Text(
-                    'This device does not support app restrictions.\n\nUse the Pomodoro timer below as a lightweight replacement.\n\n${p.platformDetails}',
+                    'This device doesn’t support app restrictions. You can use the Pomodoro timer below instead.',
                   ),
                 ),
               ),

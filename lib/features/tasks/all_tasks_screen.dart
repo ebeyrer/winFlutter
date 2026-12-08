@@ -592,9 +592,9 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       mainContent = EmptyStateCard(
         icon: Icons.cloud_off,
         title: 'Tasks are unavailable',
-        description: 'Connect Supabase or enable Demo Mode to view tasks here.',
-        ctaLabel: 'Go to Settings',
-        onCtaPressed: () => context.go('/settings'),
+        description: 'Can’t connect right now. Try again.',
+        ctaLabel: 'Try again',
+        onCtaPressed: _refresh,
       );
     } else if (_loaded.isEmpty && (_loadingInitial || _refreshing)) {
       mainContent = const Card(

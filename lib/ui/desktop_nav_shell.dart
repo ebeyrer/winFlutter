@@ -99,7 +99,7 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
               : 'Failed to add task',
         ),
         action: success
-            ? SnackBarAction(label: 'View', onPressed: () => _navigateTo(1))
+            ? SnackBarAction(label: 'View', onPressed: () => _navigateTo(0))
             : null,
       ),
     );
@@ -114,7 +114,7 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
       SnackBar(
         content: Text(success ? 'Habit added: "$name"' : 'Failed to add habit'),
         action: success
-            ? SnackBarAction(label: 'View', onPressed: () => _navigateTo(1))
+            ? SnackBarAction(label: 'View', onPressed: () => _navigateTo(0))
             : null,
       ),
     );
@@ -135,7 +135,7 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Note added to reflection'),
-        action: SnackBarAction(label: 'View', onPressed: () => _navigateTo(1)),
+        action: SnackBarAction(label: 'View', onPressed: () => _navigateTo(0)),
       ),
     );
   }
@@ -183,17 +183,17 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
     // Define navigation items matching the mobile NavShell.
     final destinations = <_NavItem>[
       const _NavItem(
+        icon: Icons.today_outlined,
+        selectedIcon: Icons.today,
+        label: 'Today',
+        shortcut: '⌘1',
+        routeIndex: 0,
+      ),
+      const _NavItem(
         icon: Icons.check_circle_outline,
         selectedIcon: Icons.check_circle,
         label: 'Tasks',
         shortcut: null,
-        routeIndex: 0,
-      ),
-      const _NavItem(
-        icon: Icons.today_outlined,
-        selectedIcon: Icons.today,
-        label: 'Now',
-        shortcut: '⌘1',
         routeIndex: 1,
       ),
       const _NavItem(
@@ -239,16 +239,13 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
             onInvoke: (_) => _openQuickCapture(),
           ),
           GoToTodayIntent: CallbackAction<GoToTodayIntent>(
-            onInvoke: (_) => _navigateTo(1),
+            onInvoke: (_) => _navigateTo(0),
           ),
           GoToFocusIntent: CallbackAction<GoToFocusIntent>(
             onInvoke: (_) => _navigateTo(2),
           ),
-          GoToProjectsIntent: CallbackAction<GoToProjectsIntent>(
-            onInvoke: (_) => context.go('/settings/projects'),
-          ),
           GoToTasksIntent: CallbackAction<GoToTasksIntent>(
-            onInvoke: (_) => _navigateTo(0),
+            onInvoke: (_) => _navigateTo(1),
           ),
           GoToSettingsIntent: CallbackAction<GoToSettingsIntent>(
             onInvoke: (_) => _navigateTo(3),
@@ -323,7 +320,7 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
                               // Check if this item is selected by comparing route index or path
                               final currentPath = GoRouterState.of(context).uri.path;
                               final isSelected = item.isAdmin == true
-                                  ? currentPath == '/admin' || currentPath.startsWith('/admin')
+                                  ? currentPath.startsWith('/settings/admin')
                                   : item.routeIndex == widget.navigationShell.currentIndex;
 
                               return _SidebarNavItem(
@@ -335,7 +332,7 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
                                 onTap: () {
                                   if (item.isAdmin == true) {
                                     // Navigate to admin route directly
-                                    context.go('/admin');
+                                    context.go('/settings/admin');
                                   } else {
                                     _navigateTo(item.routeIndex);
                                   }

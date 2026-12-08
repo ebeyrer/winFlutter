@@ -11,6 +11,7 @@ import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
 import '../../../utils/iterable_extensions.dart';
 import 'trackers_controller.dart';
+import '../../../app/errors.dart';
 
 class TrackerEditorScreen extends ConsumerStatefulWidget {
   const TrackerEditorScreen({
@@ -349,7 +350,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Failed to save: $e')));
+          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

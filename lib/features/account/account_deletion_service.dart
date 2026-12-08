@@ -1,0 +1,103 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../app/env.dart';
+import '../../app/supabase.dart';
+
+/// One step of the account deletion.
+typedef AccountDeletionStep = Future<void> Function();
+
+/// Deletes the account of the signed-in user (Apple guideline 5.1.1(v)).
+///
+/// The steps, in this order:
+/// 1. Call the RPC `public.delete_my_account()`. The server deletes all the
+///    data of the user and the `auth.users` row.
+/// 2. Sign out on this device.
+/// 3. Clear the local data (SharedPreferences and the secure storage).
+///
+/// If step 1 fails, [deleteAccount] throws and the steps 2 and 3 do not run.
+/// If step 1 succeeds, a failure in step 2 or 3 does not throw, because the
+/// account is already gone on the server.
+class AccountDeletionService {
+  /// Uses [client] for the RPC and the sign-out.
+  AccountDeletionService(SupabaseClient client)
+      : this.withSteps(
+          deleteRemote: () => client.rpc<void>('delete_my_account'),
+          signOut: () => client.auth.signOut(scope: SignOutScope.local),
+          clearLocalData: clearAllLocalData,
+        );
+
+  /// Uses the given steps. Tests use this constructor.
+  AccountDeletionService.withSteps({
+    required AccountDeletionStep deleteRemote,
+    required AccountDeletionStep signOut,
+    required AccountDeletionStep clearLocalData,
+  })  : _deleteRemote = deleteRemote,
+        _signOut = signOut,
+        _clearLocalData = clearLocalData;
+
+  final AccountDeletionStep _deleteRemote;
+  final AccountDeletionStep _signOut;
+  final AccountDeletionStep _clearLocalData;
+
+  /// Deletes the account. Throws if the server does not delete it.
+  Future<void> deleteAccount() async {
+    await _deleteRemote();
+
+    try {
+      await _signOut();
+    } catch (e) {
+      debugPrint('Account deletion: local sign-out failed: $e');
+    }
+
+    try {
+      await _clearLocalData();
+    } catch (e) {
+      debugPrint('Account deletion: local data clear failed: $e');
+    }
+  }
+}
+
+/// The secure storage options of `linear_integration_controller.dart`.
+///
+/// On iOS and macOS, `deleteAll` deletes only the items of one keychain
+/// account. Thus the clear step uses these options and the default options.
+const FlutterSecureStorage _appSecureStorage = FlutterSecureStorage(
+  iOptions: IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+    accountName: 'com.winFlutter.credentials',
+  ),
+  aOptions: AndroidOptions(
+    encryptedSharedPreferences: true,
+    resetOnError: true,
+  ),
+  mOptions: MacOsOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+    accountName: 'com.winFlutter.credentials',
+  ),
+);
+
+/// Clears all the local data of the app on this device.
+Future<void> clearAllLocalData() async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.clear();
+
+  await const FlutterSecureStorage().deleteAll();
+  await _appSecureStorage.deleteAll();
+}
+
+/// The account deletion service.
+///
+/// Returns null in demo mode or if Supabase is not initialized.
+final accountDeletionServiceProvider = Provider<AccountDeletionService?>((ref) {
+  final env = ref.watch(envProvider);
+  final supabase = ref.watch(supabaseProvider);
+
+  if (env.demoMode) return null;
+  if (!supabase.isInitialized) return null;
+
+  return AccountDeletionService(Supabase.instance.client);
+});

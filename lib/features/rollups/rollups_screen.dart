@@ -7,6 +7,8 @@ import '../../ui/components/empty_state_card.dart';
 import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 import 'rollups_controller.dart';
+import '../../app/errors.dart';
+import '../../ui/components/error_state.dart';
 
 class RollupsScreen extends ConsumerStatefulWidget {
   const RollupsScreen({super.key});
@@ -39,19 +41,10 @@ class _RollupsScreenState extends ConsumerState<RollupsScreen> {
         async.when(
           data: (data) => _RollupsBody(data: data),
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.s16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Couldn’t load rollups',
-                      style: Theme.of(context).textTheme.titleMedium,),
-                  Gap.h8,
-                  Text('$e', style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
-            ),
+          error: (e, _) => ErrorState(
+            title: 'Couldn’t load rollups',
+            message: friendlyError(e),
+            onRetry: () => ref.invalidate(rollupsProvider(_range)),
           ),
         ),
       ],

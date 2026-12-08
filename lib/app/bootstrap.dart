@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,39 +12,69 @@ import '../platform/push/push_notification_service.dart';
 import '../features/focus/remote_focus_command_handler.dart';
 import '../features/social/crew_session_service.dart';
 import '../data/tasks/tasks_providers.dart';
+import '../data/tasks/tasks_schema.dart';
 import '../data/tasks/tasks_schema_detector.dart';
+import '../features/onboarding/onboarding_store.dart';
 
 /// App startup initialization (env loading happens before this in `main()`).
+///
+/// Startup must never stop the first frame. No step here waits for the
+/// network, and each step catches its own errors.
 Future<void> bootstrap(ProviderContainer container) async {
   // Read env and initialize services eagerly so routing/auth has what it needs.
   final env = container.read(envProvider);
-  await container.read(supabaseProvider.notifier).initIfConfigured(env);
+  await _guard('supabase init', () {
+    return container.read(supabaseProvider.notifier).initIfConfigured(env);
+  });
 
-  // Detect tasks schema version once at startup to avoid cascading try/catch
-  // fallbacks on every repository call.
+  // The shipped database has every task column. Use the full schema at once,
+  // so a cold start sends no schema queries. Debug builds still probe the
+  // database in the background, to find a local database that is behind.
   final supabase = container.read(supabaseProvider);
   if (supabase.isInitialized) {
-    final schema = await TasksSchemaDetector.detect(supabase.client!);
-    container.read(tasksSchemaProvider.notifier).state = schema;
+    container.read(tasksSchemaProvider.notifier).state = TasksSchema.full;
+    if (kDebugMode) {
+      unawaited(_guard('schema probe', () async {
+        final schema = await TasksSchemaDetector.detect(supabase.client!)
+            .timeout(const Duration(seconds: 5));
+        container.read(tasksSchemaProvider.notifier).state = schema;
+      }));
+    }
   }
 
   // Initialize local notifications early so "tapped notification -> deep link"
   // works even when the app is cold-started.
   final notificationService = container.read(notificationServiceProvider);
-  await notificationService.init(
-        onDeepLink: (route) {
-          container.read(pendingNotificationRouteProvider.notifier).state = route;
-        },
-      );
+  await _guard('notifications init', () {
+    return notificationService.init(
+      onDeepLink: (route) {
+        container.read(pendingNotificationRouteProvider.notifier).state = route;
+      },
+    );
+  });
 
-  // Schedule daily 8:45 AM morning prompt (non-blocking).
-  unawaited(notificationService.scheduleMorningPrompt());
+  // Keep the daily reminder scheduled. This never prompts: the onboarding
+  // asks for permission when the user picks a reminder time.
+  final onboarding = container.read(onboardingStoreProvider);
+  if (onboarding.reminderEnabled) {
+    final time = onboarding.reminderTime;
+    unawaited(_guard('daily reminder', () {
+      return notificationService.scheduleDailyReminder(
+        hour: time.hour,
+        minute: time.minute,
+      );
+    }));
+  }
 
   // Initialize deep link handler for wintheyear:// URL scheme (iOS shield).
-  container.read(deepLinkHandlerProvider);
+  await _guard('deep links', () async {
+    container.read(deepLinkHandlerProvider);
+  });
 
   // Initialize APNs bridge (iOS) so remote focus commands can wake the device.
-  await container.read(pushNotificationServiceProvider).init();
+  await _guard('push init', () {
+    return container.read(pushNotificationServiceProvider).init();
+  });
 
   // Start listening for remote focus commands (iOS).
   container.read(remoteFocusCommandHandlerProvider);
@@ -56,4 +87,14 @@ Future<void> bootstrap(ProviderContainer container) async {
       unawaited(container.read(crewSessionServiceProvider).onAppResumed());
     },
   );
+}
+
+/// Runs one startup step. A failure is logged and does not stop startup.
+Future<void> _guard(String step, Future<void> Function() body) async {
+  try {
+    await body();
+  } catch (error, stack) {
+    debugPrint('bootstrap: $step failed: $error');
+    if (kDebugMode) debugPrintStack(stackTrace: stack);
+  }
 }

@@ -81,6 +81,8 @@ flutter:
   uses-material-design: true
 
   # To add assets to your application, add an assets section, like this:
+  # The assets folder holds the local env file (git-ignored) and env.example.
+  # Keep only files that are safe to ship in this folder.
   assets:
     - assets/
     - assets/reactions/

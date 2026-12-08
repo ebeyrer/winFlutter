@@ -145,21 +145,12 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
       ),
       CommandPaletteItem(
         id: 'nav.rollups',
-        label: 'Go to Rollups',
+        label: 'Go to progress',
         icon: Icons.bar_chart,
         shortcut: '⌘3',
         category: 'Navigation',
         keywords: ['analytics', 'stats', 'charts'],
-        onExecute: () => context.go('/rollups'),
-      ),
-      CommandPaletteItem(
-        id: 'nav.projects',
-        label: 'Go to Projects',
-        icon: Icons.folder_outlined,
-        shortcut: '⌘4',
-        category: 'Navigation',
-        keywords: ['notes', 'projects', 'ideas', 'goals'],
-        onExecute: () => context.go('/settings/projects'),
+        onExecute: () => context.go('/settings/rollups'),
       ),
       CommandPaletteItem(
         id: 'nav.tasks',

@@ -7,11 +7,13 @@ import '../../app/errors.dart';
 import '../../app/supabase.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/components/info_banner.dart';
-import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
-  const AuthScreen({super.key, this.next});
+  const AuthScreen({super.key, this.next, this.mode});
+
+  /// `signup` opens the create-account form. Any other value opens sign-in.
+  final String? mode;
 
   /// Safe relative path to return to after successful sign-in.
   /// Note: routing redirect logic is responsible for honoring this value.
@@ -30,7 +32,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _passwordFocus = FocusNode();
   final _confirmFocus = FocusNode();
 
-  var _mode = _AuthMode.signIn;
+  late var _mode =
+      widget.mode == 'signup' ? _AuthMode.signUp : _AuthMode.signIn;
   var _busy = false;
   String? _error;
   String? _info;
@@ -95,9 +98,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     });
     try {
       await fn();
-      setState(() => _info = 'Success.');
     } catch (e) {
-      setState(() => _error = friendlyError(e));
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -129,10 +131,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           TextInput.finishAutofillContext(shouldSave: false);
           break;
         case _AuthMode.signUp:
-          await client.auth.signUp(email: email, password: _password.text);
+          final response = await client.auth.signUp(
+            email: email,
+            password: _password.text,
+            emailRedirectTo: _magicLinkRedirectTo(),
+          );
           // If they typed a new password, allow iOS to offer saving it.
           TextInput.finishAutofillContext(shouldSave: true);
-          setState(() => _info = 'Check your email to confirm your account.');
+          // With email confirmation on, sign-up returns no session.
+          if (response.session == null && mounted) {
+            setState(() => _info =
+                'We sent a link to $email. Open it on this phone to finish.');
+          }
           break;
         case _AuthMode.magicLink:
           await client.auth.signInWithOtp(
@@ -140,7 +150,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             emailRedirectTo: _magicLinkRedirectTo(),
           );
           TextInput.finishAutofillContext(shouldSave: false);
-          setState(() => _info = 'Check your email for the magic link.');
+          if (mounted) {
+            setState(() => _info =
+                'We sent a sign-in link to $email. Open it on this phone.');
+          }
           break;
       }
     });
@@ -161,7 +174,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         email,
         redirectTo: _passwordResetRedirectTo(),
       );
-      setState(() => _info = 'Check your email for the reset link.');
+      if (mounted) {
+        setState(() => _info = 'We sent a reset link to $email.');
+      }
     });
   }
 
@@ -176,29 +191,38 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final passwordAutofillHints = _mode == _AuthMode.signUp
         ? const [AutofillHints.newPassword]
         : const [AutofillHints.password];
-    final showAutofillTip = defaultTargetPlatform == TargetPlatform.iOS;
+
+    final theme = Theme.of(context);
+    final title = switch (_mode) {
+      _AuthMode.signUp => 'Create your account',
+      _AuthMode.signIn => 'Welcome back',
+      _AuthMode.magicLink => 'Sign in with a link',
+    };
+
+    void switchMode(_AuthMode mode) => setState(() {
+          _mode = mode;
+          _submitted = false;
+          _error = null;
+          _info = null;
+        });
 
     return AppScaffold(
-      title: 'Sign in',
+      title: '',
       children: [
-        const SectionHeader(title: 'Method'),
-        SegmentedButton<_AuthMode>(
-          segments: const [
-            ButtonSegment(value: _AuthMode.signIn, label: Text('Sign in')),
-            ButtonSegment(value: _AuthMode.signUp, label: Text('Sign up')),
-            ButtonSegment(
-                value: _AuthMode.magicLink, label: Text('Magic link'),),
-          ],
-          selected: {_mode},
-          onSelectionChanged: (s) => setState(() {
-            _mode = s.first;
-            _submitted = false;
-            _error = null;
-            _info = null;
-          }),
+        Text(
+          'Win the Year',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
         ),
-        Gap.h16,
-        const SectionHeader(title: 'Credentials'),
+        Gap.h24,
+        Text(
+          title,
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        Gap.h24,
         AutofillGroup(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -244,8 +268,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   decoration: InputDecoration(
                     labelText: 'Password',
                     errorText: passwordError,
-                    helperText: showAutofillTip
-                        ? 'Tip: use iOS Password AutoFill instead of pasting.'
+                    helperText: _mode == _AuthMode.signUp
+                        ? 'At least 8 characters.'
                         : null,
                     suffixIcon: IconButton(
                       tooltip:
@@ -311,8 +335,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ],
           ),
         ),
-        Gap.h16,
-        if (_mode == _AuthMode.signIn) ...[
+        if (_mode == _AuthMode.signIn)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
@@ -320,31 +343,36 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               child: const Text('Forgot password?'),
             ),
           ),
+        if (client == null) ...[
           Gap.h12,
-        ],
-        if (client == null)
           const InfoBanner(
-            title: 'Supabase isn’t configured',
+            title: 'Can’t connect right now',
             tone: InfoBannerTone.warning,
-            message: 'Go back and enable demo mode, or configure `assets/env`.',
+            message: 'Check your connection, then try again.',
           ),
+        ],
         if (_error != null) ...[
           Gap.h12,
           InfoBanner(
-              title: 'Couldn’t sign you in',
-              tone: InfoBannerTone.error,
-              message: _error,),
+            title: _mode == _AuthMode.signUp
+                ? 'Couldn’t create your account'
+                : 'Couldn’t sign you in',
+            tone: InfoBannerTone.error,
+            message: _error,
+          ),
         ],
         if (_info != null) ...[
           Gap.h12,
           InfoBanner(
-              title: 'Done', tone: InfoBannerTone.neutral, message: _info,),
+            title: 'Check your email',
+            tone: InfoBannerTone.neutral,
+            message: _info,
+          ),
         ],
-        Gap.h12,
+        Gap.h16,
         FilledButton(
-          onPressed: _busy || client == null
-              ? null
-              : _submit,
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          onPressed: _busy || client == null ? null : _submit,
           child: _busy
               ? const SizedBox(
                   height: 18,
@@ -352,6 +380,31 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : Text(_mode.cta),
+        ),
+        Gap.h8,
+        if (_mode == _AuthMode.signIn)
+          TextButton(
+            onPressed: _busy ? null : () => switchMode(_AuthMode.magicLink),
+            child: const Text('Email me a sign-in link instead'),
+          )
+        else if (_mode == _AuthMode.magicLink)
+          TextButton(
+            onPressed: _busy ? null : () => switchMode(_AuthMode.signIn),
+            child: const Text('Use a password instead'),
+          ),
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => switchMode(
+                    _mode == _AuthMode.signUp
+                        ? _AuthMode.signIn
+                        : _AuthMode.signUp,
+                  ),
+          child: Text(
+            _mode == _AuthMode.signUp
+                ? 'I already have an account'
+                : 'Create an account',
+          ),
         ),
       ],
     );
@@ -364,6 +417,6 @@ extension on _AuthMode {
   String get cta => switch (this) {
         _AuthMode.signIn => 'Sign in',
         _AuthMode.signUp => 'Create account',
-        _AuthMode.magicLink => 'Send magic link',
+        _AuthMode.magicLink => 'Email me a link',
       };
 }

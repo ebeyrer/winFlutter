@@ -30,6 +30,7 @@ import 'dashboard/dashboard_layout_controller.dart';
 import 'dashboard/dashboard_section_id.dart';
 import 'today_controller.dart';
 import 'today_models.dart';
+import 'today_date_label.dart';
 import 'today_timebox_controller.dart';
 import 'widgets/starter_step_editor_sheet.dart';
 
@@ -76,6 +77,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   bool _speechReady = false;
   bool _assistantListening = false;
   String? _assistantSpeechError;
+
+  static const _kSpeechPermissionMessage =
+      'Allow microphone and speech access in Settings to use voice.';
+  static const _kSpeechUnavailableMessage =
+      'Voice input isn’t available on this device.';
+  static const _kSpeechRetryMessage = 'Voice input stopped. Try again.';
   int _assistantListenSession = 0;
   double _assistantSoundLevel01 = 0.0;
   Future<void> Function()? _assistantFinishListeningAndRun;
@@ -133,7 +140,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       final ok = await _speech.initialize(
         onError: (e) {
           if (!mounted) return;
-          setState(() => _assistantSpeechError = e.errorMsg);
+          final code = e.errorMsg.toLowerCase();
+          setState(() {
+            _assistantSpeechError = code.contains('permission')
+                ? _kSpeechPermissionMessage
+                : _kSpeechRetryMessage;
+          });
         },
         onStatus: (status) {
           // speech_to_text v7 reports listen lifecycle statuses here.
@@ -156,23 +168,19 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         if (ok) {
           _assistantSpeechError = null;
         } else if (hasPerm == false) {
-          _assistantSpeechError =
-              'Microphone / Speech permission denied. Enable it in Settings and try again.';
+          _assistantSpeechError = _kSpeechPermissionMessage;
         } else if (_speech.isAvailable == false) {
-          _assistantSpeechError =
-              'Speech recognition is not available on this device.'
-              '${(defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android) ? ' (Tip: simulators sometimes don’t support this; try a physical device.)' : ''}';
+          _assistantSpeechError = _kSpeechUnavailableMessage;
         } else {
-          _assistantSpeechError = _assistantSpeechError ?? 'Speech unavailable';
+          _assistantSpeechError =
+              _assistantSpeechError ?? _kSpeechUnavailableMessage;
         }
       });
       return ok;
     } catch (_) {
       if (!mounted) return false;
       setState(() {
-        _assistantSpeechError = kIsWeb
-            ? 'Speech unavailable in this environment.'
-            : 'Speech unavailable';
+        _assistantSpeechError = _kSpeechUnavailableMessage;
       });
       return false;
     }
@@ -227,7 +235,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       if (!ok) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_assistantSpeechError ?? 'Speech unavailable')),
+          SnackBar(
+            content: Text(_assistantSpeechError ?? _kSpeechUnavailableMessage),
+          ),
         );
         return;
       }
@@ -236,8 +246,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       if (hasPerm == false) {
         if (!mounted) return;
         setState(() {
-          _assistantSpeechError =
-              'Microphone / Speech permission denied. Enable it in Settings and try again.';
+          _assistantSpeechError = _kSpeechPermissionMessage;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_assistantSpeechError!)),
@@ -320,9 +329,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         setState(() {
           _assistantListening = false;
           _assistantSoundLevel01 = 0.0;
-          _assistantSpeechError = kIsWeb
-              ? 'Speech unavailable in this environment.'
-              : 'Speech recognition error. Please try again.';
+          _assistantSpeechError =
+              kIsWeb ? _kSpeechUnavailableMessage : _kSpeechRetryMessage;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_assistantSpeechError!)),
@@ -344,7 +352,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       setState(() {
         _assistantListening = false;
         _assistantSoundLevel01 = 0.0;
-        _assistantSpeechError = 'Speech recognition unavailable. Please try again.';
+        _assistantSpeechError = _kSpeechUnavailableMessage;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -373,7 +381,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   Widget build(BuildContext context) {
     final now = _dateOnly(DateTime.now());
     final ymd = DateFormat('yyyy-MM-dd').format(_date);
-    final friendly = DateFormat('EEE, MMM d').format(_date);
+    final dateLabel = todayHeaderLabel(_date, now);
     final isToday = _isSameDay(_date, now);
 
     // Listen for realtime task changes from other devices.
@@ -501,8 +509,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
       switch (id) {
         case DashboardSectionId.date:
-          // Compact date header: "Thu, Jan 29 • 2026-01-29" with small nav
-          final compactDateLabel = '$friendly • $ymd';
+          // Compact date header: "Today", "Yesterday", "Tomorrow" or
+          // "Thu, Jan 29", with small nav buttons.
           return wrap(
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -515,7 +523,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       // Prev day button
                       IconButton(
                         onPressed: () => setState(
-                            () => _date = _date.subtract(const Duration(days: 1)),),
+                            () => _date = shiftCalendarDays(_date, -1),),
                         icon: const Icon(Icons.chevron_left),
                         tooltip: 'Previous day',
                         style: IconButton.styleFrom(
@@ -524,13 +532,21 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       ),
                       // Date label (tappable to open picker)
                       Expanded(
-                        child: GestureDetector(
+                        child: Semantics(
+                          button: true,
+                          label: 'Change date',
+                          value: dateLabel,
+                          excludeSemantics: true,
                           onTap: _pickDate,
-                          child: Text(
-                            compactDateLabel,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                          child: GestureDetector(
+                            onTap: _pickDate,
+                            child: Text(
+                              dateLabel,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                           ),
                         ),
@@ -538,7 +554,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       // Next day button
                       IconButton(
                         onPressed: () => setState(
-                            () => _date = _date.add(const Duration(days: 1)),),
+                            () => _date = shiftCalendarDays(_date, 1),),
                         icon: const Icon(Icons.chevron_right),
                         tooltip: 'Next day',
                         style: IconButton.styleFrom(
@@ -605,7 +621,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 if (!today.focusModeEnabled) ...[
                   // Helper text (muted)
                   Text(
-                    'Turn this on when feeling stuck or scattered.',
+                    'Turn this on when you feel stuck.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
@@ -624,6 +640,16 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                             );
                           },
                   ),
+                  if (mustWins.isEmpty) ...[
+                    Gap.h4,
+                    Text(
+                      'Add a Must-Win to start focus.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
                   Gap.h8,
                   // Secondary: Add a Must-Win
                   SizedBox(
@@ -1152,9 +1178,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             assistantClient: assistantClient,
             baseDate: _date,
           ),
-          icon: Icon(_assistantListening ? Icons.mic : Icons.auto_awesome),
-          label: const Text('AI'),
-          tooltip: _assistantListening ? 'Listening… tap to run now' : 'AI',
+          icon: Icon(_assistantListening ? Icons.mic : Icons.mic_none),
+          label: const Text('Voice'),
+          tooltip: _assistantListening
+              ? 'Listening. Tap to finish.'
+              : 'Add tasks by voice',
         ),
       ),
       body: _isCustomizingDashboard
@@ -1296,6 +1324,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               ? 'Added to Must‑Wins'
               : 'Added to Nice‑to‑Do',),
         ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyError(e))),
       );
     } finally {
       if (mounted) {
@@ -1756,6 +1789,24 @@ class _TaskRow extends StatelessWidget {
               ),
               PopupMenuButton<String>(
                 onSelected: (value) async {
+                  // Run a menu action. If it fails, show a friendly message
+                  // instead of an unhandled error.
+                  Future<bool> runOrShowError(
+                    Future<void> Function() action,
+                  ) async {
+                    try {
+                      await action();
+                      return true;
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(friendlyError(e))),
+                        );
+                      }
+                      return false;
+                    }
+                  }
+
                   switch (value) {
                     case 'progress':
                       final next = !task.inProgress;
@@ -1787,14 +1838,15 @@ class _TaskRow extends StatelessWidget {
                       onEditDetails(task);
                       break;
                     case 'edit':
-                      await onEdit(task.id, task.title);
+                      await runOrShowError(() => onEdit(task.id, task.title));
                       break;
                     case 'move':
-                      await onMove(task.id);
+                      await runOrShowError(() => onMove(task.id));
                       break;
                     case 'delete':
-                      await onDelete(task.id);
-                      if (context.mounted) {
+                      final deleted =
+                          await runOrShowError(() => onDelete(task.id));
+                      if (deleted && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('Deleted')),
                         );
@@ -2150,7 +2202,7 @@ class _ActiveFocusTimerCardState
           LinearProgressIndicator(value: progress),
           Gap.h8,
           Text(
-            'Ends at ${DateFormat.Hm().format(widget.timer.endsAt)}',
+            'Ends at ${DateFormat.jm().format(widget.timer.endsAt)}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

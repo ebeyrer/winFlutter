@@ -321,5 +321,9 @@ class _FakeNotificationService extends NotificationService {
   }) async {}
 
   @override
-  Future<void> scheduleMorningPrompt() async {}
+  Future<bool> scheduleDailyReminder({
+    required int hour,
+    required int minute,
+  }) async =>
+      true;
 }

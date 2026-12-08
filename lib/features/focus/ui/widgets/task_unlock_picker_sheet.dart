@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../ui/spacing.dart';
 import '../../../today/today_controller.dart';
 import '../../../today/today_models.dart';
+import '../../../../app/errors.dart';
 
 class TaskUnlockPickerSheetResult {
   const TaskUnlockPickerSheetResult(this.taskIds);
@@ -101,7 +102,7 @@ class _TaskUnlockPickerSheetState extends ConsumerState<TaskUnlockPickerSheet> {
       }
       if (mounted) setState(() {});
     } catch (e) {
-      _setInlineError('Failed to create task: $e');
+      _setInlineError(friendlyError(e));
     } finally {
       if (mounted) setState(() => _adding = false);
     }

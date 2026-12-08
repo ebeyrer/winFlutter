@@ -10,6 +10,7 @@ import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../spacing.dart';
+import '../../app/errors.dart';
 
 class ClownCamGateSheet extends StatefulWidget {
   const ClownCamGateSheet({super.key});
@@ -107,7 +108,7 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save clown cam photo: $e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
     } finally {
       if (mounted) {
@@ -301,7 +302,7 @@ class _CameraFrame extends StatelessWidget {
                         ),
                         Gap.h8,
                         Text(
-                          '$error',
+                          friendlyError(error!),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

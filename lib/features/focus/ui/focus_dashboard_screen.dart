@@ -32,6 +32,8 @@ import 'widgets/task_unlock_picker_sheet.dart';
 import '../../../ui/components/clown_cam_gate_sheet.dart';
 import '../../../ui/components/shame_delay_sheet.dart';
 import '../../social/ui/crew_picker_sheet.dart';
+import '../../../app/errors.dart';
+import '../../../ui/components/error_state.dart';
 
 class FocusDashboardScreen extends ConsumerStatefulWidget {
   const FocusDashboardScreen({super.key});
@@ -118,11 +120,11 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
                   }
 
                   if (active.hasError && session == null) {
-                    return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.s12),
-                        child: Text('Session error: ${active.error}'),
-                      ),
+                    return ErrorState(
+                      title: 'Couldn’t load your focus session',
+                      message: friendlyError(active.error!),
+                      onRetry: () =>
+                          ref.invalidate(activeFocusSessionProvider),
                     );
                   }
 
@@ -152,11 +154,10 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
                   return policies.when(
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
-                    error: (e, _) => Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.s12),
-                        child: Text('Failed to load policies: $e'),
-                      ),
+                    error: (e, _) => ErrorState(
+                      title: 'Couldn’t load policies',
+                      message: friendlyError(e),
+                      onRetry: () => ref.invalidate(focusPolicyListProvider),
                     ),
                     data: (items) => _StartSessionCard(
                       policies: items,
@@ -328,7 +329,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
         if (!widget.isEnding && widget.error != null) ...[
           Gap.h8,
           Text(
-            'Warning: ${widget.error}',
+            friendlyError(widget.error!),
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.error,
               fontWeight: FontWeight.w600,
@@ -362,13 +363,13 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Started ${DateFormat.Hm().format(session.startedAt)}',
+              'Started ${DateFormat.jm().format(session.startedAt)}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),
             Text(
-              'Ends ${DateFormat.Hm().format(session.plannedEndAt)}',
+              'Ends ${DateFormat.jm().format(session.plannedEndAt)}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -397,7 +398,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
               } catch (e) {
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Failed to update: $e')),
+                  SnackBar(content: Text(friendlyError(e))),
                 );
               }
             },
@@ -845,7 +846,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                 children: [
                   Text('Policy: ${policy.name}'),
                   Text(
-                      'Duration: ${duration.inMinutes} min (ends at ${DateFormat.Hm().format(endsAt)})',),
+                      '${duration.inMinutes} minutes, ends at ${DateFormat.jm().format(endsAt)}',),
                   const SizedBox(height: 16),
                   Text(
                     'The apps you selected to block will be restricted until your session ends.',
@@ -1055,7 +1056,7 @@ class _RemoteStartOnIPhoneCardState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to send remote command: $e')),
+          SnackBar(content: Text(friendlyError(e))),
         );
       }
     } finally {
@@ -1237,7 +1238,7 @@ class _RemoteStartOnIPhoneCardState
                   if (_lastCommandStatus != null && _lastCommandStatus!.isNotEmpty)
                     'status=${_lastCommandStatus!}',
                   if (_lastCommandCreatedAt != null)
-                    'at ${DateFormat.Hm().format(_lastCommandCreatedAt!)}',
+                    'at ${DateFormat.jm().format(_lastCommandCreatedAt!)}',
                   if ((_lastCommandError ?? '').trim().isNotEmpty)
                     'error=${_lastCommandError!.trim()}',
                 ].join(' • '),

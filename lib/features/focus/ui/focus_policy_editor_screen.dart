@@ -11,6 +11,7 @@ import '../../../ui/nav_shell.dart';
 import '../../../utils/iterable_extensions.dart';
 import '../focus_policy_controller.dart';
 import '../focus_providers.dart';
+import '../../../app/errors.dart';
 
 class FocusPolicyEditorScreen extends ConsumerStatefulWidget {
   const FocusPolicyEditorScreen({
@@ -48,7 +49,7 @@ class _FocusPolicyEditorScreenState
     final result = ref.read(focusPolicyListProvider);
     if (result.hasError) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to save policy: ${result.error}')),
+        SnackBar(content: Text(friendlyError(result.error!))),
       );
       return;
     }
@@ -124,10 +125,12 @@ class _FocusPolicyEditorScreenState
                       content: Text('Updated iOS blocked apps selection'),
                     ),
                   );
-                } catch (e) {
+                } catch (_) {
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Failed to open iOS app picker: $e')),
+                    const SnackBar(
+                      content: Text('Couldn’t open the app picker. Try again.'),
+                    ),
                   );
                 }
               },
@@ -185,12 +188,13 @@ class _FocusPolicyEditorScreenState
                                       'Updated iOS blocked apps selection',),
                                 ),
                               );
-                            } catch (e) {
+                            } catch (_) {
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content:
-                                      Text('Failed to open iOS app picker: $e'),
+                                const SnackBar(
+                                  content: Text(
+                                    'Couldn’t open the app picker. Try again.',
+                                  ),
                                 ),
                               );
                             }
