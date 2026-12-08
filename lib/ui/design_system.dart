@@ -1,4 +1,8 @@
-/// # Win the Year Design System
+/// # Win the Year Design System ("Scoreboard")
+///
+/// The tokens live in `lib/app/theme.dart` (`AppTokens`, `accentFor`,
+/// `themeFor`). The spec is
+/// `docs/superpowers/specs/2026-12-08-ui-modernize-design.md`.
 ///
 /// This file documents the design constraints enforced across the app.
 /// All UI code should follow these rules to maintain a human-crafted,
@@ -18,7 +22,7 @@ import 'package:flutter/material.dart';
 // =============================================================================
 // SPACING SCALE
 // =============================================================================
-/// Strict spacing scale: 4 / 8 / 12 / 16 / 24 only.
+/// Spacing scale: 4 / 8 / 12 / 16 / 24, and 32 between major sections.
 ///
 /// Usage:
 /// - `s4`: Inline spacing (icon-to-text, tight groups)
@@ -35,6 +39,7 @@ abstract final class DesignSpacing {
   static const double s12 = 12;
   static const double s16 = 16;
   static const double s24 = 24;
+  static const double s32 = 32;
 
   /// Screen edge padding (horizontal and vertical).
   static const double screenPadding = s16;
@@ -46,18 +51,22 @@ abstract final class DesignSpacing {
 // =============================================================================
 // CORNER RADII
 // =============================================================================
-/// Two radius levels only.
+/// Three radius levels only.
 ///
-/// - `small`: For pills, tags, buttons, chips (8px)
-/// - `medium`: For cards, containers, modals, inputs (12px)
+/// - `small`: For pills, tags, chips (8px)
+/// - `medium`: For buttons, cards, containers, inputs (12px)
+/// - `sheet`: For the top corners of bottom sheets and dialogs (20px)
 ///
-/// DO NOT use 16px or higher radii — they feel "AI-generated".
+/// Do not use other radii. Smaller items get a smaller radius.
 abstract final class DesignRadius {
   /// Tight radius for pills, tags, small interactive elements.
   static const double small = 8;
 
   /// Standard radius for cards, containers, modals.
   static const double medium = 12;
+
+  /// Top corners of bottom sheets and dialogs.
+  static const double sheet = 20;
 
   static BorderRadius get smallBorder => BorderRadius.circular(small);
   static BorderRadius get mediumBorder => BorderRadius.circular(medium);
@@ -68,7 +77,7 @@ abstract final class DesignRadius {
 // =============================================================================
 /// Two elevation levels only.
 ///
-/// - `none` (0): Default — most surfaces are flat
+/// - `none` (0): Default — most surfaces are flat, with a 1px hairline
 /// - `raised` (2): Cards that need to float (modals, popovers, FABs)
 ///
 /// Prefer flat design. Reserve elevation for truly floating elements.
@@ -135,7 +144,13 @@ abstract final class DesignAccessibility {
 ///
 /// ### Motion
 /// - Subtle and functional only (state changes, navigation)
-/// - No decorative animations or "delightful" micro-interactions
+/// - 200ms `easeOutCubic` (`kMotionShort`, `kMotionCurve` in theme.dart)
+/// - Respect `MediaQuery.disableAnimations` (reduce motion)
+/// - Haptics through `lib/ui/haptics.dart` only
+///
+/// ### Primary action
+/// - The primary CTA must show without a scroll on an iPhone SE.
+/// - Use `AppScaffold.bottomAction` or `PinnedActionBar` for it.
 abstract final class DesignLayout {
   // No constants needed; this class exists for documentation.
 }

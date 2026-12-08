@@ -103,6 +103,7 @@ class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
             ),
             Gap.h12,
             SegmentedButton<int>(
+              showSelectedIcon: false,
               segments: [
                 for (final m in allowed)
                   ButtonSegment<int>(value: m, label: Text('${m}m')),

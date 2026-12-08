@@ -103,8 +103,9 @@ class ErrorState extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(AppSpace.s16),
         decoration: BoxDecoration(
-          color: scheme.errorContainer.withOpacity(0.3),
+          color: scheme.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(kRadiusMedium),
+          border: Border.all(color: scheme.error.withValues(alpha: 0.5)),
         ),
         child: content,
       );

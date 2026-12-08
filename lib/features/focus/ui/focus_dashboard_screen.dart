@@ -607,6 +607,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
           ),
         Gap.h16,
         SegmentedButton<_StartSessionMode>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: _StartSessionMode.duration, label: Text('Duration')),
             ButtonSegment(value: _StartSessionMode.endAt, label: Text('End at')),
@@ -682,6 +683,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
         ),
         Gap.h8,
         SegmentedButton<_SessionPreset>(
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: _SessionPreset.zero, label: Text('0')),
             ButtonSegment(value: _SessionPreset.one, label: Text('1')),

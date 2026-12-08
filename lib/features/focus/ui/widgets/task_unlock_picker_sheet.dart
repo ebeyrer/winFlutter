@@ -233,6 +233,7 @@ class _TaskUnlockPickerSheetState extends ConsumerState<TaskUnlockPickerSheet> {
             ),
             Gap.h8,
             SegmentedButton<TodayTaskType>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(
                   value: TodayTaskType.mustWin,

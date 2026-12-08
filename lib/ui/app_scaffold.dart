@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/user_settings.dart';
+import 'components/pinned_action_bar.dart';
 import 'spacing.dart';
 
 /// Standard page wrapper:
@@ -19,6 +20,7 @@ class AppScaffold extends ConsumerWidget {
     this.actions,
     this.bottomNavigationBar,
     this.floatingActionButton,
+    this.bottomAction,
     this.maxWidth = 720,
   });
 
@@ -28,6 +30,12 @@ class AppScaffold extends ConsumerWidget {
   final List<Widget>? actions;
   final Widget? bottomNavigationBar;
   final Widget? floatingActionButton;
+
+  /// The primary action of the screen, pinned above the bottom edge.
+  ///
+  /// It shows without a scroll on a small phone. Do not use it together
+  /// with [bottomNavigationBar].
+  final Widget? bottomAction;
   final double maxWidth;
 
   /// The bottom padding for a scroll view below a floating action button.
@@ -89,7 +97,17 @@ class AppScaffold extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(title), actions: actions),
       floatingActionButton: floatingActionButton,
-      bottomNavigationBar: bottomNavigationBar,
+      bottomNavigationBar: bottomNavigationBar ??
+          (bottomAction == null
+              ? null
+              : PinnedActionBar(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxWidth),
+                      child: bottomAction,
+                    ),
+                  ),
+                )),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -98,8 +116,10 @@ class AppScaffold extends ConsumerWidget {
             child: oneHandEnabled
                 ? LayoutBuilder(
                     builder: (context, constraints) {
-                      final maxGutter = math.max(0.0,
-                          constraints.maxWidth - baseHorizontalPadding * 2,);
+                      final maxGutter = math.max(
+                        0.0,
+                        constraints.maxWidth - baseHorizontalPadding * 2,
+                      );
                       final gutterWidth = math.min(preferredGutter, maxGutter);
                       final opposingSideIsRight = hand == OneHandModeHand.left;
 
