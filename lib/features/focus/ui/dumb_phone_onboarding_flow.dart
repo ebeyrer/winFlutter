@@ -22,9 +22,13 @@ class DumbPhoneOnboardingFlow extends ConsumerStatefulWidget {
   const DumbPhoneOnboardingFlow({
     super.key,
     required this.initialPermissions,
+    this.showAppPickerStep,
   });
 
   final RestrictionPermissions initialPermissions;
+
+  /// Shows the "Choose apps" step. Null means: show it on iOS only.
+  final bool? showAppPickerStep;
 
   @override
   ConsumerState<DumbPhoneOnboardingFlow> createState() =>
@@ -38,8 +42,16 @@ class _DumbPhoneOnboardingFlowState
 
   // Track completion of optional steps
   bool _permissionsGranted = false;
+  bool _appsChosen = false;
 
-  static const _totalSteps = 3;
+  /// iOS blocks only the apps that the user picks in the Screen Time
+  /// picker. With no apps picked, a session cannot start. So iOS gets a
+  /// step for the picker.
+  bool get _needsAppPicker =>
+      widget.showAppPickerStep ??
+      (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
+
+  int get _totalSteps => _needsAppPicker ? 4 : 3;
 
   @override
   void initState() {
@@ -124,8 +136,17 @@ class _DumbPhoneOnboardingFlowState
                     },
                     onBack: _prevStep,
                   ),
+                  if (_needsAppPicker)
+                    _ChooseAppsStep(
+                      appsChosen: _appsChosen,
+                      onChosen: () => setState(() => _appsChosen = true),
+                      onNext: _nextStep,
+                      onBack: _prevStep,
+                    ),
                   _ReadyStep(
                     permissionsGranted: _permissionsGranted,
+                    showAppsChosen: _needsAppPicker,
+                    appsChosen: _appsChosen,
                     onComplete: _completeOnboarding,
                     onBack: _prevStep,
                   ),
@@ -374,15 +395,123 @@ class _PermissionsStep extends ConsumerWidget {
   }
 }
 
-/// Step 3: Ready to go!
+/// Step 3 (iOS): choose the apps to block.
+class _ChooseAppsStep extends ConsumerWidget {
+  const _ChooseAppsStep({
+    required this.appsChosen,
+    required this.onChosen,
+    required this.onNext,
+    required this.onBack,
+  });
+
+  final bool appsChosen;
+  final VoidCallback onChosen;
+  final VoidCallback onNext;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+
+    Future<void> openPicker() async {
+      await ref.read(restrictionEngineProvider).configureApps();
+      onChosen();
+    }
+
+    final Widget primary = appsChosen
+        ? FilledButton.icon(
+            onPressed: onNext,
+            icon: const Icon(Icons.arrow_forward),
+            label: const Text('Continue'),
+          )
+        : FilledButton.icon(
+            onPressed: openPicker,
+            icon: const Icon(Icons.apps),
+            label: const Text('Choose apps to block'),
+          );
+
+    return _StepContainer(
+      primary: primary,
+      secondary: Row(
+        children: [
+          Expanded(
+            child: TextButton.icon(
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('Back'),
+            ),
+          ),
+          Expanded(
+            child: appsChosen
+                ? TextButton(
+                    onPressed: openPicker,
+                    child: const Text('Change apps'),
+                  )
+                : TextButton(
+                    onPressed: onNext,
+                    child: const Text('Skip for now'),
+                  ),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Choose apps to block', style: theme.textTheme.titleLarge),
+          Gap.h8,
+          Text(
+            'Dumb Phone Mode blocks only the apps that you choose.',
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Gap.h24,
+          const _BenefitRow(
+            number: 1,
+            title: 'Open the picker',
+            description: 'Tap "Choose apps to block".',
+          ),
+          Gap.h16,
+          const _BenefitRow(
+            number: 2,
+            title: 'Select apps or categories',
+            description:
+                'For example, select Social and Games, or single apps.',
+          ),
+          Gap.h16,
+          const _BenefitRow(
+            number: 3,
+            title: 'Tap Done',
+            description: 'You can change the list later in Policies.',
+          ),
+          if (!appsChosen) ...[
+            Gap.h16,
+            const InfoBanner(
+              tone: InfoBannerTone.neutral,
+              title: 'This step is necessary',
+              message:
+                  'If you skip it, a session cannot start until you choose apps.',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Last step: Ready to go!
 class _ReadyStep extends ConsumerStatefulWidget {
   const _ReadyStep({
     required this.permissionsGranted,
+    required this.showAppsChosen,
+    required this.appsChosen,
     required this.onComplete,
     required this.onBack,
   });
 
   final bool permissionsGranted;
+  final bool showAppsChosen;
+  final bool appsChosen;
   final VoidCallback onComplete;
   final VoidCallback onBack;
 
@@ -453,6 +582,16 @@ class _ReadyStepState extends ConsumerState<_ReadyStep> {
                 ? 'App blocking is ready'
                 : 'Limited functionality without permissions',
           ),
+          if (widget.showAppsChosen) ...[
+            Gap.h12,
+            _ChecklistItem(
+              isComplete: widget.appsChosen,
+              title: 'Apps to block chosen',
+              subtitle: widget.appsChosen
+                  ? 'These apps lock during a session'
+                  : 'Choose apps before you start a session',
+            ),
+          ],
           Gap.h24,
           Card(
             margin: EdgeInsets.zero,
@@ -474,7 +613,9 @@ class _ReadyStepState extends ConsumerState<_ReadyStep> {
           ),
           Gap.h16,
           Text(
-            'Tap "Start focusing" to create your default focus policy. Then go to Focus → Policies and choose the apps to block.',
+            widget.showAppsChosen
+                ? 'You can change the apps to block at any time in Focus → Policies.'
+                : 'Tap "Start focusing" to create your default focus policy. Then go to Focus → Policies and choose the apps to block.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

@@ -77,6 +77,12 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     await endSession(reason: FocusSessionEndReason.completed);
   }
 
+  /// The error of the last failed [startSession] call, or null.
+  ///
+  /// The UI reads this after [startSession] returns false, for example to
+  /// open the app picker on [NoBlockedAppsSelectedException].
+  Object? lastStartError;
+
   /// Returns true if the session started successfully.
   ///
   /// This allows UI flows (like post-start navigation) to remain predictable:
@@ -99,6 +105,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     final active = state.valueOrNull;
     if (active != null && active.isActive) return false;
 
+    lastStartError = null;
     state = const AsyncLoading();
     try {
       final policy = await _policies.getPolicy(policyId);
@@ -165,7 +172,14 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
       } catch (_) {
         // ignore
       }
-      state = AsyncError(e, st);
+      lastStartError = e;
+      if (e is NoBlockedAppsSelectedException) {
+        // This is a setup step, not a broken session. Keep the start card
+        // on screen. The UI asks the user to choose the apps.
+        state = const AsyncData(null);
+      } else {
+        state = AsyncError(e, st);
+      }
       return false;
     }
   }

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../platform/restriction_engine/restriction_engine.dart'
+    show NoBlockedAppsSelectedException;
 import '../ui/spacing.dart';
 
 /// Generic copy that is safe to show to users in release builds.
@@ -61,6 +63,10 @@ String friendlyError(Object error, {bool? debug}) {
   final isDebug = debug ?? kDebugMode;
 
   if (isNetworkError(error)) return kOfflineErrorMessage;
+
+  if (error is NoBlockedAppsSelectedException) {
+    return NoBlockedAppsSelectedException.userMessage;
+  }
 
   if (error is StateError) {
     final msg = error.message.toString().trim();

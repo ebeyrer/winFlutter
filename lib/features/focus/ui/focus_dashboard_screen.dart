@@ -14,6 +14,8 @@ import '../../../domain/focus/focus_policy.dart';
 import '../../../domain/focus/focus_friction.dart';
 import '../../../app/theme.dart';
 import '../../../app/user_settings.dart';
+import '../../../platform/restriction_engine/restriction_engine.dart'
+    show NoBlockedAppsSelectedException;
 import '../../../ui/app_scaffold.dart';
 import '../../../ui/spacing.dart';
 import '../../../ui/components/w_drop_celebration_overlay.dart';
@@ -26,6 +28,7 @@ import '../focus_session_controller.dart';
 import '../focus_ticker_provider.dart';
 import '../w_celebration_decider.dart';
 import '../task_unlock/active_session_task_unlock_controller.dart';
+import 'choose_blocked_apps_dialog.dart';
 import 'widgets/hold_to_confirm_button.dart';
 import 'widgets/task_unlock_picker_sheet.dart';
 import '../../../ui/components/clown_cam_gate_sheet.dart';
@@ -769,7 +772,16 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                               : null,
                           frictionOverride: presetFriction,
                         );
-                        if (!started) return;
+                        if (!started) {
+                          final error = ref
+                              .read(activeFocusSessionProvider.notifier)
+                              .lastStartError;
+                          if (error is NoBlockedAppsSelectedException &&
+                              context.mounted) {
+                            await showChooseBlockedAppsDialog(context, ref);
+                          }
+                          return;
+                        }
                         if (!context.mounted) return;
 
                         final session =

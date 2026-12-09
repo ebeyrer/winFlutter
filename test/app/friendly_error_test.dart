@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:win_flutter/app/errors.dart';
+import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
 
 void main() {
   // Words that must never reach users in release builds.
@@ -15,6 +16,13 @@ void main() {
   String release(Object e) => friendlyError(e, debug: false);
 
   group('friendlyError in release builds', () {
+    test('tells the user to choose apps when none are selected', () {
+      expect(
+        release(const NoBlockedAppsSelectedException()),
+        NoBlockedAppsSelectedException.userMessage,
+      );
+    });
+
     test('maps network, socket and timeout errors to offline copy', () {
       expect(
         release(const SocketException('Failed host lookup')),

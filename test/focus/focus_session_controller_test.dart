@@ -21,6 +21,48 @@ import 'package:win_flutter/platform/notifications/notification_service.dart';
 import '../social/fake_social_repository.dart';
 
 void main() {
+  test('no_apps_selected_keeps_the_start_card_and_records_the_error',
+      () async {
+    final policies = _MemPolicyRepo();
+    final engine = _FakeEngine()
+      ..startError = const NoBlockedAppsSelectedException();
+    await policies.upsertPolicy(
+      FocusPolicy(
+        id: 'p1',
+        name: 'Policy',
+        allowedApps: const [],
+        friction: FocusFrictionSettings.defaults,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        focusPolicyRepositoryProvider.overrideWithValue(policies),
+        focusSessionRepositoryProvider.overrideWithValue(_MemSessionRepo()),
+        restrictionEngineProvider.overrideWithValue(engine),
+        notificationServiceProvider
+            .overrideWithValue(_FakeNotificationService()),
+        crewSessionServiceProvider
+            .overrideWithValue(_FakeCrewSessionService()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(activeFocusSessionProvider.future);
+
+    final notifier = container.read(activeFocusSessionProvider.notifier);
+    final started = await notifier.startSession(
+      policyId: 'p1',
+      duration: const Duration(minutes: 5),
+    );
+
+    expect(started, isFalse);
+    expect(notifier.lastStartError, isA<NoBlockedAppsSelectedException>());
+    final state = container.read(activeFocusSessionProvider);
+    expect(state.hasError, isFalse);
+    expect(state.valueOrNull, isNull);
+  });
+
   test('startSession persists active and endSession moves it to history',
       () async {
     final policies = _MemPolicyRepo();
@@ -305,6 +347,7 @@ class _MemSessionRepo implements FocusSessionRepository {
 
 class _FakeEngine implements RestrictionEngine {
   bool started = false;
+  Object? startError;
   bool ended = false;
 
   @override
@@ -347,6 +390,8 @@ class _FakeEngine implements RestrictionEngine {
     required List<AppIdentifier> allowedApps,
     required FocusFrictionSettings friction,
   }) async {
+    final error = startError;
+    if (error != null) throw error;
     started = true;
   }
 }

@@ -87,6 +87,11 @@ class MethodChannelRestrictionEngine implements RestrictionEngine {
             allowedApps.map((a) => a.toJson()).toList(growable: false),
         'friction': friction.toJson(),
       });
+    } on PlatformException catch (e) {
+      if (e.code == 'NO_SELECTION') {
+        throw const NoBlockedAppsSelectedException();
+      }
+      rethrow;
     } on MissingPluginException {
       // No-op.
     }

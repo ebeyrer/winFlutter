@@ -15,6 +15,20 @@ class RestrictionPermissions {
   final String platformDetails;
 }
 
+/// The user has not chosen any apps to block, so a session cannot start.
+///
+/// iOS throws this when the Screen Time app selection is empty. The UI
+/// tells the user to open the app picker.
+class NoBlockedAppsSelectedException implements Exception {
+  const NoBlockedAppsSelectedException();
+
+  static const String userMessage =
+      'Choose the apps to block before you start a session.';
+
+  @override
+  String toString() => 'NoBlockedAppsSelectedException: $userMessage';
+}
+
 /// Abstraction over platform restrictions enforcement.
 ///
 /// iOS: Screen Time APIs (FamilyControls / ManagedSettings / DeviceActivity)
