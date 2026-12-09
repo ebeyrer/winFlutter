@@ -131,41 +131,28 @@ class SettingsScreen extends ConsumerWidget {
     return AppScaffold(
       title: 'Settings',
       children: [
-        // -- Account Section --
-        const SectionHeader(title: 'Account'),
+        // -- Signed-in identity --
+        // Show who is signed in at the top. The account actions are at the
+        // bottom of the page, away from the settings that people use often.
+        Gap.h8,
         _Group(
           children: [
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Email'),
-              subtitle: Text(
+              leading: CircleAvatar(
+                backgroundColor: scheme.primaryContainer,
+                foregroundColor: scheme.onPrimaryContainer,
+                child: const Icon(Icons.person_outline),
+              ),
+              title: Text(
                 auth?.email ?? (auth?.isDemo == true ? 'demo@local' : '—'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                auth?.isDemo == true ? 'Demo account' : 'Signed in',
               ),
             ),
-            if (auth?.isDemo != true && client != null) ...[
-              const Divider(),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Log out'),
-                subtitle: const Text('Sign out on this phone'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _confirmAndSignOut(
-                  context,
-                  enabled: auth?.isDemo != true,
-                  service: ref.read(signOutServiceProvider),
-                ),
-              ),
-              const Divider(),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  'Delete account',
-                  style: TextStyle(color: scheme.error),
-                ),
-                subtitle: const Text('Remove your account and all of its data'),
-                onTap: () => DeleteAccountSheet.show(context),
-              ),
-            ],
           ],
         ),
 
@@ -255,18 +242,20 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
             Gap.h8,
-            FitSegments(child: SegmentedButton<ThemeMode>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: ThemeMode.system, label: Text('System')),
-                ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-                ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
-              ],
-              selected: {themeSettings.themeMode},
-              onSelectionChanged: (set) => ref
-                  .read(themeControllerProvider.notifier)
-                  .setThemeMode(set.first),
-            ),),
+            FitSegments(
+              child: SegmentedButton<ThemeMode>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: ThemeMode.system, label: Text('System')),
+                  ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+                  ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                ],
+                selected: {themeSettings.themeMode},
+                onSelectionChanged: (set) => ref
+                    .read(themeControllerProvider.notifier)
+                    .setThemeMode(set.first),
+              ),
+            ),
             Gap.h16,
             Text(
               'Color',
@@ -294,8 +283,8 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
 
-        // -- About --
-        const SectionHeader(title: 'About'),
+        // -- Help and legal --
+        const SectionHeader(title: 'Help & legal'),
         _Group(
           children: [
             ListTile(
@@ -369,27 +358,79 @@ class SettingsScreen extends ConsumerWidget {
             ),
             if (userSettings.oneHandModeEnabled) ...[
               Gap.h8,
-              FitSegments(child: SegmentedButton<OneHandModeHand>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(
-                    value: OneHandModeHand.left,
-                    label: Text('Left hand'),
-                  ),
-                  ButtonSegment(
-                    value: OneHandModeHand.right,
-                    label: Text('Right hand'),
-                  ),
-                ],
-                selected: {userSettings.oneHandModeHand},
-                onSelectionChanged: (set) => ref
-                    .read(userSettingsControllerProvider.notifier)
-                    .setOneHandModeHand(set.first),
-              ),),
+              FitSegments(
+                child: SegmentedButton<OneHandModeHand>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: OneHandModeHand.left,
+                      label: Text('Left hand'),
+                    ),
+                    ButtonSegment(
+                      value: OneHandModeHand.right,
+                      label: Text('Right hand'),
+                    ),
+                  ],
+                  selected: {userSettings.oneHandModeHand},
+                  onSelectionChanged: (set) => ref
+                      .read(userSettingsControllerProvider.notifier)
+                      .setOneHandModeHand(set.first),
+                ),
+              ),
             ],
             Gap.h8,
           ],
         ),
+
+        // -- Account actions --
+        // Log out and delete account go last, by convention. Delete
+        // account is in its own group so that a tap on it is not an
+        // accident.
+        if (auth?.isDemo != true && client != null) ...[
+          const SectionHeader(title: 'Account'),
+          _Group(
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.logout),
+                title: const Text('Log out'),
+                onTap: () => _confirmAndSignOut(
+                  context,
+                  enabled: auth?.isDemo != true,
+                  service: ref.read(signOutServiceProvider),
+                ),
+              ),
+            ],
+          ),
+          Gap.h24,
+          _Group(
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.delete_outline, color: scheme.error),
+                title: Text(
+                  'Delete account',
+                  style: TextStyle(color: scheme.error),
+                ),
+                onTap: () => DeleteAccountSheet.show(context),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(
+              top: AppSpace.s8,
+              left: AppSpace.s16,
+              right: AppSpace.s16,
+            ),
+            child: Text(
+              'This permanently removes your account and all of its data. '
+              'You can’t undo it.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
 
         Gap.h24,
       ],
