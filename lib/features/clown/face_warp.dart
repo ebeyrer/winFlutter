@@ -7,26 +7,6 @@ import 'package:flutter/rendering.dart';
 
 import 'face_geometry.dart';
 
-/// The filters of the clown cam.
-enum CameraFilter {
-  /// The flat clown mask (see ClownMaskPainter). It does not change the face.
-  clown('Clown', null),
-
-  /// Large eyes. The image around each eye is magnified.
-  bigEyes('Big eyes', FaceWarp(eyeScale: 0.85)),
-
-  /// Very large eyes and a narrow lower face.
-  alien('Alien', FaceWarp(eyeScale: 1.2, slim: 0.22));
-
-  const CameraFilter(this.label, this.warp);
-
-  /// The text in the filter picker.
-  final String label;
-
-  /// The face warp of the filter. Null if the filter does not warp the face.
-  final FaceWarp? warp;
-}
-
 /// The values of a face warp (a morph of the face shape).
 ///
 /// The warp moves the points of a mesh that covers the image. The mesh then

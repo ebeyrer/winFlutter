@@ -24,14 +24,19 @@ class ClownMaskPainter extends CustomPainter {
     this.caption,
     this.captionStyle,
     this.showMask = true,
+    this.eyeSize = 1.0,
   });
 
   final FaceGeometry? face;
   final bool mirror;
   final String? caption;
 
-  /// If false, the painter paints the caption only (for the warp filters).
+  /// If false, the painter paints the caption only.
   final bool showMask;
+
+  /// The size of the eye diamonds and their holes. Use a value more than 1
+  /// when a warp makes the eyes larger.
+  final double eyeSize;
 
   /// The base style of the caption. The painter uses its font family only.
   final TextStyle? captionStyle;
@@ -128,6 +133,7 @@ class ClownMaskPainter extends CustomPainter {
     // Eye diamonds with a hole so that the real eye shows.
     for (final eye in [eyeA, eyeB]) {
       _withLocal(canvas, eye, angle, () {
+        canvas.scale(eyeSize);
         final path = Path()
           ..fillType = PathFillType.evenOdd
           ..moveTo(0, -s * 0.5)
@@ -249,5 +255,6 @@ class ClownMaskPainter extends CustomPainter {
       oldDelegate.caption != caption ||
       oldDelegate.mirror != mirror ||
       oldDelegate.showMask != showMask ||
+      oldDelegate.eyeSize != eyeSize ||
       oldDelegate.captionStyle != captionStyle;
 }
