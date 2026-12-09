@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:win_flutter/app/errors.dart';
 import 'package:win_flutter/app/theme.dart' show sharedPreferencesProvider;
 import 'package:win_flutter/data/focus/focus_policy_repository.dart';
 import 'package:win_flutter/data/focus/focus_session_repository.dart';
@@ -21,6 +23,98 @@ import 'package:win_flutter/platform/notifications/notification_service.dart';
 import '../social/fake_social_repository.dart';
 
 void main() {
+  test('start_without_blocked_apps_keeps_the_start_card_and_explains',
+      () async {
+    final policies = _MemPolicyRepo();
+    final engine = _FakeEngine()
+      ..startError = PlatformException(
+        code: 'NO_SELECTION',
+        message: 'No blocked apps selected. Call configureApps first.',
+      );
+    await policies.upsertPolicy(
+      FocusPolicy(
+        id: 'p1',
+        name: 'Policy',
+        allowedApps: const [],
+        friction: FocusFrictionSettings.defaults,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        focusPolicyRepositoryProvider.overrideWithValue(policies),
+        focusSessionRepositoryProvider.overrideWithValue(_MemSessionRepo()),
+        restrictionEngineProvider.overrideWithValue(engine),
+        notificationServiceProvider
+            .overrideWithValue(_FakeNotificationService()),
+        crewSessionServiceProvider
+            .overrideWithValue(_FakeCrewSessionService()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(activeFocusSessionProvider.future);
+
+    final started =
+        await container.read(activeFocusSessionProvider.notifier).startSession(
+              policyId: 'p1',
+              duration: const Duration(minutes: 25),
+            );
+
+    expect(started, isFalse);
+    // The failure is not a load failure: the dashboard still shows Start.
+    final state = container.read(activeFocusSessionProvider);
+    expect(state.hasError, isFalse);
+    expect(state.valueOrNull, isNull);
+    final error = container.read(focusStartErrorProvider);
+    expect(error, isNotNull);
+    expect(friendlyError(error!, debug: false), kNoBlockedAppsMessage);
+  });
+
+  test('a_new_start_clears_the_old_start_error', () async {
+    final policies = _MemPolicyRepo();
+    final engine = _FakeEngine()
+      ..startError = PlatformException(code: 'NO_SELECTION');
+    await policies.upsertPolicy(
+      FocusPolicy(
+        id: 'p1',
+        name: 'Policy',
+        allowedApps: const [],
+        friction: FocusFrictionSettings.defaults,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        focusPolicyRepositoryProvider.overrideWithValue(policies),
+        focusSessionRepositoryProvider.overrideWithValue(_MemSessionRepo()),
+        restrictionEngineProvider.overrideWithValue(engine),
+        notificationServiceProvider
+            .overrideWithValue(_FakeNotificationService()),
+        crewSessionServiceProvider
+            .overrideWithValue(_FakeCrewSessionService()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(activeFocusSessionProvider.future);
+    final notifier = container.read(activeFocusSessionProvider.notifier);
+    await notifier.startSession(
+      policyId: 'p1',
+      duration: const Duration(minutes: 25),
+    );
+    expect(container.read(focusStartErrorProvider), isNotNull);
+
+    engine.startError = null;
+    final started = await notifier.startSession(
+      policyId: 'p1',
+      duration: const Duration(minutes: 25),
+    );
+
+    expect(started, isTrue);
+    expect(container.read(focusStartErrorProvider), isNull);
+  });
+
   test('startSession persists active and endSession moves it to history',
       () async {
     final policies = _MemPolicyRepo();
@@ -305,6 +399,7 @@ class _MemSessionRepo implements FocusSessionRepository {
 
 class _FakeEngine implements RestrictionEngine {
   bool started = false;
+  Object? startError;
   bool ended = false;
 
   @override
@@ -347,6 +442,7 @@ class _FakeEngine implements RestrictionEngine {
     required List<AppIdentifier> allowedApps,
     required FocusFrictionSettings friction,
   }) async {
+    if (startError case final e?) throw e;
     started = true;
   }
 }

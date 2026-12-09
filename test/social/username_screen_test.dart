@@ -75,6 +75,38 @@ Finder get _usernameField => find.byKey(const Key('username_field'));
 Finder get _saveButton => find.widgetWithText(FilledButton, 'Save');
 
 void main() {
+  testWidgets('not_now_leaves_a_root_username_screen', (tester) async {
+    final router = GoRouter(
+      initialLocation: '/social/username',
+      routes: [
+        GoRoute(
+          path: '/today',
+          builder: (_, __) => const Scaffold(body: Text('today page')),
+        ),
+        GoRoute(
+          path: '/social/username',
+          builder: (_, __) => const UsernameScreen(),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          socialRepositoryProvider.overrideWithValue(FakeSocialRepository()),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final notNow = find.widgetWithText(TextButton, 'Not now');
+    expect(notNow, findsOneWidget);
+    await tester.tap(notNow);
+    await tester.pumpAndSettle();
+
+    expect(find.text('today page'), findsOneWidget);
+  });
+
   testWidgets('rejects_invalid_username', (tester) async {
     await _pump(tester, FakeSocialRepository());
 

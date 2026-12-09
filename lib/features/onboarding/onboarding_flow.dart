@@ -40,6 +40,8 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   }
 
   void _goTo(int step) {
+    // The next step has no text field. Close the keyboard of this step.
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _step = step);
     _pages.animateToPage(
       step,

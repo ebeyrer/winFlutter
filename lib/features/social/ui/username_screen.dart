@@ -9,7 +9,6 @@ import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/components/info_banner.dart';
 import '../../../ui/spacing.dart';
-import '../../../ui/components/root_close_button.dart';
 import '../../auth/apple_sign_in.dart';
 
 /// The copy for a user with an Apple "Hide My Email" address.
@@ -150,8 +149,17 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: rootCloseButton(context),
         title: const Text('Choose a username'),
+        actions: [
+          // From the onboarding, this screen is the only route (context.go).
+          // "Not now" lets the user skip the username and go to Today.
+          if (!Navigator.of(context).canPop() &&
+              GoRouter.maybeOf(context) != null)
+            TextButton(
+              onPressed: _saving ? null : () => context.go('/today'),
+              child: const Text('Not now'),
+            ),
+        ],
       ),
       body: SafeArea(
         child: ListView(

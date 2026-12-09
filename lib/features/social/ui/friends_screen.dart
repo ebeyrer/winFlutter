@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
 
 import '../../../app/env.dart';
 import '../../../data/social/social_models.dart';
@@ -16,7 +16,6 @@ import '../../../ui/spacing.dart';
 import '../../score/score_providers.dart';
 import '../contacts_reader.dart';
 import 'user_profile_sheet.dart';
-import '../../../ui/components/root_close_button.dart';
 
 /// Returns the invite link for [username].
 ///
@@ -316,15 +315,28 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         final byStreak = (streaks[b.other.userId] ?? 0)
             .compareTo(streaks[a.other.userId] ?? 0);
         if (byStreak != 0) return byStreak;
-        return a.other.label.toLowerCase().compareTo(b.other.label.toLowerCase());
+        return a.other.label
+            .toLowerCase()
+            .compareTo(b.other.label.toLowerCase());
       });
     final nothing = incoming.isEmpty && outgoing.isEmpty && friends.isEmpty;
     final searchActive =
         _searchController.text.trim().length >= _minSearchLength;
 
+    // After the onboarding, this screen is the only route (context.go), so it
+    // has no back button and no tab bar. "Done" goes to Today.
+    final isRoot = !Navigator.of(context).canPop();
+    final showDone = isRoot && GoRouter.maybeOf(context) != null;
+
     return AppScaffold(
-      leading: rootCloseButton(context),
       title: 'Friends',
+      actions: [
+        if (showDone)
+          TextButton(
+            onPressed: () => context.go('/today'),
+            child: const Text('Done'),
+          ),
+      ],
       children: [
         TextField(
           key: const Key('friend_search_field'),
