@@ -3,12 +3,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../domain/focus/app_identifier.dart';
 import '../../../domain/focus/focus_friction.dart';
 import '../../../domain/focus/focus_policy.dart';
 import '../../../ui/app_scaffold.dart';
+import '../../../ui/components/reachability_fab_cluster.dart';
+import '../../../utils/iterable_extensions.dart';
 import '../focus_policy_controller.dart';
 import '../focus_providers.dart';
+import '../../../app/errors.dart';
+import '../../../ui/spacing.dart';
 
 class FocusPolicyEditorScreen extends ConsumerStatefulWidget {
   const FocusPolicyEditorScreen({
@@ -30,6 +33,36 @@ class _FocusPolicyEditorScreenState
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   FocusPolicy? _policy;
+
+  Future<void> _savePolicy({
+    required FocusPolicy policy,
+  }) async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final updated = policy.copyWith(
+      name: _name.text.trim(),
+      updatedAt: DateTime.now(),
+    );
+    final controller = ref.read(focusPolicyListProvider.notifier);
+    await controller.upsert(updated);
+    if (!mounted) return;
+
+    final result = ref.read(focusPolicyListProvider);
+    if (result.hasError) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyError(result.error!))),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Policy saved')),
+    );
+
+    if (widget.closeOnSave) {
+      if (!context.mounted) return;
+      context.go('/focus/policies');
+    }
+  }
 
   @override
   void initState() {
@@ -72,36 +105,45 @@ class _FocusPolicyEditorScreenState
       actions: [
         IconButton(
           tooltip: 'Save',
-          onPressed: () async {
-            if (!(_formKey.currentState?.validate() ?? false)) return;
-            final updated = policy.copyWith(
-              name: _name.text.trim(),
-              updatedAt: DateTime.now(),
-            );
-            final controller = ref.read(focusPolicyListProvider.notifier);
-            await controller.upsert(updated);
-            if (!context.mounted) return;
-
-            final result = ref.read(focusPolicyListProvider);
-            if (result.hasError) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                    content: Text('Failed to save policy: ${result.error}')),
-              );
-              return;
-            }
-
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Policy saved')),
-            );
-
-            if (widget.closeOnSave) {
-              context.go('/focus/policies');
-            }
-          },
+          onPressed: () => _savePolicy(policy: policy),
           icon: const Icon(Icons.save),
         ),
       ],
+      floatingActionButton: ReachabilityFabCluster(
+        actions: [
+          if (isIOS)
+            ReachabilityFabAction(
+              icon: Icons.apps,
+              tooltip: 'Choose apps (iOS)',
+              onPressed: () async {
+                try {
+                  await engine.configureApps();
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Updated iOS blocked apps selection'),
+                    ),
+                  );
+                } catch (_) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Couldn’t open the app picker. Try again.'),
+                    ),
+                  );
+                }
+              },
+              semanticLabel: 'Choose apps to block on iOS',
+            ),
+          ReachabilityFabAction(
+            icon: Icons.save,
+            tooltip: 'Save',
+            label: 'Save',
+            isPrimary: true,
+            onPressed: () => _savePolicy(policy: policy),
+          ),
+        ],
+      ),
       children: [
         Form(
           key: _formKey,
@@ -115,11 +157,6 @@ class _FocusPolicyEditorScreenState
                   if (t.isEmpty) return 'Name is required';
                   return null;
                 },
-              ),
-              const SizedBox(height: 12),
-              _AllowedAppsEditor(
-                policy: policy,
-                onChanged: (p) => setState(() => _policy = p),
               ),
               if (isIOS) ...[
                 const SizedBox(height: 12),
@@ -135,11 +172,10 @@ class _FocusPolicyEditorScreenState
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'On iOS, app blocking requires Apple’s Screen Time picker to select apps to block. '
-                          'The “Allowed apps” list above is primarily used for Android.',
+                          'On iOS, app blocking requires Apple\'s Screen Time picker to select apps to block.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: AppSpace.s12),
                         FilledButton.icon(
                           onPressed: () async {
                             try {
@@ -148,15 +184,16 @@ class _FocusPolicyEditorScreenState
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                      'Updated iOS blocked apps selection'),
+                                      'Updated iOS blocked apps selection',),
                                 ),
                               );
-                            } catch (e) {
+                            } catch (_) {
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content:
-                                      Text('Failed to open iOS app picker: $e'),
+                                const SnackBar(
+                                  content: Text(
+                                    'Couldn’t open the app picker. Try again.',
+                                  ),
                                 ),
                               );
                             }
@@ -181,7 +218,7 @@ class _FocusPolicyEditorScreenState
                   padding: const EdgeInsets.all(12),
                   child: Text(
                     isIOS
-                        ? 'iOS note: allowlisting is limited by Screen Time APIs. We may need to model a “blocked apps” selection in the iOS engine.'
+                        ? 'iOS note: allowlisting is limited by Screen Time APIs. We may need to model a "blocked apps" selection in the iOS engine.'
                         : 'Android note: enforcement uses an AccessibilityService and cannot be 100% foolproof on all OEMs.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
@@ -192,125 +229,6 @@ class _FocusPolicyEditorScreenState
         ),
       ],
     );
-  }
-}
-
-class _AllowedAppsEditor extends StatelessWidget {
-  const _AllowedAppsEditor({required this.policy, required this.onChanged});
-
-  final FocusPolicy policy;
-  final ValueChanged<FocusPolicy> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Allowed apps',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final a in policy.allowedApps)
-                  InputChip(
-                    label: Text(a.displayName ?? a.id),
-                    onDeleted: () {
-                      onChanged(
-                        policy.copyWith(
-                          allowedApps: policy.allowedApps
-                              .where((x) =>
-                                  x.id != a.id || x.platform != a.platform)
-                              .toList(growable: false),
-                        ),
-                      );
-                    },
-                  ),
-                ActionChip(
-                  label: const Text('Add app id…'),
-                  avatar: const Icon(Icons.add),
-                  onPressed: () async {
-                    final added = await _promptAddApp(context);
-                    if (added == null) return;
-                    onChanged(
-                      policy.copyWith(
-                        allowedApps: [...policy.allowedApps, added],
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isIOS
-                  ? 'Enter an iOS bundle id (e.g. com.apple.Maps).'
-                  : 'Enter an Android package name (e.g. com.google.android.youtube).',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static Future<AppIdentifier?> _promptAddApp(BuildContext context) async {
-    final id = TextEditingController();
-    final name = TextEditingController();
-    final platform = (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
-        ? AppPlatform.ios
-        : AppPlatform.android;
-    try {
-      final ok = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('Add allowed app'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: id,
-                    decoration: const InputDecoration(labelText: 'App id'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: name,
-                    decoration: const InputDecoration(
-                        labelText: 'Display name (optional)'),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Add'),
-                ),
-              ],
-            ),
-          ) ??
-          false;
-      if (!ok) return null;
-      final raw = id.text.trim();
-      if (raw.isEmpty) return null;
-      final dn = name.text.trim();
-      return AppIdentifier(
-        platform: platform,
-        id: raw,
-        displayName: dn.isEmpty ? null : dn,
-      );
-    } finally {
-      id.dispose();
-      name.dispose();
-    }
   }
 }
 
@@ -388,7 +306,7 @@ class _FrictionEditorState extends State<_FrictionEditor> {
               max: 10,
               onChanged: (v) {
                 setState(
-                    () => _f = _f.copyWith(maxEmergencyUnlocksPerSession: v));
+                    () => _f = _f.copyWith(maxEmergencyUnlocksPerSession: v),);
                 widget.onChanged(_f);
               },
             ),
@@ -431,8 +349,4 @@ class _NumberRow extends StatelessWidget {
       ],
     );
   }
-}
-
-extension<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }

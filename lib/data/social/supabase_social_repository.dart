@@ -1,0 +1,405 @@
+import 'dart:typed_data';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../features/social/clown_photo_store.dart';
+import 'social_models.dart';
+import 'social_repository.dart';
+
+class SupabaseSocialRepository implements SocialRepository {
+  SupabaseSocialRepository(this._client);
+
+  final SupabaseClient _client;
+
+  static const _profileColumns =
+      'user_id,username,display_name,discoverable_by_email';
+  static const _photoBucket = 'clown-photos';
+  static const _alertLimit = 50;
+
+  String? get _userIdOrNull => _client.auth.currentSession?.user.id;
+
+  String _requireUserId() {
+    final uid = _userIdOrNull;
+    if (uid == null || uid.isEmpty) {
+      throw const AuthException('Not signed in');
+    }
+    return uid;
+  }
+
+  List<Map<String, dynamic>> _rows(Object? data) =>
+      (data as List).cast<Map<String, dynamic>>();
+
+  /// Loads the profiles for [ids]. The result maps user id to profile.
+  Future<Map<String, Profile>> _profilesByIds(Iterable<String> ids) async {
+    final unique = ids.toSet().toList();
+    if (unique.isEmpty) return {};
+    final data = await _client
+        .from('profiles')
+        .select(_profileColumns)
+        .inFilter('user_id', unique);
+    return {
+      for (final row in _rows(data))
+        row['user_id'] as String: Profile.fromJson(row),
+    };
+  }
+
+  @override
+  Future<Profile?> myProfile() async {
+    final uid = _userIdOrNull;
+    if (uid == null || uid.isEmpty) return null;
+    final row = await _client
+        .from('profiles')
+        .select(_profileColumns)
+        .eq('user_id', uid)
+        .maybeSingle();
+    return row == null ? null : Profile.fromJson(row);
+  }
+
+  @override
+  Future<Profile> claimUsername(String username, {String? displayName}) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>(
+      'claim_username',
+      params: {
+        'p_username': username,
+        'p_display_name': displayName,
+      },
+    );
+    return Profile.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<void> setDiscoverable(bool value) async {
+    final uid = _requireUserId();
+    await _client
+        .from('profiles')
+        .update({'discoverable_by_email': value}).eq('user_id', uid);
+  }
+
+  @override
+  Future<List<Profile>> search(String query) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>(
+      'search_profiles',
+      params: {
+        'p_query': query,
+      },
+    );
+    return _rows(data).map(Profile.fromJson).toList();
+  }
+
+  @override
+  Future<Profile?> profileByUsername(String username) async {
+    _requireUserId();
+    final row = await _client
+        .from('profiles')
+        .select(_profileColumns)
+        .eq('username', username.trim().toLowerCase())
+        .maybeSingle();
+    return row == null ? null : Profile.fromJson(row);
+  }
+
+  @override
+  Future<List<FriendEdge>> friendEdges() async {
+    final me = _requireUserId();
+    final data = await _client
+        .from('friendships')
+        .select('id,requester_id,addressee_id,status,requester_cancelled')
+        .order('created_at', ascending: false);
+    final rows = _rows(data).where((r) {
+      // A decline stays silent for the requester. The addressee does not see it.
+      // A declined request that the requester cancelled is not visible.
+      final declined = r['status'] == 'declined';
+      if (declined && r['addressee_id'] == me) return false;
+      return !(declined && r['requester_cancelled'] == true);
+    }).toList();
+    final profiles = await _profilesByIds(
+      rows.map(
+        (r) => (r['requester_id'] == me ? r['addressee_id'] : r['requester_id'])
+            as String,
+      ),
+    );
+    final edges = <FriendEdge>[];
+    for (final r in rows) {
+      final incoming = r['addressee_id'] == me;
+      final otherId =
+          (incoming ? r['requester_id'] : r['addressee_id']) as String;
+      final other = profiles[otherId];
+      if (other == null) continue;
+      var status = FriendStatus.values.byName(r['status'] as String);
+      if (status == FriendStatus.declined) status = FriendStatus.pending;
+      edges.add(
+        FriendEdge(
+          id: r['id'] as String,
+          other: other,
+          status: status,
+          incoming: incoming,
+        ),
+      );
+    }
+    return edges;
+  }
+
+  @override
+  Future<void> sendRequest(String userId) async {
+    await _client
+        .rpc<dynamic>('send_friend_request', params: {'p_addressee': userId});
+  }
+
+  @override
+  Future<void> respond(String friendshipId, {required bool accept}) async {
+    await _client.rpc<dynamic>(
+      'respond_friend_request',
+      params: {
+        'p_friendship': friendshipId,
+        'p_accept': accept,
+      },
+    );
+  }
+
+  @override
+  Future<void> removeFriend(String userId) async {
+    await _client.rpc<dynamic>('remove_friend', params: {'p_other': userId});
+  }
+
+  @override
+  Future<void> block(String userId) async {
+    await _client.rpc<dynamic>('block_user', params: {'p_other': userId});
+  }
+
+  @override
+  Future<void> unblock(String userId) async {
+    await _client.rpc<dynamic>('unblock_user', params: {'p_other': userId});
+  }
+
+  @override
+  Future<void> report(String userId, String reason) async {
+    final me = _requireUserId();
+    await _client.from('user_feedback').insert({
+      'user_id': me,
+      'kind': 'user_report',
+      'description': reason,
+      'context': {'reported_user_id': userId},
+    });
+  }
+
+  @override
+  Future<List<Profile>> matchContacts(List<String> normalizedEmails) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>(
+      'match_contacts',
+      params: {
+        'p_emails': normalizedEmails,
+      },
+    );
+    return _rows(data).map(Profile.fromJson).toList();
+  }
+
+  @override
+  Future<void> startCrewSession({
+    required String sessionId,
+    required DateTime plannedEndAt,
+    required List<String> memberIds,
+    String? taskTitle,
+    required bool hideTaskName,
+  }) async {
+    await _client.rpc<dynamic>(
+      'start_crew_session',
+      params: {
+        'p_session_id': sessionId,
+        'p_planned_end_at': plannedEndAt.toUtc().toIso8601String(),
+        'p_member_ids': memberIds,
+        'p_task_title': hideTaskName ? null : taskTitle,
+        'p_hide_task_name': hideTaskName,
+        // The server corrects the device clock with this value.
+        'p_client_now': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  @override
+  Future<void> heartbeat(String sessionId) async {
+    await _client.rpc<dynamic>(
+      'crew_session_heartbeat',
+      params: {'p_session_id': sessionId},
+    );
+  }
+
+  @override
+  Future<void> endCrewSession(
+    String sessionId, {
+    required bool completed,
+    DateTime? endedAt,
+  }) async {
+    await _client.rpc<dynamic>(
+      'end_crew_session',
+      params: {
+        'p_session_id': sessionId,
+        'p_reason': completed ? 'completed' : 'early_exit',
+        if (endedAt != null) ...{
+          'p_ended_at': endedAt.toUtc().toIso8601String(),
+          // The server corrects the device clock with this value.
+          'p_client_now': DateTime.now().toUtc().toIso8601String(),
+        },
+      },
+    );
+  }
+
+  Future<List<QuitAlert>> _attachOwners(List<Map<String, dynamic>> rows) async {
+    final owners =
+        await _profilesByIds(rows.map((r) => r['owner_id'] as String));
+    return [
+      for (final r in rows)
+        if (owners[r['owner_id']] != null)
+          QuitAlert.fromJson(r, owners[r['owner_id']]!),
+    ];
+  }
+
+  static const _alertColumns =
+      'id,session_id,owner_id,kind,minutes_left,minutes_in,task_title,created_at,'
+      'day,must_wins_total,must_wins_done,photo_path';
+
+  @override
+  Future<List<QuitAlert>> alerts() async {
+    _requireUserId();
+    final data = await _client
+        .from('quit_alerts')
+        .select(_alertColumns)
+        .order('created_at', ascending: false)
+        .limit(_alertLimit);
+    return _attachOwners(_rows(data));
+  }
+
+  @override
+  Future<QuitAlert?> alert(String id) async {
+    _requireUserId();
+    final data = await _client
+        .from('quit_alerts')
+        .select(_alertColumns)
+        .eq('id', id)
+        .limit(1);
+    final list = await _attachOwners(_rows(data));
+    return list.isEmpty ? null : list.first;
+  }
+
+  @override
+  Future<List<Reaction>> reactions(String alertId) async {
+    _requireUserId();
+    final data = await _client
+        .from('reactions')
+        .select('alert_id,reactor_id,reaction_key,created_at')
+        .eq('alert_id', alertId)
+        .order('created_at', ascending: false);
+    final rows = _rows(data);
+    final reactors =
+        await _profilesByIds(rows.map((r) => r['reactor_id'] as String));
+    return [
+      for (final r in rows)
+        if (reactors[r['reactor_id']] != null)
+          Reaction.fromJson(r, reactors[r['reactor_id']]!),
+    ];
+  }
+
+  @override
+  Future<void> react(String alertId, ReactionKey key) async {
+    await _client.rpc<dynamic>(
+      'react_to_alert',
+      params: {
+        'p_alert_id': alertId,
+        'p_key': key.wire,
+      },
+    );
+  }
+
+  @override
+  Future<void> uploadClownPhoto(String sessionId, List<int> bytes) async {
+    final uid = _requireUserId();
+    await _client.storage.from(_photoBucket).uploadBinary(
+          ClownPhotoStore.storagePath(uid, sessionId),
+          Uint8List.fromList(bytes),
+          fileOptions: const FileOptions(
+            contentType: ClownPhotoStore.contentType,
+            upsert: true,
+          ),
+        );
+  }
+
+  @override
+  Future<String?> attachAlertPhoto(String sessionId) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>(
+      'attach_alert_photo',
+      params: {'p_session_id': sessionId},
+    );
+    return data as String?;
+  }
+
+  @override
+  Future<String?> clownPhotoUrl(String path) async {
+    _requireUserId();
+    return _client.storage.from(_photoBucket).createSignedUrl(path, 3600);
+  }
+
+  @override
+  Future<void> setTimezone(String timezone) async {
+    _requireUserId();
+    await _client.rpc<dynamic>(
+      'set_my_timezone',
+      params: {'p_tz': timezone},
+    );
+  }
+
+  @override
+  Future<bool> shareDayResults() async {
+    final uid = _userIdOrNull;
+    if (uid == null || uid.isEmpty) return true;
+    final row = await _client
+        .from('day_settings')
+        .select('share_day_results')
+        .eq('user_id', uid)
+        .maybeSingle();
+    return (row?['share_day_results'] as bool?) ?? true;
+  }
+
+  @override
+  Future<void> setShareDayResults(bool value) async {
+    _requireUserId();
+    await _client.rpc<dynamic>(
+      'set_share_day_results',
+      params: {'p_value': value},
+    );
+  }
+
+  @override
+  Future<List<DayResult>> dayResults(
+    List<String> userIds, {
+    required DateTime since,
+  }) async {
+    _requireUserId();
+    if (userIds.isEmpty) return const [];
+    final y = since.year.toString().padLeft(4, '0');
+    final m = since.month.toString().padLeft(2, '0');
+    final d = since.day.toString().padLeft(2, '0');
+    final data = await _client
+        .from('day_results')
+        .select('user_id,date,result,must_wins_total,must_wins_done')
+        .inFilter('user_id', userIds.toSet().toList())
+        .gte('date', '$y-$m-$d')
+        .order('date', ascending: false);
+    return _rows(data).map(DayResult.fromJson).toList();
+  }
+
+  @override
+  Future<List<DayLedgerEntry>> myDayTaskLedger({required DateTime date}) async {
+    final uid = _requireUserId();
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    final data = await _client
+        .from('day_task_ledger')
+        .select('task_id,date,completed')
+        .eq('user_id', uid)
+        .eq('date', '$y-$m-$d');
+    return _rows(data).map(DayLedgerEntry.fromJson).toList();
+  }
+}

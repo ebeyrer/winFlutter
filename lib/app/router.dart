@@ -1,21 +1,37 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/auth/auth_screen.dart';
+import '../features/auth/password_recovery_screen.dart';
 import '../features/focus/ui/focus_entry_screen.dart';
 import '../features/focus/ui/focus_history_screen.dart';
 import '../features/focus/ui/focus_policies_screen.dart';
 import '../features/focus/ui/focus_policy_editor_screen.dart';
+import '../data/social/social_providers.dart';
 import '../features/rollups/rollups_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/trackers/tracker_editor_screen.dart';
 import '../features/settings/trackers/trackers_screen.dart';
 import '../features/setup/setup_screen.dart';
+import '../features/social/ui/alert_detail_screen.dart';
+import '../features/social/ui/alerts_screen.dart';
+import '../features/social/ui/friends_screen.dart';
+import '../features/social/ui/username_screen.dart';
+import '../features/admin/admin_dashboard_screen.dart';
+import '../features/feedback/feedback_screen.dart';
+import '../features/notes/note_editor_screen.dart';
+import '../features/notes/notes_screen.dart';
+import '../features/onboarding/onboarding_flow.dart';
+import '../features/onboarding/onboarding_store.dart';
+import '../features/onboarding/welcome_screen.dart';
 import '../features/tasks/all_tasks_screen.dart';
 import '../features/today/today_screen.dart';
+import '../features/today/zombie_task_review_screen.dart';
 import '../features/tasks/task_details_screen.dart';
+import '../ui/desktop_nav_shell.dart';
 import '../ui/nav_shell.dart';
+import '../ui/responsive.dart';
 import 'auth.dart';
 
 String? _safeRelativeLocationFromNextParam(String? nextParam) {
@@ -31,10 +47,26 @@ String? _safeRelativeLocationFromNextParam(String? nextParam) {
   return uri.toString();
 }
 
+/// Loads my social profile for the router.
+///
+/// The router waits for the load to finish. If the load fails, it returns
+/// [_profileUnknown] so that the router does not bounce the user.
+const _profileUnknown = Object();
+
+Future<Object?> _loadMyProfileForRouter(Ref ref) async {
+  try {
+    return await ref.read(myProfileProvider.future);
+  } catch (_) {
+    return _profileUnknown;
+  }
+}
+
 final _routerRefreshNotifierProvider = Provider<_RouterRefreshNotifier>((ref) {
   final notifier = _RouterRefreshNotifier();
   // Any auth state change should refresh the router so redirects apply.
   ref.listen(authStateProvider, (_, __) => notifier.refresh());
+  // Finishing the onboarding must release the onboarding redirect.
+  ref.listen(onboardingVersionProvider, (_, __) => notifier.refresh());
   ref.onDispose(notifier.dispose);
   return notifier;
 });
@@ -49,29 +81,130 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final isSignedIn = auth?.isSignedIn == true;
       final needsSetup = auth?.needsSetup == true;
+      final needsPasswordReset = auth?.needsPasswordReset == true;
 
-      final goingToAuth = state.matchedLocation == '/auth';
+      final goingToAuth = state.matchedLocation == '/auth' ||
+          state.matchedLocation == '/welcome';
+      final goingToOnboarding = state.matchedLocation == '/onboarding';
       final goingToSetup = state.matchedLocation == '/setup';
+      final goingToPasswordRecovery = state.matchedLocation == '/auth/recovery';
 
       if (needsSetup) {
         return goingToSetup ? null : '/setup';
       }
 
-      if (!isSignedIn) {
-        if (goingToAuth) return null;
-        final next = Uri.encodeComponent(state.uri.toString());
-        return '/auth?next=$next';
+      if (needsPasswordReset) {
+        return goingToPasswordRecovery ? null : '/auth/recovery';
       }
 
-      if (isSignedIn && (goingToAuth || goingToSetup)) {
-        final safeNext =
-            _safeRelativeLocationFromNextParam(state.uri.queryParameters['next']);
+      if (!isSignedIn) {
+        // Allow the recovery route to show a helpful "invalid/expired link"
+        // state even if a session couldn't be established.
+        if (goingToPasswordRecovery) return null;
+        if (goingToAuth) return null;
+        final location = state.uri.toString();
+        if (location == '/today' || location == '/') return '/welcome';
+        return Uri(path: '/welcome', queryParameters: {'next': location})
+            .toString();
+      }
+
+      // A new account sees the onboarding once, before anything else.
+      final userId = auth?.userId;
+      final needsOnboarding = userId != null &&
+          ref.read(onboardingStoreProvider).needsOnboarding(
+                userId: userId,
+                accountCreatedAt: auth?.accountCreatedAt,
+              );
+      if (needsOnboarding) {
+        return goingToOnboarding ? null : '/onboarding';
+      }
+      if (goingToOnboarding) return '/today';
+
+      if (goingToAuth || goingToSetup) {
+        final safeNext = _safeRelativeLocationFromNextParam(
+            state.uri.queryParameters['next'],);
         return safeNext ?? '/today';
+      }
+
+      // Social routes need a profile. Only the username screen is open.
+      // The redirect waits for the profile load, so a slow load does not
+      // send a user with a profile to the username screen.
+      final path = state.matchedLocation;
+      final isSocial = path == '/social' || path.startsWith('/social/');
+      if (isSocial && path != '/social/username') {
+        return _loadMyProfileForRouter(ref).then(
+          (profile) => profile == null ? '/social/username' : null,
+        );
       }
 
       return null;
     },
+    errorBuilder: (context, state) => const _NotFoundScreen(),
     routes: [
+      GoRoute(
+        path: '/welcome',
+        builder: (context, state) => WelcomeScreen(
+          next: _safeRelativeLocationFromNextParam(
+            state.uri.queryParameters['next'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingFlow(),
+      ),
+      GoRoute(
+        path: '/social/username',
+        builder: (context, state) => UsernameScreen(
+          invitedBy: state.uri.queryParameters['invitedBy'],
+        ),
+      ),
+      GoRoute(
+        path: '/social/friends',
+        builder: (context, state) => FriendsScreen(
+          addUsername: state.uri.queryParameters['add'],
+        ),
+      ),
+      GoRoute(
+        path: '/social/alerts',
+        builder: (context, state) => const AlertsScreen(),
+        routes: [
+          GoRoute(
+            path: ':id',
+            builder: (context, state) => AlertDetailScreen(
+              alertId: state.pathParameters['id'] ?? '',
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        // Invite link. A user without a profile claims a username first.
+        path: '/add/:username',
+        redirect: (context, state) async {
+          final username = state.pathParameters['username'] ?? '';
+          final profile = await _loadMyProfileForRouter(ref);
+          final target = profile == null
+              ? Uri(
+                  path: '/social/username',
+                  queryParameters: {'invitedBy': username},
+                )
+              : Uri(
+                  path: '/social/friends',
+                  queryParameters: {'add': username},
+                );
+          return target.toString();
+        },
+      ),
+      GoRoute(
+        // Old links to the top-level admin page.
+        path: '/admin',
+        redirect: (context, state) => '/settings/admin',
+      ),
+      GoRoute(
+        // Old links to the progress page.
+        path: '/rollups',
+        redirect: (context, state) => '/settings/rollups',
+      ),
       GoRoute(
         path: '/setup',
         builder: (context, state) => const SetupScreen(),
@@ -80,7 +213,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/auth',
         builder: (context, state) => AuthScreen(
           next: state.uri.queryParameters['next'],
+          mode: state.uri.queryParameters['mode'],
         ),
+      ),
+      GoRoute(
+        path: '/auth/recovery',
+        builder: (context, state) => const PasswordRecoveryScreen(),
       ),
       GoRoute(
         // Legacy URLs (keep for safety): redirect /home/* -> /* while preserving query params.
@@ -98,14 +236,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            NavShell(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => isDesktopOS
+            ? DesktopNavShell(navigationShell: navigationShell)
+            : NavShell(navigationShell: navigationShell),
         branches: [
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/today',
-                builder: (context, state) => const TodayScreen(),
+                builder: (context, state) => TodayScreen(
+                  initialYmd: state.uri.queryParameters['ymd'],
+                ),
                 routes: [
                   GoRoute(
                     path: 'task/:id',
@@ -123,6 +264,12 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/tasks',
                 builder: (context, state) => const AllTasksScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'cleanup',
+                    builder: (context, state) => const ZombieTaskReviewScreen(),
+                  ),
+                ],
               ),
             ],
           ),
@@ -159,17 +306,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/rollups',
-                builder: (context, state) => const RollupsScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
                 path: '/settings',
                 builder: (context, state) => const SettingsScreen(),
                 routes: [
+                  GoRoute(
+                    path: 'rollups',
+                    builder: (context, state) => const RollupsScreen(),
+                  ),
                   GoRoute(
                     path: 'trackers',
                     builder: (context, state) => const TrackersScreen(),
@@ -187,6 +330,28 @@ final routerProvider = Provider<GoRouter>((ref) {
                       ),
                     ],
                   ),
+                  GoRoute(
+                    path: 'feedback',
+                    builder: (context, state) => FeedbackScreen(
+                      entryPoint: state.uri.queryParameters['entryPoint'],
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'admin',
+                    builder: (context, state) => const AdminDashboardScreen(),
+                  ),
+                  GoRoute(
+                    path: 'notes',
+                    builder: (context, state) => const NotesScreen(),
+                    routes: [
+                      GoRoute(
+                        path: ':id',
+                        builder: (context, state) => NoteEditorScreen(
+                          noteId: state.pathParameters['id'] ?? '',
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ],
@@ -199,4 +364,45 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 class _RouterRefreshNotifier extends ChangeNotifier {
   void refresh() => notifyListeners();
+}
+
+/// Shown for a link to a page that does not exist.
+class _NotFoundScreen extends StatelessWidget {
+  const _NotFoundScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'This page doesn’t exist',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'The link may be old. Your tasks are safe.',
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const Spacer(),
+              FilledButton(
+                onPressed: () => GoRouter.of(context).go('/today'),
+                child: const Text('Go to today'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

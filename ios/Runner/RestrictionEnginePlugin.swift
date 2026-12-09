@@ -15,7 +15,7 @@ import ManagedSettings
 import DeviceActivity
 #endif
 
-private let iosFocusAppGroupId = "group.com-wintheyear-winFlutter-dev"
+private let iosFocusAppGroupId = "group.com.wintheyear.app"
 
 final class RestrictionEnginePlugin: NSObject {
   private let channelName = "win_flutter/restriction_engine"
@@ -135,6 +135,9 @@ extension RestrictionEnginePlugin: FlutterPlugin {
 #endif
       result(FlutterError(code: "UNSUPPORTED", message: "Screen Time APIs unavailable", details: nil))
 
+    case "syncShieldConfig":
+      syncShieldConfig(call: call, result: result)
+
     case "startSession":
 #if canImport(FamilyControls) && canImport(ManagedSettings)
       if #available(iOS 16.0, *) {
@@ -156,6 +159,28 @@ extension RestrictionEnginePlugin: FlutterPlugin {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private func syncShieldConfig(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = (call.arguments as? [String: Any]) ?? [:]
+
+    let topTaskTitle = args["topTaskTitle"] as? String
+    let sessionEndsAtMillis = (args["sessionEndsAtMillis"] as? NSNumber)?.int64Value
+    let isSessionActive = (args["isSessionActive"] as? Bool) ?? false
+
+    if !isSessionActive && topTaskTitle == nil && sessionEndsAtMillis == nil {
+      ShieldTaskData.clear()
+      result(nil)
+      return
+    }
+
+    let data = ShieldTaskData(
+      topTaskTitle: topTaskTitle,
+      sessionEndsAtMillis: sessionEndsAtMillis,
+      isSessionActive: isSessionActive
+    )
+    data.save()
+    result(nil)
   }
 
   private func getPermissions() -> [String: Any] {

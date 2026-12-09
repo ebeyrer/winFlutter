@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI modernization: design direction (&quot;Scoreboard&quot;)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<style>
+  :root {
+    --bg:#f7f2ea;--panel:#fffdf9;--panel-2:#f2ece2;--border:#e4dacb;
+    --text:#2f2b27;--muted:#79706a;--heading:#1f1b18;--accent:#c4562f;
+    --accent-2:#3e7d5b;--warn:#b07a16;--code-bg:#f4eee4;--chip:#efe6d8;
+    --tint-accent:rgba(196,86,47,.09);--tint-good:rgba(62,125,91,.11);
+    --tint-warn:rgba(176,122,22,.12);--tint-bad:rgba(190,60,60,.10);
+    --shadow:0 1px 2px rgba(60,40,20,.05),0 10px 30px -18px rgba(60,40,20,.25);
+    --serif:"Fraunces","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --sans:"Source Sans 3",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+    --measure:800px;                 /* prose column */
+    --wide:min(1440px,94vw);         /* structural blocks break out to this */
+  }
+  :root[data-vp-width="narrow"]{--wide:var(--measure)}
+  :root[data-vp-width="full"]{--wide:calc(100vw - 48px)}
+  @media (max-width:900px){:root{--wide:100%}}
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#1c1916;--panel:#262220;--panel-2:#2e2926;--border:#3d3631;
+      --text:#e7dfd4;--muted:#a3988c;--heading:#f7f1e9;--accent:#ea946e;
+      --accent-2:#8fcaa6;--warn:#e3b45e;--code-bg:#17140f;--chip:#352e29;
+      --tint-accent:rgba(234,148,110,.12);--tint-good:rgba(143,202,166,.12);
+      --tint-warn:rgba(227,180,94,.13);--tint-bad:rgba(240,141,141,.12);
+      --shadow:0 1px 2px rgba(0,0,0,.25),0 12px 32px -18px rgba(0,0,0,.6);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:17px/1.7 var(--sans);-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(1200px 500px at 50% -200px,var(--tint-accent),transparent 70%);
+    background-repeat:no-repeat}
+  .wrap{max-width:var(--wide);margin:0 auto;padding:64px 24px 140px}
+  /* everything is prose-width by default; blocks opt out and span the wide track */
+  .wrap>*{max-width:var(--measure);margin-left:auto;margin-right:auto}
+  header.doc{padding:8px 0 28px;margin-bottom:28px;border-bottom:2px solid var(--heading);
+    position:relative}
+  @media (max-width:640px){.wrap{padding:40px 16px 100px}header.doc h1{font-size:34px}}
+  header.doc h1{margin:0 0 18px;font:600 44px/1.1 var(--serif);color:var(--heading);
+    letter-spacing:-.02em;font-variation-settings:"opsz" 144}
+  .chips{display:flex;flex-wrap:wrap;gap:8px 10px}
+  .chip{background:var(--chip);color:var(--text);padding:5px 13px;border-radius:999px;
+    font-size:14px;line-height:1.4}
+  .chip b{color:var(--heading);font-weight:600}
+  nav.toc{background:var(--panel-2);border-radius:16px;padding:22px 28px;margin-bottom:44px}
+  nav.toc h2{margin:0 0 10px;font:italic 500 15px/1 var(--serif);color:var(--muted);
+    border:0;padding:0;text-transform:none;letter-spacing:0}
+  nav.toc h2::before{display:none}
+  nav.toc ol{margin:0;padding-left:22px;columns:2;column-gap:36px;font-size:15.5px}
+  nav.toc li::marker{color:var(--accent);font-weight:600}
+  nav.toc a{color:var(--heading);text-decoration:none}
+  nav.toc a:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+  h2{color:var(--heading);font:600 30px/1.2 var(--serif);margin:56px 0 16px;
+    padding:0;border:0;letter-spacing:-.015em}
+  h2::before{content:"";display:block;width:40px;height:3px;background:var(--accent);
+    border-radius:2px;margin-bottom:14px}
+  h3{color:var(--heading);font:600 21px/1.3 var(--serif);margin:32px 0 10px}
+  h4{color:var(--heading);font:600 16px/1.4 var(--sans);margin:22px 0 6px}
+  p{margin:14px 0}
+  a{color:var(--accent);text-underline-offset:3px}
+  strong{color:var(--heading)}
+  em{color:var(--text)}
+  ul,ol{padding-left:26px}
+  li{margin:6px 0}
+  li::marker{color:var(--accent)}
+  code{background:var(--code-bg);border-radius:6px;padding:2px 7px;
+    font:14px/1.5 var(--mono);color:var(--heading)}
+  pre{background:var(--code-bg);border-radius:14px;padding:18px 20px;overflow-x:auto;
+    margin:16px 0;box-shadow:inset 0 0 0 1px var(--border)}
+  pre code{background:none;border:0;padding:0;color:var(--text)}
+  blockquote.callout{margin:20px 0;padding:14px 20px 14px 22px;border:0;
+    border-left:4px solid var(--warn);background:var(--tint-warn);border-radius:0 14px 14px 0}
+  blockquote.callout p{margin:6px 0}
+  table{border-collapse:separate;border-spacing:0;width:100%;margin:18px 0;font-size:15px;
+    background:var(--panel);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+  th,td{border:0;border-bottom:1px solid var(--border);padding:10px 14px;text-align:left;vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  th{background:var(--panel-2);color:var(--heading);font-weight:600}
+  hr{border:0;height:3px;width:60px;margin:48px auto;background:var(--accent);border-radius:2px;opacity:.5}
+  ul.checklist{list-style:none;padding-left:4px}
+  .cb{color:var(--warn);margin-right:8px;font-size:16px}
+  .cb.done{color:var(--accent-2)}
+  footer.doc{margin-top:72px;color:var(--muted);font-size:13.5px;text-align:center;
+    font-style:italic;font-family:var(--serif)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="doc">
+<h1>UI modernization: design direction (&quot;Scoreboard&quot;)</h1>
+
+</header>
+<nav class="toc"><h2>Contents</h2><ol><li><a href="#intent">Intent</a></li><li><a href="#audit-before">Audit (before)</a></li><li><a href="#approaches">Approaches</a></li><li><a href="#tokens">Tokens</a></li><li><a href="#components">Components</a></li><li><a href="#screens-in-scope">Screens in scope</a></li><li><a href="#non-goals">Non-goals</a></li><li><a href="#primary-action-above-the-fold">Primary action above the fold</a></li><li><a href="#accessibility">Accessibility</a></li></ol></nav>
+<p>Status: draft for approval.</p>
+<h2 id="intent">Intent</h2>
+<p>Win the Year counts each day as a W or an L. The app has a streak, a W–L record and "Day 342 of 365". The UI must look like a scoreboard for one person: confident, high contrast and fast to scan. The current UI uses the default Material 3 seed look. This gives grey cards, pastel buttons in dark mode, wide letter spacing and generic icon tiles.</p>
+<h2 id="audit-before">Audit (before)</h2>
+<p>Screenshots are in <code>docs/ui-modernize/before/</code>.</p>
+<ul><li>Theme: <code>ColorScheme.fromSeed</code> gives muted, grey-blue tones. Dark mode primary is a pastel blue with low energy.</li><li>Cards: every section is a grey filled card (<code>surfaceContainerHighest</code> at 70%). Cards inside cards occur (Quick add).</li><li>Type: <code>Typography.material2021</code> letter spacing (0.25–0.5) looks loose on iOS SF Pro. Weights 600/700/800/900 compete.</li><li>Today: the score card, the Focus toggle, quick add and the voice FAB all have the same weight. The voice FAB covers content.</li><li>Tasks: the filter panel uses half of the first screen.</li><li>Focus setup: icons in tinted squares (an AI-slop tell). The CTA is cut off by the nav bar.</li><li>Progress: W uses the brand color, not a W color. The year grid has low contrast.</li></ul>
+<h2 id="approaches">Approaches</h2>
+<ol><li><strong>Theme-first, then screen passes (recommended).</strong> Replace the seed scheme with tuned tokens in one <code>ThemeData</code>. Restyle shared components. Then fix the layout of each main screen. Low risk, because widgets keep their state and data flow.</li><li>Custom component library. New widgets for every control. More control of the look, but a large diff and high risk of behavior change.</li><li>Cupertino look. Native iOS controls. The code is Material, so this fights the widget tree, and Android and desktop lose consistency.</li></ol>
+<h2 id="tokens">Tokens</h2>
+<h3>Color</h3>
+<ul><li>Neutral base, light: paper <code>#F6F5F2</code>, card <code>#FFFFFF</code>, hairline <code>#E4E2DC</code>, ink <code>#15171A</code>, muted ink <code>#5F6368</code>.</li><li>Neutral base, dark: background <code>#0D0E10</code>, card <code>#17181B</code>, raised <code>#202226</code>, hairline <code>#2A2C31</code>, ink <code>#F2F2F0</code>, muted <code>#A3A6AD</code>.</li><li>One accent per user palette. The palette picker stays. Dark mode uses a brighter accent with dark text on it, not a pastel.<ul><li>Slate → cobalt <code>#2747D6</code> / dark <code>#8DA2FF</code></li><li>Forest → <code>#1E7A4C</code> / dark <code>#5FD196</code></li><li>Sunset → <code>#C4470F</code> / dark <code>#FF9259</code></li><li>Grape → <code>#6B2FD6</code> / dark <code>#B9A0FF</code> (the user picks this; it is not the default)</li></ul></li><li>Result colors, used only for day results: W green <code>#18A957</code>, L red <code>#E5484D</code>. These do not change with the palette.</li><li>All text pairs meet WCAG AA (4.5:1 for body, 3:1 for large text).</li></ul>
+<h3>Type</h3>
+<p>System font (SF Pro on iOS). Letter spacing 0 for body, negative for large titles. Two weights for body (400, 600) and one display weight (800).</p>
+<table><thead><tr><th>Role</th><th>Size / line</th><th>Weight</th></tr></thead><tbody><tr><td>display (scores, streak)</td><td>40 / 44, tabular figures</td><td>800</td></tr><tr><td>title large (screen title)</td><td>28 / 34</td><td>800</td></tr><tr><td>title medium (section, card title)</td><td>17 / 22</td><td>600</td></tr><tr><td>body</td><td>16 / 22</td><td>400</td></tr><tr><td>label</td><td>14 / 18</td><td>600</td></tr><tr><td>caption</td><td>13 / 18</td><td>400</td></tr></tbody></table>
+<p>Section headers become small uppercase captions in muted ink with 0.6 letter spacing.</p>
+<h3>Spacing, radii, elevation</h3>
+<ul><li>Spacing: keep 4 / 8 / 12 / 16 / 24. Add 32 for gaps between major sections.</li><li>Radii: 8 for chips and pills, 12 for buttons, inputs and cards, 20 for the top corners of bottom sheets.</li><li>Elevation: flat. Cards use a 1 px hairline, not a shadow. Only the FAB and sheets get a shadow.</li></ul>
+<h3>Motion and haptics</h3>
+<ul><li>200 ms <code>easeOutCubic</code> for state changes. 300 ms for large layout changes.</li><li>The task checkbox animates the check and the strike-through.</li><li>Haptics: selection click on segments, toggles and tabs; light impact on task done; medium impact on a won day.</li><li>Respect "reduce motion" (<code>MediaQuery.disableAnimations</code>).</li></ul>
+<h2 id="components">Components</h2>
+<ul><li>Nav bar: card color, top hairline, accent icon and label for the active tab, no pill indicator.</li><li>Buttons: filled accent 52 pt high for the primary action. Tonal and outlined use the hairline. Text buttons for low-priority actions.</li><li>Segmented buttons: no check icon. The selected segment is filled with ink (light) or the raised color (dark).</li><li>Inputs: card color with a hairline. The focus ring is the accent at 2 px.</li><li>Cards: white or card color with a hairline. Remove nested cards.</li><li>Score card: a large tabular streak number, the W–L week as tiles with "W" or "L" text in result colors.</li><li>Empty, loading and error states: one shared style. Left-aligned text, one action, no icon tile. Loading uses skeleton blocks that pulse.</li></ul>
+<h2 id="screens-in-scope">Screens in scope</h2>
+<p>Today, Tasks, Focus (setup and dashboard), Settings, Progress, Friends and Alerts, Welcome and Sign-in, Notes. Other screens get the new look through the theme only.</p>
+<h2 id="non-goals">Non-goals</h2>
+<ul><li>No change to behavior, routes, providers or data flow.</li><li>No new fonts or packages.</li><li>No gradients, glass effects, emoji or icon tiles.</li></ul>
+<h2 id="primary-action-above-the-fold">Primary action above the fold</h2>
+<p>On a small iPhone (iPhone SE 3rd gen, 375×667 pt, and iPhone 13 mini, 375×812 pt), the primary action of each screen must be visible without a scroll.</p>
+<ul><li>Focus setup: pin "Get started" to the bottom of the safe area, above the nav bar. The intro content scrolls behind it.</li><li>Check every screen that has a bottom CTA (onboarding, welcome, sign-in, setup flows, editors with a save action). Use a pinned bottom action bar, not a CTA at the end of a scroll view.</li><li>Verify with screenshots on the iPhone SE simulator.</li></ul>
+<h2 id="accessibility">Accessibility</h2>
+<ul><li>Tap targets 44 pt or more.</li><li>No fixed-height text containers, so dynamic type works up to 200%.</li><li>Contrast AA for all text and for the focus ring.</li></ul>
+<footer class="doc">Generated from <code>2026-12-08-ui-modernize-design.md</code></footer>
+</div>
+</body>
+</html>

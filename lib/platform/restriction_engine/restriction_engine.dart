@@ -15,6 +15,17 @@ class RestrictionPermissions {
   final String platformDetails;
 }
 
+/// The user has not chosen any apps to block, so a session cannot start.
+///
+/// iOS throws this when the Screen Time app selection is empty. The UI
+/// tells the user to open the app picker.
+class NoBlockedAppsSelectedException implements Exception {
+  const NoBlockedAppsSelectedException();
+
+  @override
+  String toString() => 'NoBlockedAppsSelectedException';
+}
+
 /// Abstraction over platform restrictions enforcement.
 ///
 /// iOS: Screen Time APIs (FamilyControls / ManagedSettings / DeviceActivity)
@@ -28,6 +39,19 @@ abstract class RestrictionEngine {
   /// iOS requires a native picker (FamilyControls) to produce the tokens needed to
   /// apply Screen Time shields. On Android this is a no-op.
   Future<void> configureApps();
+
+  /// Optional: sync data used by iOS custom Screen Time shields.
+  ///
+  /// iOS shield extensions run out-of-process and can only read local shared
+  /// storage (App Group). This allows Flutter to push the current session/task
+  /// headline content to the native layer.
+  ///
+  /// On non-iOS platforms this should be a no-op.
+  Future<void> syncShieldConfig({
+    required String? topTaskTitle,
+    required DateTime? sessionEndsAt,
+    required bool isSessionActive,
+  });
 
   /// Apply restrictions for the duration of the current session.
   ///
@@ -44,4 +68,11 @@ abstract class RestrictionEngine {
 
   /// Optional: record a short emergency exception window.
   Future<void> startEmergencyException({required Duration duration});
+
+  /// Optional: inform the native layer that the current session should require
+  /// an NFC card scan to end early.
+  ///
+  /// Android uses this to disable any native early-exit controls in the blocking
+  /// screen when cardRequired is ON (no bypass).
+  Future<void> setCardRequired({required bool required});
 }

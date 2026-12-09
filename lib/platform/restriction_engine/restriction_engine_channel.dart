@@ -58,6 +58,23 @@ class MethodChannelRestrictionEngine implements RestrictionEngine {
   }
 
   @override
+  Future<void> syncShieldConfig({
+    required String? topTaskTitle,
+    required DateTime? sessionEndsAt,
+    required bool isSessionActive,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('syncShieldConfig', {
+        'topTaskTitle': topTaskTitle,
+        'sessionEndsAtMillis': sessionEndsAt?.millisecondsSinceEpoch,
+        'isSessionActive': isSessionActive,
+      });
+    } on MissingPluginException {
+      // No-op.
+    }
+  }
+
+  @override
   Future<void> startSession({
     required DateTime endsAt,
     required List<AppIdentifier> allowedApps,
@@ -70,6 +87,11 @@ class MethodChannelRestrictionEngine implements RestrictionEngine {
             allowedApps.map((a) => a.toJson()).toList(growable: false),
         'friction': friction.toJson(),
       });
+    } on PlatformException catch (e) {
+      if (e.code == 'NO_SELECTION') {
+        throw const NoBlockedAppsSelectedException();
+      }
+      rethrow;
     } on MissingPluginException {
       // No-op.
     }
@@ -89,6 +111,17 @@ class MethodChannelRestrictionEngine implements RestrictionEngine {
     try {
       await _channel.invokeMethod<void>('startEmergencyException', {
         'durationMillis': duration.inMilliseconds,
+      });
+    } on MissingPluginException {
+      // No-op.
+    }
+  }
+
+  @override
+  Future<void> setCardRequired({required bool required}) async {
+    try {
+      await _channel.invokeMethod<void>('setCardRequired', {
+        'required': required,
       });
     } on MissingPluginException {
       // No-op.

@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
+import '../../app/errors.dart';
 import '../../data/tasks/task_details_models.dart';
 import '../../data/tasks/task_details_providers.dart';
+import '../../data/linear/linear_issue_repository.dart';
+import '../../data/linear/linear_models.dart';
 import '../today/today_controller.dart';
 import '../today/today_models.dart';
 import '../../ui/app_scaffold.dart';
+import '../../ui/components/reachability_fab_cluster.dart';
+import '../../ui/components/linear_issue_header.dart';
+import '../../ui/components/linear_description_block.dart';
 import '../../ui/spacing.dart';
 
 class TaskDetailsScreen extends ConsumerStatefulWidget {
@@ -34,6 +41,9 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   final _actualController = TextEditingController();
   final _subtaskAddController = TextEditingController();
 
+  final _notesKey = GlobalKey();
+  final _subtasksKey = GlobalKey();
+
   bool _loading = true;
   String? _loadError;
 
@@ -51,9 +61,75 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
 
   bool get _hasYmd => widget.ymd.trim().isNotEmpty;
 
+  Future<void> _scrollTo(GlobalKey key) async {
+    final ctx = key.currentContext;
+    if (ctx == null) return;
+    await Scrollable.ensureVisible(
+      ctx,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeInOutCubic,
+      alignment: 0.10,
+    );
+  }
+
+  static DateTime? _parseYmd(String ymd) {
+    try {
+      return DateTime.parse(ymd);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _formatYmd(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
+
+  static String _friendlyDate(String ymd) {
+    final dt = _parseYmd(ymd);
+    if (dt == null) return ymd;
+    return DateFormat('EEE, MMM d').format(dt);
+  }
+
+  Future<void> _pickGoalDate({
+    required String ymd,
+    required String taskId,
+    required String? currentGoalYmd,
+  }) async {
+    final initial =
+        _parseYmd(currentGoalYmd ?? '') ?? _parseYmd(ymd) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    final nextYmd = _formatYmd(picked);
+    await ref
+        .read(todayControllerProvider(ymd).notifier)
+        .setTaskGoalDate(taskId, nextYmd);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Goal date set to ${_friendlyDate(nextYmd)}')),
+    );
+  }
+
+  Future<void> _clearGoalDate(
+      {required String ymd, required String taskId,}) async {
+    await ref
+        .read(todayControllerProvider(ymd).notifier)
+        .setTaskGoalDate(taskId, null);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Goal date cleared')),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _notesController.addListener(() {
+      // Update Linear embed visibility as the user edits notes.
+      if (mounted) setState(() {});
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -115,7 +191,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   }
 
   void _seedFromRepo(
-      {required TaskDetails details, required List<TaskSubtask> subtasks}) {
+      {required TaskDetails details, required List<TaskSubtask> subtasks,}) {
     _notes = details.notes ?? '';
     _nextStep = details.nextStep ?? '';
     _estimateMinutes = details.estimateMinutes;
@@ -130,9 +206,9 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
 
   void _seedFromTodayTask(TodayTask t) {
     _titleController.text = t.title;
-    _notes = t.notes ?? '';
-    _nextStep = t.nextStep ?? '';
-    _estimateMinutes = t.estimateMinutes;
+    _notes = t.details ?? '';
+    _nextStep = t.starterStep ?? '';
+    _estimateMinutes = t.estimatedMinutes;
     _actualMinutes = t.actualMinutes;
     _subtasks = [
       for (final s in t.subtasks)
@@ -209,12 +285,17 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Saved')),
       );
-    } catch (_) {
+      // After a successful save, return to the previous screen.
+      context.pop(true);
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _saveError = 'Could not save changes.';
+        _saveError = friendlyError(e);
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyError(e))),
+      );
     }
   }
 
@@ -252,9 +333,12 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
           _subtaskAddController.clear();
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      setState(() => _saveError = 'Could not add subtask.');
+      setState(() => _saveError = friendlyError(e));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyError(e))),
+      );
     }
   }
 
@@ -306,7 +390,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         await repo.deleteSubtask(subtaskId: s.id);
         if (!mounted) return;
         setState(
-            () => _subtasks = _subtasks.where((x) => x.id != s.id).toList());
+            () => _subtasks = _subtasks.where((x) => x.id != s.id).toList(),);
         return;
       }
 
@@ -337,6 +421,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         today?.tasks.where((t) => t.id == widget.taskId).toList().firstOrNull;
 
     final title = task?.title ?? _titleController.text;
+    final linearRef = LinearIssueRef.tryParseFromText(_notesController.text);
 
     return AppScaffold(
       title: 'Task Details',
@@ -353,6 +438,42 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
               : const Icon(Icons.save),
         ),
       ],
+      floatingActionButton: ReachabilityFabCluster(
+        actions: [
+          ReachabilityFabAction(
+            icon: Icons.keyboard_arrow_up,
+            tooltip: 'Notes',
+            onPressed: _loading ? null : () => _scrollTo(_notesKey),
+            semanticLabel: 'Jump to notes',
+          ),
+          ReachabilityFabAction(
+            icon: Icons.list_alt,
+            tooltip: 'Subtasks',
+            onPressed: _loading ? null : () => _scrollTo(_subtasksKey),
+            semanticLabel: 'Jump to subtasks',
+          ),
+          if (task != null)
+            ReachabilityFabAction(
+              icon: task.completed ? Icons.undo : Icons.check,
+              tooltip: task.completed ? 'Mark not completed' : 'Mark completed',
+              onPressed: (_loading || _saving)
+                  ? null
+                  : () => ref
+                      .read(todayControllerProvider(ymd).notifier)
+                      .setTaskCompleted(widget.taskId, !task.completed),
+              semanticLabel: task.completed
+                  ? 'Mark task not completed'
+                  : 'Mark task completed',
+            ),
+          ReachabilityFabAction(
+            icon: Icons.save,
+            tooltip: 'Save',
+            label: 'Save',
+            isPrimary: true,
+            onPressed: (_loading || _saving) ? null : _saveDetails,
+          ),
+        ],
+      ),
       children: [
         if (_loading)
           const Card(
@@ -369,7 +490,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(_loadError!,
-                      style: Theme.of(context).textTheme.bodyLarge),
+                      style: Theme.of(context).textTheme.bodyLarge,),
                   Gap.h12,
                   FilledButton.icon(
                     onPressed: _load,
@@ -381,79 +502,76 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
             ),
           )
         else ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.s16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title.isEmpty ? '—' : title,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w900),
-                  ),
-                  Gap.h8,
-                  Wrap(
-                    spacing: AppSpace.s8,
-                    runSpacing: AppSpace.s8,
-                    children: [
-                      FilterChip(
-                        label: const Text('Completed'),
-                        selected: task?.completed == true,
-                        onSelected: task == null
-                            ? null
-                            : (v) => ref
-                                .read(todayControllerProvider(ymd).notifier)
-                                .setTaskCompleted(widget.taskId, v),
+          // For Linear-backed tasks, show Linear header + description first.
+          // For non-Linear tasks, show the regular task header card.
+          if (linearRef != null) ...[
+            Builder(
+              builder: (context) {
+                final repo = ref.watch(linearIssueRepositoryProvider);
+                if (repo == null) {
+                  return _buildLinearSetupCard(context);
+                }
+
+                final issueAsync = ref.watch(
+                    linearIssueByIdentifierProvider(linearRef.identifier),);
+                return issueAsync.when(
+                  loading: () => _buildLinearLoadingState(),
+                  error: (e, _) => _buildLinearErrorState(context, e),
+                  data: (issue) {
+                    if (issue == null) {
+                      return _buildLinearNotFoundState(context, linearRef);
+                    }
+                    return _buildLinearTaskContent(
+                      context,
+                      issue: issue,
+                      task: task,
+                      ymd: ymd,
+                      onRefresh: () => ref.invalidate(
+                        linearIssueByIdentifierProvider(linearRef.identifier),
                       ),
-                      if (task != null)
-                        SegmentedButton<TodayTaskType>(
-                          segments: const [
-                            ButtonSegment(
-                                value: TodayTaskType.mustWin,
-                                label: Text('Must‑Win')),
-                            ButtonSegment(
-                                value: TodayTaskType.niceToDo,
-                                label: Text('Nice‑to‑Do')),
-                          ],
-                          selected: {task.type},
-                          onSelectionChanged: (s) => ref
-                              .read(todayControllerProvider(ymd).notifier)
-                              .moveTaskType(widget.taskId, s.first),
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: () => context.pop(),
-                        icon: const Icon(Icons.close),
-                        label: const Text('Close'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    );
+                  },
+                );
+              },
             ),
-          ),
+          ] else ...[
+            // Non-Linear task: show regular task header
+            _buildTaskHeaderCard(context, title: title, task: task, ymd: ymd),
+          ],
           if (_saveError != null) ...[
             Gap.h8,
             Text(_saveError!,
                 style: Theme.of(context)
                     .textTheme
                     .bodyMedium
-                    ?.copyWith(color: Theme.of(context).colorScheme.error)),
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),),
           ],
           Gap.h16,
           Card(
+            key: _notesKey,
             child: Padding(
               padding: const EdgeInsets.all(AppSpace.s16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Notes',
+                  Text(
+                      linearRef != null ? 'My Notes' : 'Notes',
                       style: Theme.of(context)
                           .textTheme
                           .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800)),
+                          ?.copyWith(fontWeight: FontWeight.w800),),
+                  if (linearRef != null) ...[
+                    Gap.h4,
+                    Text(
+                      'Personal notes (not synced to Linear)',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant
+                                .withOpacity(0.7),
+                          ),
+                    ),
+                  ],
                   Gap.h8,
                   TextField(
                     controller: _notesController,
@@ -477,7 +595,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                       style: Theme.of(context)
                           .textTheme
                           .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800)),
+                          ?.copyWith(fontWeight: FontWeight.w800),),
                   Gap.h8,
                   Row(
                     children: [
@@ -508,7 +626,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                     maxLines: 2,
                     decoration: const InputDecoration(
                       labelText: 'Next step',
-                      hintText: 'Ex: Draft the first 3 sentences',
+                      hintText: 'e.g. Draft the first 3 sentences',
                     ),
                   ),
                 ],
@@ -517,6 +635,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
           ),
           Gap.h16,
           Card(
+            key: _subtasksKey,
             child: Padding(
               padding: const EdgeInsets.all(AppSpace.s16),
               child: Column(
@@ -526,7 +645,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                       style: Theme.of(context)
                           .textTheme
                           .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800)),
+                          ?.copyWith(fontWeight: FontWeight.w800),),
                   Gap.h8,
                   Row(
                     children: [
@@ -537,7 +656,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                           onSubmitted: (_) => _addSubtask(),
                           decoration: const InputDecoration(
                             labelText: 'Add subtask',
-                            hintText: 'Ex: Find the document',
+                            hintText: 'e.g. Find the document',
                           ),
                         ),
                       ),
@@ -575,6 +694,310 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
             ),
           ),
         ],
+      ],
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Linear Task Content Builders
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  Widget _buildLinearSetupCard(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Linear link detected',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            Gap.h8,
+            const Text(
+              'Add your Linear API key in Settings to show an issue preview and enable sync.',
+            ),
+            Gap.h12,
+            FilledButton.icon(
+              onPressed: () => context.go('/settings'),
+              icon: const Icon(Icons.settings),
+              label: const Text('Open settings'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLinearLoadingState() {
+    return const Card(
+      child: Padding(
+        padding: EdgeInsets.all(AppSpace.s16),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            Gap.w12,
+            Text('Loading Linear issue…'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLinearErrorState(BuildContext context, Object error) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Could not load Linear issue.',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            Gap.h8,
+            Text(friendlyError(error),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLinearNotFoundState(
+      BuildContext context, LinearIssueRef linearRef,) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Linear issue not found',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            Gap.h8,
+            Text('Issue ${linearRef.identifier}'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Main Linear task content: header, description, then task controls.
+  Widget _buildLinearTaskContent(
+    BuildContext context, {
+    required LinearIssue issue,
+    required TodayTask? task,
+    required String ymd,
+    required VoidCallback onRefresh,
+  }) {
+    final theme = Theme.of(context);
+    final meta = issue.toMeta();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Linear issue header: key/team, title, metadata row
+        LinearIssueHeader(meta: meta),
+        Gap.h16,
+
+        // Linear description (primary content block)
+        const LinearDescriptionLabel(label: 'Description'),
+        LinearDescriptionBlock(description: issue.description),
+        Gap.h16,
+
+        // Refresh action
+        TextButton.icon(
+          onPressed: onRefresh,
+          icon: const Icon(Icons.refresh, size: 16),
+          label: const Text('Refresh from Linear'),
+          style: TextButton.styleFrom(
+            foregroundColor: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        Gap.h24,
+
+        // Task controls (visually secondary)
+        _buildTaskControlsSection(context, task: task, ymd: ymd),
+      ],
+    );
+  }
+
+  /// Non-Linear task header card.
+  Widget _buildTaskHeaderCard(
+    BuildContext context, {
+    required String title,
+    required TodayTask? task,
+    required String ymd,
+  }) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectionArea(
+              child: Text(
+                title.isEmpty ? '—' : title,
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w900),
+              ),
+            ),
+            Gap.h8,
+            _buildTaskChipsRow(context, task: task, ymd: ymd),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Task controls section (for Linear tasks, shown below description).
+  Widget _buildTaskControlsSection(
+    BuildContext context, {
+    required TodayTask? task,
+    required String ymd,
+  }) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Task Status',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.5,
+          ),
+        ),
+        Gap.h8,
+        _buildTaskChipsRow(context, task: task, ymd: ymd),
+      ],
+    );
+  }
+
+  /// Shared chips row for task controls (used by both Linear and non-Linear tasks).
+  Widget _buildTaskChipsRow(
+    BuildContext context, {
+    required TodayTask? task,
+    required String ymd,
+  }) {
+    return Wrap(
+      spacing: AppSpace.s8,
+      runSpacing: AppSpace.s8,
+      children: [
+        FilterChip(
+          label: const Text('Completed'),
+          selected: task?.completed == true,
+          onSelected: task == null
+              ? null
+              : (v) async {
+                  setState(() => _saveError = null);
+                  try {
+                    await ref
+                        .read(todayControllerProvider(ymd).notifier)
+                        .setTaskCompleted(widget.taskId, v);
+                  } catch (e) {
+                    if (!mounted) return;
+                    setState(() => _saveError = friendlyError(e));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(friendlyError(e))),
+                    );
+                  }
+                },
+        ),
+        FilterChip(
+          label: const Text('In progress'),
+          selected: task?.inProgress == true && task?.completed != true,
+          onSelected: task == null
+              ? null
+              : (v) async {
+                  setState(() => _saveError = null);
+                  try {
+                    await ref
+                        .read(todayControllerProvider(ymd).notifier)
+                        .setTaskInProgress(widget.taskId, v);
+                  } catch (e) {
+                    if (!mounted) return;
+                    setState(() => _saveError = friendlyError(e));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(friendlyError(e))),
+                    );
+                  }
+                },
+        ),
+        if (task != null)
+          SegmentedButton<TodayTaskType>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                  value: TodayTaskType.mustWin, label: Text('Must-Win'),),
+              ButtonSegment(
+                  value: TodayTaskType.niceToDo, label: Text('Nice-to-Do'),),
+            ],
+            selected: {task.type},
+            onSelectionChanged: (s) => ref
+                .read(todayControllerProvider(ymd).notifier)
+                .moveTaskType(widget.taskId, s.first),
+          ),
+        if (task != null) ...[
+          if ((task.goalYmd ?? '').trim().isEmpty)
+            ActionChip(
+              avatar: const Icon(Icons.event),
+              label: const Text('Add goal date'),
+              onPressed: (_loading || _saving || ymd.isEmpty)
+                  ? null
+                  : () => _pickGoalDate(
+                        ymd: ymd,
+                        taskId: widget.taskId,
+                        currentGoalYmd: task.goalYmd,
+                      ),
+            )
+          else
+            InputChip(
+              avatar: const Icon(Icons.event),
+              label: Text('Due ${_friendlyDate(task.goalYmd!)}'),
+              onPressed: (_loading || _saving || ymd.isEmpty)
+                  ? null
+                  : () => _pickGoalDate(
+                        ymd: ymd,
+                        taskId: widget.taskId,
+                        currentGoalYmd: task.goalYmd,
+                      ),
+              onDeleted: (_loading || _saving || ymd.isEmpty)
+                  ? null
+                  : () => _clearGoalDate(
+                        ymd: ymd,
+                        taskId: widget.taskId,
+                      ),
+              deleteIcon: const Icon(Icons.close),
+            ),
+        ],
+        OutlinedButton.icon(
+          onPressed: () => context.pop(),
+          icon: const Icon(Icons.close),
+          label: const Text('Close'),
+        ),
       ],
     );
   }

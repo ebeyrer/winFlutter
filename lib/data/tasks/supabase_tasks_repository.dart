@@ -1,12 +1,14 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'task.dart';
+import 'tasks_schema.dart';
 import 'tasks_repository.dart';
 
 class SupabaseTasksRepository implements TasksRepository {
-  SupabaseTasksRepository(this._client);
+  SupabaseTasksRepository(this._client, this._schema);
 
   final SupabaseClient _client;
+  final TasksSchema _schema;
 
   String _requireUserId() {
     final session = _client.auth.currentSession;
@@ -20,24 +22,12 @@ class SupabaseTasksRepository implements TasksRepository {
   @override
   Future<List<Task>> listForDate({required String ymd}) async {
     final uid = _requireUserId();
-
-    dynamic rows;
-    try {
-      rows = await _client
-          .from('tasks')
-          .select('id,user_id,title,details,type,date,completed,created_at,updated_at')
-          .eq('user_id', uid)
-          .eq('date', ymd)
-          .order('created_at', ascending: true);
-    } catch (_) {
-      // Back-compat for older schemas where `details` isn't migrated yet.
-      rows = await _client
-          .from('tasks')
-          .select('id,user_id,title,type,date,completed,created_at,updated_at')
-          .eq('user_id', uid)
-          .eq('date', ymd)
-          .order('created_at', ascending: true);
-    }
+    final rows = await _client
+        .from('tasks')
+        .select(_schema.taskSelectColumns)
+        .eq('user_id', uid)
+        .eq('date', ymd)
+        .order('created_at', ascending: true);
     final list = rows as List;
     return [
       for (final row in list)
@@ -52,36 +42,38 @@ class SupabaseTasksRepository implements TasksRepository {
     required String ymd,
   }) async {
     final uid = _requireUserId();
-
-    dynamic row;
-    try {
-      row = await _client
-          .from('tasks')
-          .insert({
-            'user_id': uid,
-            'title': title,
-            'type': type.dbValue,
-            'date': ymd,
-            'completed': false,
-          })
-          .select('id,user_id,title,details,type,date,completed,created_at,updated_at')
-          .single();
-    } catch (_) {
-      // Back-compat for older schemas where `details` isn't migrated yet.
-      row = await _client
-          .from('tasks')
-          .insert({
-            'user_id': uid,
-            'title': title,
-            'type': type.dbValue,
-            'date': ymd,
-            'completed': false,
-          })
-          .select('id,user_id,title,type,date,completed,created_at,updated_at')
-          .single();
-    }
-
+    final row = await _client
+        .from('tasks')
+        .insert({
+          'user_id': uid,
+          'title': title,
+          'type': type.dbValue,
+          'date': ymd,
+          'completed': false,
+        })
+        .select(_schema.taskSelectColumns)
+        .single();
     return Task.fromDbJson(Map<String, Object?>.from(row));
+  }
+
+  @override
+  Future<int> moveTasksToDate({
+    required List<String> ids,
+    required String ymd,
+    String? fromYmd,
+  }) async {
+    if (ids.isEmpty) return 0;
+    final uid = _requireUserId();
+    // One UPDATE statement for all the ids. Postgres applies it as one unit.
+    var query = _client
+        .from('tasks')
+        .update({'date': ymd})
+        .eq('user_id', uid)
+        .eq('completed', false)
+        .inFilter('id', ids);
+    if (fromYmd != null) query = query.eq('date', fromYmd);
+    final rows = await query.select('id');
+    return (rows as List).length;
   }
 
   @override
@@ -89,9 +81,13 @@ class SupabaseTasksRepository implements TasksRepository {
     required String id,
     String? title,
     String? details,
+    Object? goalYmd = tasksRepositoryUnset,
+    String? starterStep,
+    Object? estimatedMinutes = tasksRepositoryUnset,
     TaskType? type,
     String? ymd,
     bool? completed,
+    bool? inProgress,
   }) async {
     final _ = _requireUserId();
 
@@ -101,27 +97,49 @@ class SupabaseTasksRepository implements TasksRepository {
       final trimmed = details.trim();
       patch['details'] = trimmed.isEmpty ? null : trimmed;
     }
+    if (goalYmd != tasksRepositoryUnset) {
+      if (goalYmd == null) {
+        patch['goal_date'] = null;
+      } else if (goalYmd is String) {
+        final trimmed = goalYmd.trim();
+        patch['goal_date'] = trimmed.isEmpty ? null : trimmed;
+      } else {
+        patch['goal_date'] = goalYmd;
+      }
+    }
+    if (starterStep != null) {
+      final trimmed = starterStep.trim();
+      patch['starter_step'] = trimmed.isEmpty ? null : trimmed;
+    }
+    if (estimatedMinutes != tasksRepositoryUnset) {
+      patch['estimated_minutes'] = estimatedMinutes;
+    }
     if (type != null) patch['type'] = type.dbValue;
     if (ymd != null) patch['date'] = ymd;
     if (completed != null) patch['completed'] = completed;
+    if (inProgress != null) patch['in_progress'] = inProgress;
 
-    dynamic row;
-    try {
-      row = await _client
+    final filteredPatch = _schema.filterUpdatePatch(
+      patch,
+      attemptedGoalDate: goalYmd != tasksRepositoryUnset,
+      attemptedInProgress: inProgress != null,
+    );
+
+    if (filteredPatch.isEmpty) {
+      final row = await _client
           .from('tasks')
-          .update(patch)
+          .select(_schema.taskSelectColumns)
           .eq('id', id)
-          .select('id,user_id,title,details,type,date,completed,created_at,updated_at')
           .single();
-    } catch (_) {
-      // Back-compat for older schemas where `details` isn't migrated yet.
-      row = await _client
-          .from('tasks')
-          .update(patch..remove('details'))
-          .eq('id', id)
-          .select('id,user_id,title,type,date,completed,created_at,updated_at')
-          .single();
+      return Task.fromDbJson(Map<String, Object?>.from(row));
     }
+
+    final row = await _client
+        .from('tasks')
+        .update(filteredPatch)
+        .eq('id', id)
+        .select(_schema.taskSelectColumns)
+        .single();
 
     return Task.fromDbJson(Map<String, Object?>.from(row));
   }
@@ -130,5 +148,23 @@ class SupabaseTasksRepository implements TasksRepository {
   Future<void> delete({required String id}) async {
     final _ = _requireUserId();
     await _client.from('tasks').delete().eq('id', id);
+  }
+
+  @override
+  Future<void> hardDelete({required String id}) async {
+    // Supabase doesn't support soft delete, so hardDelete is the same as delete.
+    await delete(id: id);
+  }
+
+  @override
+  Future<Task> restore({required String id}) async {
+    // Supabase doesn't have soft delete - this shouldn't be called.
+    throw UnsupportedError('Soft delete is not supported in Supabase mode.');
+  }
+
+  @override
+  Future<bool> supportsSoftDelete() async {
+    // Supabase backend doesn't have a deleted_at column yet.
+    return false;
   }
 }

@@ -1,0 +1,10 @@
+{
+  "Simulator Target Bundle": "com.wintheyear.app",
+  "aps": {
+    "alert": {
+      "body": "Sam quit focus 12 min early. Task: Write report."
+    },
+    "sound": "default"
+  },
+  "route": "/social/alerts/test"
+}

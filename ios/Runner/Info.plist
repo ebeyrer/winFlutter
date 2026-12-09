@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Win Flutter</string>
+	<string>Win the Year</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,31 +15,79 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>win_flutter</string>
+	<string>Win the Year</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(FLUTTER_BUILD_NAME)</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>winflutter.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>winflutter</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>wintheyear.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>wintheyear</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_dartobservatory._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Win the Year uses the front camera for the clown photo you take when you end a focus session early. Your crew sees the photo.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Win the Year sends the email addresses in your contacts to its server to find friends who already use the app. The server does not keep them.</string>
 	<key>NSFamilyControlsUsageDescription</key>
-	<string>Win Flutter needs access to Screen Time to help you block distracting apps and stay focused during focus mode. This allows the app to restrict access to apps you choose.</string>
+	<string>Win the Year uses Screen Time to block the apps you choose during a focus session.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Allow local network access to enable Flutter debugging and connect to the Dart VM service during development.</string>
+	<string>Win The Year uses the local network for debugging during development.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Win Flutter uses the microphone so you can speak tasks, habits, and reflections hands-free.</string>
+	<string>Win the Year uses the microphone when you add tasks by voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Win Flutter uses speech recognition to turn what you say into tasks, habits, and reflections.</string>
+	<string>Win the Year turns what you say into tasks when you add them by voice.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
@@ -47,15 +95,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>

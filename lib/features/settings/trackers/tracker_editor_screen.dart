@@ -7,7 +7,9 @@ import '../../../data/trackers/tracker_models.dart';
 import '../../../ui/app_scaffold.dart';
 import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
+import '../../../utils/iterable_extensions.dart';
 import 'trackers_controller.dart';
+import '../../../app/errors.dart';
 
 class TrackerEditorScreen extends ConsumerStatefulWidget {
   const TrackerEditorScreen({
@@ -113,7 +115,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
     if (!_isNew && tracker == null && trackersAsync.isLoading) {
       return const AppScaffold(title: 'Tracker', children: [
         Center(child: CircularProgressIndicator()),
-      ]);
+      ],);
     }
 
     if (!_isNew && tracker == null) {
@@ -165,10 +167,16 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
           IconButton(
             tooltip: (tracker!.archived) ? 'Unarchive' : 'Archive',
             icon: Icon(
-                tracker.archived ? Icons.unarchive : Icons.archive_outlined),
+                tracker.archived ? Icons.unarchive : Icons.archive_outlined,),
             onPressed: () => _toggleArchive(context, tracker: tracker!),
           ),
       ],
+      // One pinned primary action. "Add item" stays next to the items.
+      bottomAction: FilledButton.icon(
+        onPressed: () => _save(context, tracker: tracker),
+        icon: const Icon(Icons.save),
+        label: Text(_isNew ? 'Create' : 'Save'),
+      ),
       children: [
         const SectionHeader(title: 'Basics'),
         Card(
@@ -178,7 +186,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
               controller: _nameController,
               decoration: const InputDecoration(
                 labelText: 'Tracker name',
-                hintText: 'Ex: Water',
+                hintText: 'e.g. Water',
               ),
               textInputAction: TextInputAction.next,
             ),
@@ -218,18 +226,12 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
           ),
           Gap.h12,
         ],
-        Gap.h8,
-        FilledButton.icon(
-          onPressed: () => _save(context, tracker: tracker),
-          icon: const Icon(Icons.save),
-          label: Text(_isNew ? 'Create' : 'Save'),
-        ),
       ],
     );
   }
 
   Future<void> _toggleArchive(BuildContext context,
-      {required Tracker tracker}) async {
+      {required Tracker tracker,}) async {
     final wantArchive = !tracker.archived;
     final ok = await showDialog<bool>(
           context: context,
@@ -279,7 +281,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
       if (emoji.isEmpty || desc.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Each item needs an emoji + description')),
+              content: Text('Each item needs a symbol and a description.'),),
         );
         return;
       }
@@ -326,7 +328,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Failed to save: $e')));
+          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }
@@ -388,12 +390,12 @@ class _ItemEditor extends StatelessWidget {
             Row(
               children: [
                 SizedBox(
-                  width: 84,
+                  width: 104,
                   child: TextField(
                     controller: emojiController,
                     decoration: const InputDecoration(
-                      labelText: 'Emoji',
-                      hintText: '🥤',
+                      labelText: 'Symbol',
+                      hintText: 'A',
                     ),
                     textInputAction: TextInputAction.next,
                     inputFormatters: [
@@ -472,8 +474,4 @@ class _ItemEditor extends StatelessWidget {
       ),
     );
   }
-}
-
-extension<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }

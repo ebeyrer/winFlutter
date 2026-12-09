@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../features/today/today_controller.dart';
 import '../features/today/today_models.dart';
+import '../utils/ymd_utils.dart';
 import 'assistant_matching.dart';
 import 'assistant_models.dart';
 
@@ -24,17 +24,9 @@ typedef AssistantConfirm = Future<bool> Function(String title, String message);
 class AssistantExecutor {
   const AssistantExecutor();
 
-  static DateTime? _parseYmd(String ymd) {
-    final parts = ymd.split('-');
-    if (parts.length != 3) return null;
-    final y = int.tryParse(parts[0]);
-    final m = int.tryParse(parts[1]);
-    final d = int.tryParse(parts[2]);
-    if (y == null || m == null || d == null) return null;
-    return DateTime(y, m, d);
-  }
+  static DateTime? _parseYmd(String ymd) => parseYmd(ymd);
 
-  static String _ymd(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
+  static String _ymd(DateTime dt) => formatYmd(dt);
 
   static String? _matchTaskIdByTitle(List<TodayTask> tasks, String query) {
     return matchTaskIdByTitle(tasks, query);
@@ -51,6 +43,7 @@ class AssistantExecutor {
     required void Function(DateTime nextDate) onSelectDate,
     required List<AssistantCommand> commands,
     required AssistantConfirm confirm,
+    bool alreadyPreviewed = false,
   }) async {
     final messages = <String>[];
     final errors = <String>[];
@@ -68,7 +61,7 @@ class AssistantExecutor {
       );
     }
 
-    if (hasDelete || actionCount > 1) {
+    if (!alreadyPreviewed && (hasDelete || actionCount > 1)) {
       final ok = await confirm(
         'Run assistant actions?',
         'This will run ${actionCount == 0 ? 1 : actionCount} action(s) for you.',
@@ -133,7 +126,7 @@ class AssistantExecutor {
             await controller.setTaskCompleted(taskId, cmd.completed);
             executed++;
             messages.add(
-                '${cmd.completed ? "Completed" : "Uncompleted"}: ${cmd.title}');
+                '${cmd.completed ? "Completed" : "Uncompleted"}: ${cmd.title}',);
             break;
 
           case TaskDeleteCommand():
@@ -174,7 +167,7 @@ class AssistantExecutor {
             );
             executed++;
             messages.add(
-                '${cmd.completed ? "Completed" : "Uncompleted"} habit: ${cmd.name}');
+                '${cmd.completed ? "Completed" : "Uncompleted"} habit: ${cmd.name}',);
             break;
 
           case ReflectionAppendCommand():
@@ -190,10 +183,6 @@ class AssistantExecutor {
             await controller.setReflection(cmd.text);
             executed++;
             messages.add('Updated reflection');
-            break;
-
-          default:
-            // Unknown command kind (shouldn't happen after validation).
             break;
         }
       } catch (_) {

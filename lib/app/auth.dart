@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import 'env.dart';
 import 'supabase.dart';
@@ -20,23 +20,33 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
     return Stream<AuthState>.value(const AuthState.signedOut(needsSetup: true));
   }
 
-  final client = Supabase.instance.client;
+  final client = sb.Supabase.instance.client;
   final controller = StreamController<AuthState>();
 
-  void emitFromSession(Session? session) {
+  void emit({required sb.Session? session, required bool needsPasswordReset}) {
     if (session == null) {
       controller.add(const AuthState.signedOut(needsSetup: false));
-    } else {
-      controller
-          .add(AuthState.signedIn(isDemo: false, email: session.user.email));
+      return;
     }
+    controller.add(
+      AuthState.signedIn(
+        isDemo: false,
+        email: session.user.email,
+        displayName: _metadataName(session.user.userMetadata),
+        userId: session.user.id,
+        accountCreatedAt: DateTime.tryParse(session.user.createdAt),
+        needsPasswordReset: needsPasswordReset,
+      ),
+    );
   }
 
   // Emit current session immediately.
-  emitFromSession(client.auth.currentSession);
+  emit(session: client.auth.currentSession, needsPasswordReset: false);
 
   final sub = client.auth.onAuthStateChange.listen((data) {
-    emitFromSession(data.session);
+    final needsPasswordReset =
+        data.event == sb.AuthChangeEvent.passwordRecovery;
+    emit(session: data.session, needsPasswordReset: needsPasswordReset);
   });
 
   ref.onDispose(() async {
@@ -47,12 +57,26 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
   return controller.stream;
 });
 
+/// The full name in the user metadata, or null.
+///
+/// Sign in with Apple saves the name here on the first sign-in.
+String? _metadataName(Map<String, dynamic>? metadata) {
+  final raw = metadata?['full_name'];
+  if (raw is! String) return null;
+  final name = raw.trim();
+  return name.isEmpty ? null : name;
+}
+
 class AuthState {
   const AuthState._({
     required this.isSignedIn,
     required this.isDemo,
     required this.needsSetup,
     required this.email,
+    required this.userId,
+    required this.needsPasswordReset,
+    this.accountCreatedAt,
+    this.displayName,
   });
 
   final bool isSignedIn;
@@ -60,12 +84,32 @@ class AuthState {
   final bool needsSetup;
   final String? email;
 
-  const AuthState.signedIn({required bool isDemo, String? email})
-      : this._(
+  /// The full name from the user metadata. Null if the user has none.
+  final String? displayName;
+
+  /// The Supabase user id. Null when signed out and in demo mode.
+  final String? userId;
+  final bool needsPasswordReset;
+
+  /// When the account was made. Null when signed out and in demo mode.
+  final DateTime? accountCreatedAt;
+
+  const AuthState.signedIn({
+    required bool isDemo,
+    String? email,
+    String? displayName,
+    String? userId,
+    DateTime? accountCreatedAt,
+    bool needsPasswordReset = false,
+  }) : this._(
           isSignedIn: true,
           isDemo: isDemo,
           needsSetup: false,
           email: email,
+          displayName: displayName,
+          userId: userId,
+          accountCreatedAt: accountCreatedAt,
+          needsPasswordReset: needsPasswordReset,
         );
 
   const AuthState.signedOut({required bool needsSetup})
@@ -74,5 +118,7 @@ class AuthState {
           isDemo: false,
           needsSetup: needsSetup,
           email: null,
+          userId: null,
+          needsPasswordReset: false,
         );
 }

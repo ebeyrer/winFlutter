@@ -8,6 +8,8 @@ import '../../../ui/components/empty_state_card.dart';
 import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
 import 'trackers_controller.dart';
+import '../../../app/errors.dart';
+import '../../../ui/components/error_state.dart';
 
 class TrackersScreen extends ConsumerWidget {
   const TrackersScreen({super.key});
@@ -28,11 +30,10 @@ class TrackersScreen extends ConsumerWidget {
       children: [
         trackersAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.s12),
-              child: Text('Failed to load trackers: $e'),
-            ),
+          error: (e, _) => ErrorState(
+            title: 'Couldn’t load trackers',
+            message: friendlyError(e),
+            onRetry: () => ref.invalidate(trackersListProvider),
           ),
           data: (items) {
             final active = items.where((t) => !t.archived).toList();

@@ -1,0 +1,225 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../app/theme.dart';
+import '../../ui/spacing.dart';
+import 'day_score.dart';
+import 'score_providers.dart';
+
+/// The score of today on the Today screen: the W state, the streak and the
+/// last 7 days.
+class ScoreCard extends ConsumerWidget {
+  const ScoreCard({super.key, required this.todayYmd});
+
+  final String todayYmd;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(scoreSummaryProvider(todayYmd));
+    return ScoreCardView(summary: s);
+  }
+}
+
+/// The view of [ScoreCard]. Tests use it with a fixed summary.
+class ScoreCardView extends StatelessWidget {
+  const ScoreCardView({super.key, required this.summary});
+
+  final ScoreSummary summary;
+
+  String _headline() {
+    final t = summary.tally;
+    switch (t.todayState) {
+      case DayState.won:
+        return 'Today is a W.';
+      case DayState.noPlan:
+        return 'No Must-Wins yet.';
+      case DayState.open:
+      case DayState.lost:
+        final noun = t.total == 1 ? 'Must-Win' : 'Must-Wins';
+        return '${t.done} of ${t.total} $noun done.';
+    }
+  }
+
+  String _detail() {
+    switch (summary.tally.todayState) {
+      case DayState.won:
+        return 'All Must-Wins are done.';
+      case DayState.noPlan:
+        return 'Add one to play today.';
+      case DayState.open:
+      case DayState.lost:
+        return 'Finish all of them to win the day.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final t = AppTokens.of(context);
+    final won = summary.tally.todayState == DayState.won;
+    final streak = summary.streak;
+
+    return Semantics(
+      container: true,
+      child: AnimatedContainer(
+        duration: kMotionMedium,
+        curve: kMotionCurve,
+        padding: const EdgeInsets.all(AppSpace.s16),
+        decoration: BoxDecoration(
+          color: t.card,
+          borderRadius: BorderRadius.circular(kRadiusMedium),
+          border: Border.all(
+            color: won ? t.win : t.hairline,
+            width: won ? 2 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _headline(),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: won ? t.win : null,
+                        ),
+                      ),
+                      Gap.h4,
+                      Text(
+                        _detail(),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Gap.w12,
+                Semantics(
+                  container: true,
+                  label: streak == 1 ? '1 day streak' : '$streak day streak',
+                  excludeSemantics: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '$streak',
+                        style: theme.textTheme.displaySmall?.copyWith(
+                          height: 1,
+                        ),
+                      ),
+                      Gap.h4,
+                      Text(
+                        'day streak',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            Gap.h16,
+            Row(
+              children: [
+                for (var i = 0; i < summary.week.length; i++) ...[
+                  if (i > 0) Gap.w4,
+                  Expanded(
+                    child: _DayCell(
+                      date: summary.week[i].date,
+                      state: summary.week[i].state,
+                      isToday: i == summary.week.length - 1,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DayCell extends StatelessWidget {
+  const _DayCell({
+    required this.date,
+    required this.state,
+    required this.isToday,
+  });
+
+  final DateTime date;
+  final DayState state;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final t = AppTokens.of(context);
+    final (Color bg, Color fg, String mark, String spoken) = switch (state) {
+      DayState.won => (t.win, t.onWin, 'W', 'win'),
+      DayState.lost => (t.loss, t.onLoss, 'L', 'loss'),
+      DayState.open => (Colors.transparent, cs.onSurfaceVariant, '', 'open'),
+      DayState.noPlan => (
+          Colors.transparent,
+          cs.onSurfaceVariant,
+          '',
+          'no Must-Wins',
+        ),
+    };
+    final weekday = DateFormat.E().format(date);
+    return Semantics(
+      container: true,
+      label: '${isToday ? 'Today' : DateFormat.EEEE().format(date)}: $spoken',
+      excludeSemantics: true,
+      child: Column(
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 34),
+            child: AnimatedContainer(
+              duration: kMotionShort,
+              curve: kMotionCurve,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s4),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(kRadiusSmall),
+                border: bg == Colors.transparent
+                    ? Border.all(
+                        color: isToday ? t.ink : t.hairline,
+                        width: isToday ? 2 : 1,
+                      )
+                    : null,
+              ),
+              child: Text(
+                mark,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: fg,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+          Gap.h4,
+          Text(
+            weekday.substring(0, 1),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: isToday ? t.ink : cs.onSurfaceVariant,
+              fontWeight: isToday ? FontWeight.w800 : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

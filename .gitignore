@@ -5,9 +5,11 @@
 *.swp
 .DS_Store
 .atom/
+.build/
 .buildlog/
 .history
 .svn/
+.swiftpm/
 migrate_working_dir/
 
 # IntelliJ related
@@ -30,6 +32,7 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+/ios/build/
 
 # Symbolication related
 app.*.symbols
@@ -46,3 +49,9 @@ app.*.map.json
 assets/env
 .env
 .env.*
+
+# Temporary assets
+/assets/icons_tmp/
+
+# Local generated artifacts (do not commit)
+.tmp/

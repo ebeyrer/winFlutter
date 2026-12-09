@@ -2,14 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../app/auth.dart';
 import '../../app/theme.dart';
-import '../../data/habits/habits_repository.dart';
-import '../../data/habits/habits_providers.dart';
-import '../../data/tasks/task.dart' as data;
+import '../../data/reflections/reflection_store.dart';
 import '../../data/tasks/tasks_providers.dart';
-import '../../data/tasks/tasks_repository.dart';
+import '../../domain/focus/active_timebox.dart';
+import 'controllers/today_habits_controller.dart';
+import 'controllers/today_focus_controller.dart';
+import 'controllers/today_tasks_controller.dart';
 import 'today_models.dart';
 
 final todayControllerProvider =
@@ -17,71 +18,174 @@ final todayControllerProvider =
         (ref, ymd) {
   final prefs = ref.watch(sharedPreferencesProvider);
   final tasksRepo = ref.watch(tasksRepositoryProvider);
-  final habitsRepo = ref.watch(habitsRepositoryProvider);
-  final isSignedIn =
-      tasksRepo != null && Supabase.instance.client.auth.currentSession != null;
-  return TodayController(
+  // Important: this must react to auth changes; otherwise Today can get stuck in
+  // "local-only" mode if it initializes before Supabase session restoration.
+  final auth = ref.watch(authStateProvider).valueOrNull;
+  final isSignedIn = tasksRepo != null && (auth?.isSignedIn ?? false);
+  final reflectionsRepo = ref.watch(reflectionsRepositoryProvider);
+  final userId = auth?.userId;
+  final controller = TodayController(
+    ref: ref,
     prefs: prefs,
     ymd: ymd,
-    tasksRepository: isSignedIn ? tasksRepo : null,
-    habitsRepository: habitsRepo,
+    isSupabaseMode: isSignedIn,
+    reflectionStore: isSignedIn && userId != null && reflectionsRepo != null
+        ? ReflectionStore(
+            prefs: prefs,
+            userId: userId,
+            repository: reflectionsRepo,
+          )
+        : null,
   );
+
+  controller._setTasksState(ref.read(todayTasksControllerProvider(ymd)));
+  ref.listen<TodayTasksState>(
+    todayTasksControllerProvider(ymd),
+    (_, next) => controller._setTasksState(next),
+  );
+
+  controller._setHabitsState(ref.read(todayHabitsControllerProvider(ymd)));
+  ref.listen<TodayHabitsState>(
+    todayHabitsControllerProvider(ymd),
+    (_, next) => controller._setHabitsState(next),
+  );
+
+  controller._setFocusState(ref.read(todayFocusControllerProvider(ymd)));
+  ref.listen<TodayFocusState>(
+    todayFocusControllerProvider(ymd),
+    (_, next) => controller._setFocusState(next),
+  );
+
+  return controller;
 });
 
 class TodayController extends StateNotifier<TodayDayData> {
   TodayController({
+    required Ref ref,
     required SharedPreferences prefs,
     required String ymd,
-    required TasksRepository? tasksRepository,
-    required HabitsRepository habitsRepository,
-  })  : _prefs = prefs,
+    required bool isSupabaseMode,
+    ReflectionStore? reflectionStore,
+  })  : _ref = ref,
+        _prefs = prefs,
         _ymd = ymd,
-        _tasksRepository = tasksRepository,
-        _habitsRepository = habitsRepository,
+        _isSupabaseMode = isSupabaseMode,
+        _reflectionStore = reflectionStore,
         super(TodayDayData.empty(ymd)) {
-    if (_tasksRepository == null) {
+    if (!_isSupabaseMode) {
       // Local-only mode (demo/unconfigured): preserve existing behavior.
       final raw = _prefs.getString(_keyForLocalDay(_ymd));
       if (raw != null && raw.trim().isNotEmpty) {
         state = TodayDayData.fromJsonString(raw, fallbackYmd: _ymd);
       }
+    } else if (reflectionStore != null) {
+      // Signed-in mode: the server keeps the reflection. Show the cache
+      // first, then the server value.
+      state = state.copyWith(reflection: reflectionStore.cached(_ymd));
+      unawaited(_loadReflection(reflectionStore));
     } else {
-      // Supabase mode: tasks come from DB; keep lightweight local prefs for reflection + focus.
       state = state.copyWith(
         reflection: _prefs.getString(_keyForReflection(_ymd)) ?? '',
-        focusModeEnabled: _prefs.getBool(_keyForFocusEnabled(_ymd)) ?? false,
-        focusTaskId: _prefs.getString(_keyForFocusTaskId(_ymd)),
       );
-      unawaited(_loadTasksFromSupabase());
     }
-    unawaited(_loadHabitsForDay());
   }
 
+  Future<void> _loadReflection(ReflectionStore store) async {
+    final shown = state.reflection;
+    final note = await store.load(_ymd);
+    // Do not replace a value that the user changed during the load.
+    if (!mounted || state.reflection != shown || note == shown) return;
+    state = state.copyWith(reflection: note);
+  }
+
+  final Ref _ref;
   final SharedPreferences _prefs;
   final String _ymd;
-  final TasksRepository? _tasksRepository;
-  final HabitsRepository _habitsRepository;
+  final bool _isSupabaseMode;
+  final ReflectionStore? _reflectionStore;
 
   static String _keyForLocalDay(String ymd) => 'today_day_$ymd';
   static String _keyForReflection(String ymd) => 'today_reflection_$ymd';
-  static String _keyForFocusEnabled(String ymd) => 'today_focus_enabled_$ymd';
-  static String _keyForFocusTaskId(String ymd) => 'today_focus_task_id_$ymd';
 
-  bool get _isSupabaseMode => _tasksRepository != null;
+  static const int maxTaskDetailsChars = TodayTasksController.maxTaskDetailsChars;
 
-  TodayTask _toTodayTask(data.Task t) {
-    final type = switch (t.type) {
-      data.TaskType.mustWin => TodayTaskType.mustWin,
-      data.TaskType.niceToDo => TodayTaskType.niceToDo,
-    };
-    return TodayTask(
-      id: t.id,
-      title: t.title,
-      type: type,
-      completed: t.completed,
-      details: t.details,
-      createdAtMs: t.createdAt.millisecondsSinceEpoch,
+  void _setTasksState(TodayTasksState tasksState) {
+    state = TodayDayData(
+      ymd: state.ymd,
+      tasks: tasksState.tasks,
+      habits: state.habits,
+      reflection: state.reflection,
+      focusModeEnabled: state.focusModeEnabled,
+      focusTaskId: state.focusTaskId,
+      activeTimebox: state.activeTimebox,
+      updatingTaskIds: tasksState.updatingTaskIds,
+      updatingHabitIds: state.updatingHabitIds,
     );
+  }
+
+  void _setHabitsState(TodayHabitsState habitsState) {
+    state = TodayDayData(
+      ymd: state.ymd,
+      tasks: state.tasks,
+      habits: habitsState.habits,
+      reflection: state.reflection,
+      focusModeEnabled: state.focusModeEnabled,
+      focusTaskId: state.focusTaskId,
+      activeTimebox: state.activeTimebox,
+      updatingTaskIds: state.updatingTaskIds,
+      updatingHabitIds: habitsState.updatingHabitIds,
+    );
+  }
+
+  void _setFocusState(TodayFocusState focusState) {
+    state = TodayDayData(
+      ymd: state.ymd,
+      tasks: state.tasks,
+      habits: state.habits,
+      reflection: state.reflection,
+      focusModeEnabled: focusState.focusModeEnabled,
+      focusTaskId: focusState.focusTaskId,
+      activeTimebox: focusState.activeTimebox,
+      updatingTaskIds: state.updatingTaskIds,
+      updatingHabitIds: state.updatingHabitIds,
+    );
+  }
+
+  /// Returns yesterday's incomplete tasks (best-effort, non-throwing).
+  ///
+  /// - Supabase mode: queries yesterday’s tasks from DB.
+  /// - Local/demo mode: reads yesterday’s cached day JSON from SharedPreferences.
+  Future<List<TodayTask>> getYesterdayIncompleteTasks() {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .getYesterdayIncompleteTasks();
+  }
+
+  /// Moves a selected set of yesterday tasks onto this controller’s day.
+  ///
+  /// Safety: if today already has tasks (in DB or local state), this is a no-op.
+  /// The provided [taskIds] should typically come from yesterday data.
+  Future<int> rolloverYesterdayTasksById(Set<String> taskIds) async {
+    final moved = await _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .rolloverYesterdayTasksById(taskIds);
+    return moved;
+  }
+
+  /// Moves yesterday’s incomplete tasks onto this controller’s day.
+  ///
+  /// Safety: if today already has tasks (in DB or local state), this is a no-op.
+  Future<int> rolloverYesterdayTasks() async {
+    final moved = await _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .rolloverYesterdayTasks();
+    return moved;
+  }
+
+  Future<void> setTaskGoalDate(String taskId, String? goalYmd) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .setTaskGoalDate(taskId, goalYmd);
   }
 
   Future<void> _saveLocalDay(TodayDayData next) async {
@@ -90,228 +194,126 @@ class TodayController extends StateNotifier<TodayDayData> {
   }
 
   Future<void> _saveReflection(String text) async {
+    final store = _reflectionStore;
+    if (store != null) {
+      // The store writes the cache first. A server failure stays pending.
+      await store.save(_ymd, text);
+      return;
+    }
     await _prefs.setString(_keyForReflection(_ymd), text);
   }
 
-  Future<void> _saveFocusEnabled(bool enabled) async {
-    await _prefs.setBool(_keyForFocusEnabled(_ymd), enabled);
+  /// Refresh tasks from Supabase.
+  ///
+  /// Called by [taskRealtimeSyncProvider] when a task change is detected
+  /// from another device. This enables cross-device sync.
+  Future<void> refreshTasks() {
+    return _ref.read(todayTasksControllerProvider(_ymd).notifier).refreshTasks();
   }
 
-  Future<void> _saveFocusTaskId(String? taskId) async {
-    if (taskId == null || taskId.trim().isEmpty) {
-      await _prefs.remove(_keyForFocusTaskId(_ymd));
-      return;
-    }
-    await _prefs.setString(_keyForFocusTaskId(_ymd), taskId);
+  Future<void> setFocusModeEnabled(bool enabled) {
+    return _ref
+        .read(todayFocusControllerProvider(_ymd).notifier)
+        .setFocusModeEnabled(enabled);
   }
 
-  Future<void> _loadTasksFromSupabase() async {
-    final repo = _tasksRepository;
-    if (repo == null) return;
-    try {
-      final tasks = await repo.listForDate(ymd: _ymd);
-      state = state.copyWith(tasks: [for (final t in tasks) _toTodayTask(t)]);
-      unawaited(_autoSelectFocusTaskIfNeeded());
-    } catch (_) {
-      // Keep existing state (empty tasks). UI surfaces this later with empty-state affordances.
-    }
+  Future<void> setFocusTaskId(String? taskId) {
+    return _ref
+        .read(todayFocusControllerProvider(_ymd).notifier)
+        .setFocusTaskId(taskId);
   }
 
-  Future<void> _loadHabitsForDay() async {
-    try {
-      final habits = await _habitsRepository.listHabits();
-      final completedIds =
-          await _habitsRepository.getCompletedHabitIds(ymd: _ymd);
-      final todayHabits = [
-        for (final h in habits)
-          TodayHabit(
-            id: h.id,
-            name: h.name,
-            completed: completedIds.contains(h.id),
-            createdAtMs: h.createdAtMs,
-          ),
-      ];
-      state = state.copyWith(habits: todayHabits);
-    } catch (_) {
-      // ignore
-    }
-  }
-
-  Future<void> setFocusModeEnabled(bool enabled) async {
-    final next = state.copyWith(focusModeEnabled: enabled);
-    state = next;
-    if (_isSupabaseMode) {
-      await _saveFocusEnabled(enabled);
-    } else {
-      await _saveLocalDay(next);
-    }
-    if (enabled) {
-      unawaited(_autoSelectFocusTaskIfNeeded());
-    }
-  }
-
-  Future<void> setFocusTaskId(String? taskId) async {
-    final next = state.copyWith(focusTaskId: taskId);
-    state = next;
-    if (_isSupabaseMode) {
-      await _saveFocusTaskId(taskId);
-    } else {
-      await _saveLocalDay(next);
-    }
+  /// Persist (or clear) the active timebox for this day.
+  ///
+  /// This is stored per-day and restored on app relaunch.
+  Future<void> setActiveTimebox(ActiveTimebox? timebox) {
+    return _ref
+        .read(todayFocusControllerProvider(_ymd).notifier)
+        .setActiveTimebox(timebox);
   }
 
   /// Enable Today focus mode and ensure a stable default focus task is selected.
   ///
   /// ADHD-friendly default:
   /// - Preserve an existing `focusTaskId`.
-  /// - Otherwise, pick the first incomplete Must‑Win (if any) and persist it.
-  Future<void> enableFocusModeAndSelectDefaultTask() async {
-    if (!state.focusModeEnabled) {
-      await setFocusModeEnabled(true);
-    } else {
-      // Even if already enabled, we may still want to select a default task if
-      // none has been chosen yet (e.g., tasks loaded after enabling).
-      await _autoSelectFocusTaskIfNeeded();
-    }
-  }
-
-  Future<void> _autoSelectFocusTaskIfNeeded() async {
-    if (!state.focusModeEnabled) return;
-    if ((state.focusTaskId ?? '').trim().isNotEmpty) return;
-
-    for (final t in state.tasks) {
-      if (t.type == TodayTaskType.mustWin && !t.completed) {
-        await setFocusTaskId(t.id);
-        return;
-      }
-    }
+  /// - Otherwise, pick the first incomplete Must-Win (if any) and persist it.
+  Future<void> enableFocusModeAndSelectDefaultTask() {
+    return _ref
+        .read(todayFocusControllerProvider(_ymd).notifier)
+        .enableFocusModeAndSelectDefaultTask();
   }
 
   Future<bool> addTask({
     required String title,
     required TodayTaskType type,
   }) async {
-    final trimmed = title.trim();
-    if (trimmed.isEmpty) return false;
-
-    if (_isSupabaseMode) {
-      final repo = _tasksRepository!;
-      final created = await repo.create(
-        title: trimmed,
-        type: type == TodayTaskType.mustWin
-            ? data.TaskType.mustWin
-            : data.TaskType.niceToDo,
-        ymd: _ymd,
-      );
-      state = state.copyWith(tasks: [...state.tasks, _toTodayTask(created)]);
-      return true;
-    }
-
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final id = '${nowMs}_${DateTime.now().microsecondsSinceEpoch}';
-    final task = TodayTask(
-        id: id,
-        title: trimmed,
-        type: type,
-        completed: false,
-        createdAtMs: nowMs);
-    await _saveLocalDay(state.copyWith(tasks: [...state.tasks, task]));
-    return true;
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .addTask(title: title, type: type);
   }
 
-  Future<void> toggleTaskCompleted(String taskId) async {
-    if (_isSupabaseMode) {
-      final current = state.tasks.where((t) => t.id == taskId).toList();
-      if (current.isEmpty) return;
-      final nextCompleted = !current.first.completed;
-      final updated =
-          await _tasksRepository!.update(id: taskId, completed: nextCompleted);
-      final nextTasks = [
-        for (final t in state.tasks)
-          if (t.id == taskId) _toTodayTask(updated) else t,
-      ];
-      state = state.copyWith(tasks: nextTasks);
-      return;
-    }
-
-    final nextTasks = [
-      for (final t in state.tasks)
-        if (t.id == taskId) t.copyWith(completed: !t.completed) else t
-    ];
-    await _saveLocalDay(state.copyWith(tasks: nextTasks));
+  /// Toggles task completion status with optimistic update.
+  ///
+  /// Returns `true` on success, `false` on failure (state is rolled back).
+  /// Ignores rapid double-clicks while an update is in-flight.
+  Future<bool> toggleTaskCompleted(String taskId) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .toggleTaskCompleted(taskId);
   }
 
-  Future<void> setTaskCompleted(String taskId, bool completed) async {
-    if (_isSupabaseMode) {
-      final updated =
-          await _tasksRepository!.update(id: taskId, completed: completed);
-      final nextTasks = [
-        for (final t in state.tasks)
-          if (t.id == taskId) _toTodayTask(updated) else t,
-      ];
-      state = state.copyWith(tasks: nextTasks);
-      return;
-    }
-
-    final nextTasks = [
-      for (final t in state.tasks)
-        if (t.id == taskId) t.copyWith(completed: completed) else t
-    ];
-    await _saveLocalDay(state.copyWith(tasks: nextTasks));
+  /// Sets task completion status with optimistic update.
+  ///
+  /// Returns `true` on success, `false` on failure (state is rolled back).
+  /// Ignores rapid double-clicks while an update is in-flight.
+  Future<bool> setTaskCompleted(String taskId, bool completed) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .setTaskCompleted(taskId, completed);
   }
 
-  Future<void> updateTaskTitle(String taskId, String title) async {
-    final trimmed = title.trim();
-    if (trimmed.isEmpty) return;
-
-    if (_isSupabaseMode) {
-      final updated =
-          await _tasksRepository!.update(id: taskId, title: trimmed);
-      final nextTasks = [
-        for (final t in state.tasks)
-          if (t.id == taskId) _toTodayTask(updated) else t
-      ];
-      state = state.copyWith(tasks: nextTasks);
-      return;
-    }
-
-    final nextTasks = [
-      for (final t in state.tasks)
-        if (t.id == taskId) t.copyWith(title: trimmed) else t
-    ];
-    await _saveLocalDay(state.copyWith(tasks: nextTasks));
+  /// Sets task in-progress status with optimistic update.
+  ///
+  /// Returns `true` on success, `false` on failure (state is rolled back).
+  /// Ignores rapid double-clicks while an update is in-flight.
+  Future<bool> setTaskInProgress(String taskId, bool inProgress) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .setTaskInProgress(taskId, inProgress);
   }
 
-  static const int maxTaskDetailsChars = 2000;
+  Future<void> updateTaskTitle(String taskId, String title) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .updateTaskTitle(taskId, title);
+  }
+
+  Future<void> updateTaskStarterStep({
+    required String taskId,
+    required String starterStep,
+  }) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .updateTaskStarterStep(taskId: taskId, starterStep: starterStep);
+  }
+
+  Future<void> updateTaskEstimatedMinutes({
+    required String taskId,
+    required int? estimatedMinutes,
+  }) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .updateTaskEstimatedMinutes(
+            taskId: taskId, estimatedMinutes: estimatedMinutes,);
+  }
 
   Future<void> updateTaskDetailsText({
     required String taskId,
     required String details,
-  }) async {
-    final trimmed = details.trim();
-    if (trimmed.length > maxTaskDetailsChars) {
-      throw const FormatException('Details must be $maxTaskDetailsChars characters or less.');
-    }
-    final next = trimmed.isEmpty ? null : trimmed;
-
-    if (_isSupabaseMode) {
-      final updated = await _tasksRepository!.update(
-        id: taskId,
-        details: trimmed,
-      );
-      final nextTasks = [
-        for (final t in state.tasks)
-          if (t.id == taskId) _toTodayTask(updated) else t,
-      ];
-      state = state.copyWith(tasks: nextTasks);
-      return;
-    }
-
-    final nextTasks = [
-      for (final t in state.tasks)
-        if (t.id == taskId) t.copyWith(details: next) else t
-    ];
-    await _saveLocalDay(state.copyWith(tasks: nextTasks));
+  }) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .updateTaskDetailsText(taskId: taskId, details: details);
   }
 
   Future<void> updateTaskDetails({
@@ -324,16 +326,16 @@ class TodayController extends StateNotifier<TodayDayData> {
     if (_isSupabaseMode) {
       // Details are stored separately in Supabase mode (see TaskDetailsRepository).
       throw UnsupportedError(
-          'Task details updates are not supported here in Supabase mode.');
+          'Task details updates are not supported here in Supabase mode.',);
     }
 
     final nextTasks = [
       for (final t in state.tasks)
         if (t.id == taskId)
           t.copyWith(
-            notes: notes ?? t.notes,
-            nextStep: nextStep ?? t.nextStep,
-            estimateMinutes: estimateMinutes ?? t.estimateMinutes,
+            details: notes ?? t.details,
+            starterStep: nextStep ?? t.starterStep,
+            estimatedMinutes: estimateMinutes ?? t.estimatedMinutes,
             actualMinutes: actualMinutes ?? t.actualMinutes,
           )
         else
@@ -348,7 +350,7 @@ class TodayController extends StateNotifier<TodayDayData> {
   }) async {
     if (_isSupabaseMode) {
       throw UnsupportedError(
-          'Subtasks are not supported here in Supabase mode.');
+          'Subtasks are not supported here in Supabase mode.',);
     }
     final trimmed = title.trim();
     if (trimmed.isEmpty) return;
@@ -359,7 +361,7 @@ class TodayController extends StateNotifier<TodayDayData> {
       id: id,
       title: trimmed,
       completed: false,
-      createdAtMs: nowMs,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(nowMs),
     );
 
     final nextTasks = [
@@ -379,7 +381,7 @@ class TodayController extends StateNotifier<TodayDayData> {
   }) async {
     if (_isSupabaseMode) {
       throw UnsupportedError(
-          'Subtasks are not supported here in Supabase mode.');
+          'Subtasks are not supported here in Supabase mode.',);
     }
 
     final nextTasks = [
@@ -403,60 +405,49 @@ class TodayController extends StateNotifier<TodayDayData> {
   }) async {
     if (_isSupabaseMode) {
       throw UnsupportedError(
-          'Subtasks are not supported here in Supabase mode.');
+          'Subtasks are not supported here in Supabase mode.',);
     }
 
     final nextTasks = [
       for (final t in state.tasks)
         if (t.id == taskId)
           t.copyWith(
-              subtasks: t.subtasks.where((s) => s.id != subtaskId).toList())
+              subtasks: t.subtasks.where((s) => s.id != subtaskId).toList(),)
         else
           t,
     ];
     await _saveLocalDay(state.copyWith(tasks: nextTasks));
   }
 
-  Future<void> moveTaskType(String taskId, TodayTaskType type) async {
-    if (_isSupabaseMode) {
-      final updated = await _tasksRepository!.update(
-        id: taskId,
-        type: type == TodayTaskType.mustWin
-            ? data.TaskType.mustWin
-            : data.TaskType.niceToDo,
-      );
-      final nextTasks = [
-        for (final t in state.tasks)
-          if (t.id == taskId) _toTodayTask(updated) else t
-      ];
-      state = state.copyWith(tasks: nextTasks);
-      return;
-    }
-
-    final nextTasks = [
-      for (final t in state.tasks)
-        if (t.id == taskId) t.copyWith(type: type) else t
-    ];
-    await _saveLocalDay(state.copyWith(tasks: nextTasks));
+  Future<void> moveTaskType(String taskId, TodayTaskType type) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .moveTaskType(taskId, type);
   }
 
   Future<void> deleteTask(String taskId) async {
-    if (_isSupabaseMode) {
-      await _tasksRepository!.delete(id: taskId);
-      final nextTasks = state.tasks.where((t) => t.id != taskId).toList();
-      final nextFocus = state.focusTaskId == taskId ? null : state.focusTaskId;
-      state = state.copyWith(tasks: nextTasks, focusTaskId: nextFocus);
-      if (state.focusTaskId != nextFocus) {
-        await _saveFocusTaskId(nextFocus);
-      }
-      return;
-    }
-
-    final nextTasks = state.tasks.where((t) => t.id != taskId).toList();
-    final nextFocus = state.focusTaskId == taskId ? null : state.focusTaskId;
-    await _saveLocalDay(
-        state.copyWith(tasks: nextTasks, focusTaskId: nextFocus));
+    await _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .deleteTask(taskId);
   }
+
+  /// Permanently removes a task (local mode only; Supabase uses hardDelete).
+  Future<void> hardDeleteTask(String taskId) async {
+    await _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .hardDeleteTask(taskId);
+  }
+
+  /// Restores a soft-deleted task.
+  Future<void> restoreTask(String taskId) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .restoreTask(taskId);
+  }
+
+  /// Returns soft-deleted tasks for this day (local mode only; Supabase uses listDeleted).
+  List<TodayTask> get deletedTasks =>
+      state.tasks.where((t) => t.isDeleted).toList();
 
   Future<void> setReflection(String text) async {
     final next = state.copyWith(reflection: text);
@@ -468,40 +459,22 @@ class TodayController extends StateNotifier<TodayDayData> {
     }
   }
 
-  Future<bool> addHabit({required String name}) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return false;
-    try {
-      final created = await _habitsRepository.create(name: trimmed);
-      final next = [
-        ...state.habits,
-        TodayHabit(
-          id: created.id,
-          name: created.name,
-          completed: false,
-          createdAtMs: created.createdAtMs,
-        ),
-      ];
-      state = state.copyWith(habits: next);
-      return true;
-    } catch (_) {
-      return false;
-    }
+  Future<bool> addHabit({required String name}) {
+    return _ref.read(todayHabitsControllerProvider(_ymd).notifier).addHabit(
+          name: name,
+        );
   }
 
-  Future<void> setHabitCompleted({
+  /// Sets habit completion status with optimistic update.
+  ///
+  /// Returns `true` on success, `false` on failure (state is rolled back).
+  /// Ignores rapid double-clicks while an update is in-flight.
+  Future<bool> setHabitCompleted({
     required String habitId,
     required bool completed,
-  }) async {
-    await _habitsRepository.setCompleted(
-      habitId: habitId,
-      ymd: _ymd,
-      completed: completed,
-    );
-    final nextHabits = [
-      for (final h in state.habits)
-        if (h.id == habitId) h.copyWith(completed: completed) else h,
-    ];
-    state = state.copyWith(habits: nextHabits);
+  }) {
+    return _ref
+        .read(todayHabitsControllerProvider(_ymd).notifier)
+        .setHabitCompleted(habitId: habitId, completed: completed);
   }
 }

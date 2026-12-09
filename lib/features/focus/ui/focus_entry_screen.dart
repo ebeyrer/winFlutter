@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/user_settings.dart';
 import '../../../ui/app_scaffold.dart';
+import '../../../ui/spacing.dart';
 import '../restriction_permissions_provider.dart';
-import 'focus_onboarding_screen.dart';
+import 'dumb_phone_onboarding_flow.dart';
 import 'focus_dashboard_screen.dart';
+import 'widgets/pomodoro_timer_card.dart';
+import '../../../app/errors.dart';
+import '../../../ui/components/error_state.dart';
 
 class FocusEntryScreen extends ConsumerWidget {
   const FocusEntryScreen({super.key});
@@ -12,20 +18,22 @@ class FocusEntryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final perms = ref.watch(restrictionPermissionsProvider);
+    final userSettings = ref.watch(userSettingsControllerProvider);
+    final onboardingComplete = userSettings.dumbPhoneOnboardingComplete;
 
     return perms.when(
       loading: () => const AppScaffold(
         title: 'Dumb Phone Mode',
-        children: [Center(child: CircularProgressIndicator())],
+        body: Center(child: CircularProgressIndicator()),
+        children: [],
       ),
       error: (e, _) => AppScaffold(
         title: 'Dumb Phone Mode',
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text('Failed to load restriction permissions: $e'),
-            ),
+          ErrorState(
+            title: 'Couldn’t check Screen Time access',
+            message: friendlyError(e),
+            onRetry: () => ref.invalidate(restrictionPermissionsProvider),
           ),
         ],
       ),
@@ -34,20 +42,28 @@ class FocusEntryScreen extends ConsumerWidget {
           return AppScaffold(
             title: 'Dumb Phone Mode',
             children: [
-              Card(
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) ...[
+                const RemoteStartOnIPhoneCard(),
+                Gap.h12,
+              ],
+              const Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: EdgeInsets.all(AppSpace.s12),
                   child: Text(
-                    'This device does not support app restrictions.\n\n${p.platformDetails}',
+                    'This device doesn’t support app restrictions. You can use the Pomodoro timer below instead.',
                   ),
                 ),
               ),
+              Gap.h12,
+              const PomodoroTimerCard(),
             ],
           );
         }
 
-        if (p.needsOnboarding || !p.isAuthorized) {
-          return FocusOnboardingScreen(permissions: p);
+        // Show the new guided onboarding flow only if user hasn't completed it.
+        // Once complete, go straight to dashboard (it handles permission state).
+        if (!onboardingComplete) {
+          return DumbPhoneOnboardingFlow(initialPermissions: p);
         }
 
         return const FocusDashboardScreen();
