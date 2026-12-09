@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'env.dart';
+import 'secure_auth_storage.dart';
 
 final supabaseProvider =
     StateNotifierProvider<SupabaseController, SupabaseState>(
@@ -43,8 +44,14 @@ class SupabaseController extends StateNotifier<SupabaseState> {
       // (magic link sign-in, password reset). The SDK uses app_links internally.
       authOptions: kIsWeb
           ? const FlutterAuthClientOptions()
-          : const FlutterAuthClientOptions(
+          : FlutterAuthClientOptions(
               authFlowType: AuthFlowType.pkce,
+              // Keep the session and the PKCE verifier in the Keychain, not
+              // in SharedPreferences, which goes into device backups.
+              localStorage: SecureSessionStorage(
+                persistSessionKey: sessionKeyForSupabaseUrl(env.supabaseUrl),
+              ),
+              pkceAsyncStorage: SecureGotrueAsyncStorage(),
             ),
     );
     state = const SupabaseState(isInitialized: true, isConfigured: true);

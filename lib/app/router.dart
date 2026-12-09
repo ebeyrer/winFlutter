@@ -33,6 +33,7 @@ import '../features/tasks/task_details_screen.dart';
 import '../ui/desktop_nav_shell.dart';
 import '../ui/nav_shell.dart';
 import '../ui/responsive.dart';
+import 'admin.dart';
 import 'auth.dart';
 
 String? _safeRelativeLocationFromNextParam(String? nextParam) {
@@ -369,6 +370,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                   GoRoute(
                     path: 'admin',
+                    // Only admins open this screen. The server check is the
+                    // real control; this keeps other users off the screen.
+                    redirect: (context, state) async {
+                      try {
+                        final isAdmin = await ref.read(isAdminProvider.future);
+                        return isAdmin == true ? null : '/settings';
+                      } catch (_) {
+                        return '/settings';
+                      }
+                    },
                     builder: (context, state) => const AdminDashboardScreen(),
                   ),
                   GoRoute(

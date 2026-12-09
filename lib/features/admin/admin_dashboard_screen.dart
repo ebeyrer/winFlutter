@@ -79,8 +79,16 @@ class AdminDashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isAdminAsync = ref.watch(isAdminProvider);
-    final feedbackAsync = ref.watch(adminFeedbackListProvider);
-    final usersAsync = ref.watch(adminUserListProvider);
+    // Send the admin queries only after the server says that the user is an
+    // admin. The server blocks the data for other users, but a non-admin
+    // must not send the queries at all.
+    final isAdmin = isAdminAsync.valueOrNull == true;
+    final AsyncValue<List<UserFeedback>> feedbackAsync = isAdmin
+        ? ref.watch(adminFeedbackListProvider)
+        : const AsyncLoading();
+    final AsyncValue<List<AdminUser>> usersAsync = isAdmin
+        ? ref.watch(adminUserListProvider)
+        : const AsyncLoading();
 
     return AppScaffold(
       title: 'Admin Dashboard',

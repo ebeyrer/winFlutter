@@ -108,5 +108,5 @@ class SecureGotrueAsyncStorage extends GotrueAsyncStorage {
 }
 
 /// The session key that supabase_flutter uses for [supabaseUrl].
-String supabasePersistSessionKey(String supabaseUrl) =>
+String sessionKeyForSupabaseUrl(String supabaseUrl) =>
     'sb-${Uri.parse(supabaseUrl).host.split('.').first}-auth-token';
