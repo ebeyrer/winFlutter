@@ -20,7 +20,7 @@ class FocusHistoryScreen extends ConsumerWidget {
     final stats = ref.watch(focusSessionStatsProvider);
 
     return AppScaffold(
-      title: 'Session history',
+      title: 'Focus history',
       actions: [
         IconButton(
           tooltip: 'Clear',
@@ -31,7 +31,7 @@ class FocusHistoryScreen extends ConsumerWidget {
                   builder: (ctx) => AlertDialog(
                     title: const Text('Clear history?'),
                     content:
-                        const Text('This removes all recorded Focus Sessions.'),
+                        const Text('This removes all recorded focus sessions.'),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(ctx, false),

@@ -14,7 +14,6 @@ import '../../app/theme.dart';
 import '../../app/user_settings.dart';
 import 'integrations/linear_integration_sheet.dart';
 import '../../app/linear_integration_controller.dart';
-import '../focus/dumb_phone_session_gate_controller.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
@@ -122,15 +121,10 @@ class SettingsScreen extends ConsumerWidget {
     final themeSettings = ref.watch(themeControllerProvider);
     final userSettings = ref.watch(userSettingsControllerProvider);
     final linear = ref.watch(linearIntegrationControllerProvider).valueOrNull;
-    final dumbPhoneGate = ref.watch(dumbPhoneSessionGateControllerProvider);
     final supabase = ref.watch(supabaseProvider);
     final client = supabase.client;
     final isAdminAsync = ref.watch(isAdminProvider);
 
-    final gate = dumbPhoneGate.valueOrNull;
-    final requireSelfieToEndEarly =
-        !kIsWeb ? (gate?.requireSelfieToEndEarly == true) : false;
-    final sessionActive = gate?.sessionActive == true;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -201,7 +195,7 @@ class SettingsScreen extends ConsumerWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Notes'),
-              subtitle: const Text('Your notes'),
+              subtitle: const Text('Notes, inbox and projects'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.go('/settings/notes'),
             ),
@@ -247,39 +241,6 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
         ],
-
-        // -- Dumb Phone Mode Section --
-        const SectionHeader(title: 'Focus'),
-        _Group(
-          children: [
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Start a 25-minute timer with each session'),
-              value: userSettings.dumbPhoneAutoStart25mTimebox,
-              onChanged: (v) => ref
-                  .read(userSettingsControllerProvider.notifier)
-                  .setDumbPhoneAutoStart25mTimebox(v),
-            ),
-            const Divider(),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Clown photo to end early'),
-              subtitle: Text(
-                kIsWeb
-                    ? 'Not supported on web'
-                    : sessionActive
-                        ? 'You can change this after the session'
-                        : 'Take a clown selfie before you can quit',
-              ),
-              value: requireSelfieToEndEarly,
-              onChanged: (kIsWeb || sessionActive || dumbPhoneGate.isLoading)
-                  ? null
-                  : (v) => ref
-                      .read(dumbPhoneSessionGateControllerProvider.notifier)
-                      .setRequireSelfieToEndEarly(context, v),
-            ),
-          ],
-        ),
 
         // -- Appearance Section --
         const SectionHeader(title: 'Appearance'),
@@ -330,47 +291,6 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
             Gap.h16,
-            const Divider(),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Full-width layout'),
-              subtitle: const Text('Reduce horizontal padding'),
-              value: userSettings.disableHorizontalScreenPadding,
-              onChanged: (v) => ref
-                  .read(userSettingsControllerProvider.notifier)
-                  .setDisableHorizontalScreenPadding(v),
-            ),
-            const Divider(),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('One-hand mode'),
-              subtitle: const Text('Shift content for easier reach'),
-              value: userSettings.oneHandModeEnabled,
-              onChanged: (v) => ref
-                  .read(userSettingsControllerProvider.notifier)
-                  .setOneHandModeEnabled(v),
-            ),
-            if (userSettings.oneHandModeEnabled) ...[
-              Gap.h8,
-              FitSegments(child: SegmentedButton<OneHandModeHand>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(
-                    value: OneHandModeHand.left,
-                    label: Text('Left hand'),
-                  ),
-                  ButtonSegment(
-                    value: OneHandModeHand.right,
-                    label: Text('Right hand'),
-                  ),
-                ],
-                selected: {userSettings.oneHandModeHand},
-                onSelectionChanged: (set) => ref
-                    .read(userSettingsControllerProvider.notifier)
-                    .setOneHandModeHand(set.first),
-              ),),
-            ],
-            Gap.h8,
           ],
         ),
 
@@ -423,6 +343,53 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
         ],
+
+        // -- Advanced --
+        const SectionHeader(title: 'Advanced'),
+        _Group(
+          children: [
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Full-width layout'),
+              subtitle: const Text('Reduce horizontal padding'),
+              value: userSettings.disableHorizontalScreenPadding,
+              onChanged: (v) => ref
+                  .read(userSettingsControllerProvider.notifier)
+                  .setDisableHorizontalScreenPadding(v),
+            ),
+            const Divider(),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('One-hand mode'),
+              subtitle: const Text('Shift content for easier reach'),
+              value: userSettings.oneHandModeEnabled,
+              onChanged: (v) => ref
+                  .read(userSettingsControllerProvider.notifier)
+                  .setOneHandModeEnabled(v),
+            ),
+            if (userSettings.oneHandModeEnabled) ...[
+              Gap.h8,
+              FitSegments(child: SegmentedButton<OneHandModeHand>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: OneHandModeHand.left,
+                    label: Text('Left hand'),
+                  ),
+                  ButtonSegment(
+                    value: OneHandModeHand.right,
+                    label: Text('Right hand'),
+                  ),
+                ],
+                selected: {userSettings.oneHandModeHand},
+                onSelectionChanged: (set) => ref
+                    .read(userSettingsControllerProvider.notifier)
+                    .setOneHandModeHand(set.first),
+              ),),
+            ],
+            Gap.h8,
+          ],
+        ),
 
         Gap.h24,
       ],

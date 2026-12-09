@@ -39,4 +39,56 @@ void main() {
       expect(cmd.title.toLowerCase().contains('call mom'), true);
     });
   });
+
+  group('assistant heuristics date words', () {
+    test('date word inside a task title does not shift the date', () {
+      final t = heuristicTranslate(
+        transcript: "add task prep for tomorrow's call",
+        baseDateYmd: '2026-01-05',
+      );
+      expect(t.commands.length, 1);
+      final c = t.commands.single as TaskCreateCommand;
+      expect(c.title, "prep for tomorrow's call");
+    });
+
+    test('date word later in a note does not shift the date', () {
+      final t = heuristicTranslate(
+        transcript: 'note: ship it today',
+        baseDateYmd: '2026-01-05',
+      );
+      expect(t.commands.length, 1);
+      expect(t.commands.single, isA<ReflectionAppendCommand>());
+    });
+
+    test('leading date word with a comma shifts the date', () {
+      final t = heuristicTranslate(
+        transcript: 'Yesterday, complete task call mom',
+        baseDateYmd: '2026-01-05',
+      );
+      expect(t.commands.length, 2);
+      expect((t.commands[0] as DateShiftCommand).days, -1);
+      final c = t.commands[1] as TaskSetCompletedCommand;
+      expect(c.title, 'call mom');
+    });
+
+    test('date word as the full command shifts the date only', () {
+      for (final input in ['tomorrow', 'Tomorrow.', 'go to tomorrow']) {
+        final t = heuristicTranslate(
+          transcript: input,
+          baseDateYmd: '2026-01-05',
+        );
+        expect(t.commands.length, 1, reason: input);
+        expect((t.commands.single as DateShiftCommand).days, 1);
+        expect(t.say, startsWith('Try:'));
+      }
+    });
+
+    test('possessive date word at the start is not a date command', () {
+      final t = heuristicTranslate(
+        transcript: "tomorrow's plan",
+        baseDateYmd: '2026-01-05',
+      );
+      expect(t.commands, isEmpty);
+    });
+  });
 }

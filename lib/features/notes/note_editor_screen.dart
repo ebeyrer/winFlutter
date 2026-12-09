@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/notes/note.dart';
 import '../../data/notes/notes_providers.dart';
+import '../../data/notes/notes_repository.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/spacing.dart';
 import '../../app/errors.dart';
@@ -16,9 +17,15 @@ class NoteEditorScreen extends ConsumerStatefulWidget {
   const NoteEditorScreen({
     super.key,
     required this.noteId,
+    this.initialType = NoteType.note,
   });
 
+  /// The note to edit. An empty id opens a draft. The draft goes to the
+  /// repository only at the first edit.
   final String noteId;
+
+  /// The type of a draft. The editor ignores it for a saved note.
+  final NoteType initialType;
 
   @override
   ConsumerState<NoteEditorScreen> createState() => _NoteEditorScreenState();
@@ -34,33 +41,152 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   var _saving = false;
   Note? _currentNote;
 
+  /// True while build copies the loaded note into the text fields.
+  var _seeding = false;
+
+  /// True if this editor created the note (from a draft).
+  var _createdHere = false;
+
+  /// The last save. Saves run one after the other, so a draft gets only
+  /// one create.
+  Future<void> _lastSave = Future.value();
+
+  // Kept for the exit work in dispose, where ref is not available.
+  NotesRepository? _repo;
+  ProviderContainer? _container;
+
+  bool get _isDraft => widget.noteId.trim().isEmpty;
+
+  /// The id of the saved note, or null for a draft that is not saved.
+  String? get _savedId {
+    final id = _currentNote?.id ?? '';
+    return id.isEmpty ? null : id;
+  }
+
   @override
   void initState() {
     super.initState();
-    _contentController.addListener(_onContentChanged);
-    _titleController.addListener(_onTitleChanged);
+    if (_isDraft) {
+      final now = DateTime.now();
+      _currentNote = Note(
+        id: '',
+        userId: '',
+        title: '',
+        content: '',
+        type: widget.initialType,
+        createdAt: now,
+        updatedAt: now,
+      );
+    }
+    _contentController.addListener(_onTextChanged);
+    _titleController.addListener(_onTextChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
   }
 
   @override
   void dispose() {
     _saveDebounce?.cancel();
+    _runExitWork();
     _titleController.dispose();
     _contentController.dispose();
     super.dispose();
   }
 
-  void _onTitleChanged() {
-    if (_currentNote == null) return;
+  /// Saves the last edits, or deletes a note that this editor created and
+  /// that is still empty. Then the note lists load again.
+  void _runExitWork() {
+    final repo = _repo;
+    final container = _container;
+    final note = _currentNote;
+    if (repo == null || note == null) return;
+
+    final empty = _isEmptyText(
+      title: _titleController.text,
+      content: _contentController.text,
+    );
+    final pendingEdits = _dirty;
+    final title = _titleController.text;
+    final content = _contentController.text;
+
+    Future<void> work() async {
+      // Wait for a save that is in progress. It can create the note.
+      await _lastSave;
+      final id = _savedId;
+      if (empty) {
+        if (id != null && _createdHere) await repo.delete(id);
+      } else if (pendingEdits) {
+        await _persist(repo, title: title, content: content);
+      }
+    }
+
+    work().catchError((_) {}).whenComplete(() {
+      container?.invalidate(notesListProvider);
+      container?.invalidate(notesSearchProvider);
+    });
+  }
+
+  static bool _isEmptyText({required String title, required String content}) {
+    final t = title.trim();
+    return (t.isEmpty || t == 'Untitled') && content.trim().isEmpty;
+  }
+
+  void _onTextChanged() {
+    final note = _currentNote;
+    if (note == null || _seeding) return;
+    if (_titleController.text == note.title &&
+        _contentController.text == note.content &&
+        !_dirty) {
+      return;
+    }
     setState(() => _dirty = true);
+    _scheduleSave();
+  }
+
+  void _scheduleSave() {
     _saveDebounce?.cancel();
     _saveDebounce = Timer(const Duration(milliseconds: 550), _saveNow);
   }
 
-  void _onContentChanged() {
-    if (_currentNote == null) return;
-    setState(() => _dirty = true);
-    _saveDebounce?.cancel();
-    _saveDebounce = Timer(const Duration(milliseconds: 550), _saveNow);
+  void _onTypeChanged(NoteType type) {
+    final note = _currentNote;
+    if (note == null || note.type == type) return;
+    setState(() {
+      _currentNote = note.copyWith(type: type);
+      _dirty = true;
+    });
+    _scheduleSave();
+  }
+
+  /// Writes the note to [repo]. A draft gets a create, a saved note gets
+  /// an update. An empty draft stays local.
+  Future<void> _persist(
+    NotesRepository repo, {
+    required String title,
+    required String content,
+  }) async {
+    final note = _currentNote;
+    if (note == null) return;
+    if (_savedId == null && _isEmptyText(title: title, content: content)) {
+      return;
+    }
+    final trimmed = title.trim();
+    final next = note.copyWith(
+      // The repository does not accept an empty title.
+      title: trimmed.isEmpty ? 'Untitled' : trimmed,
+      content: content,
+      updatedAt: DateTime.now(),
+    );
+    if (_savedId == null) {
+      _currentNote = await repo.create(next);
+      _createdHere = true;
+    } else {
+      _currentNote = await repo.update(next);
+    }
   }
 
   Future<void> _saveNow() async {
@@ -72,24 +198,24 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
 
     setState(() => _saving = true);
 
+    final title = _titleController.text;
+    final content = _contentController.text;
+    final save = _lastSave.then(
+      (_) => _persist(repo, title: title, content: content),
+    );
+    _lastSave = save.catchError((_) {});
+
     try {
-      final updated = _currentNote!.copyWith(
-        title: _titleController.text.trim(),
-        content: _contentController.text,
-        updatedAt: DateTime.now(),
-      );
-
-      await repo.update(updated);
+      await save;
       if (!mounted) return;
-
       setState(() {
-        _dirty = false;
+        // New text can come during the save. Keep it marked as not saved.
+        _dirty = _titleController.text != title ||
+            _contentController.text != content;
         _saving = false;
-        _currentNote = updated;
       });
-
-      // Invalidate the note provider to refresh
-      ref.invalidate(noteProvider(widget.noteId));
+      final id = _savedId;
+      if (id != null) ref.invalidate(noteProvider(id));
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -159,12 +285,22 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
     if (confirmed != true || !mounted) return;
 
     final repo = ref.read(notesRepositoryProvider);
-    if (repo == null) return;
+    final id = _savedId;
+    if (repo == null || id == null) return;
 
     try {
-      await repo.delete(widget.noteId);
+      _saveDebounce?.cancel();
+      await _lastSave;
+      await repo.delete(id);
       if (!mounted) return;
-      context.go('/settings/notes');
+      // The note is gone. Do not save it again on exit.
+      _currentNote = null;
+      _dirty = false;
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/settings/notes');
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -175,15 +311,19 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
 
   Future<void> _handlePin() async {
     final repo = ref.read(notesRepositoryProvider);
-    if (repo == null) return;
+    final id = _savedId;
+    if (repo == null || id == null) return;
 
     try {
-      await repo.togglePinned(widget.noteId);
+      await repo.togglePinned(id);
       if (!mounted) return;
-      ref.invalidate(noteProvider(widget.noteId));
+      // Keep the local copy in sync, so a later save keeps the pin.
+      final wasPinned = _currentNote?.pinned == true;
+      setState(() => _currentNote = _currentNote?.copyWith(pinned: !wasPinned));
+      ref.invalidate(noteProvider(id));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(_currentNote?.pinned == true ? 'Unpinned' : 'Pinned'),
+          content: Text(wasPinned ? 'Unpinned' : 'Pinned'),
         ),
       );
     } catch (e) {
@@ -196,12 +336,14 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
 
   Future<void> _handleArchive() async {
     final repo = ref.read(notesRepositoryProvider);
-    if (repo == null) return;
+    final id = _savedId;
+    if (repo == null || id == null) return;
 
     try {
-      await repo.archive(widget.noteId);
+      await repo.archive(id);
       if (!mounted) return;
-      ref.invalidate(noteProvider(widget.noteId));
+      setState(() => _currentNote = _currentNote?.copyWith(archived: true));
+      ref.invalidate(noteProvider(id));
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Archived')),
       );
@@ -215,6 +357,12 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _repo = ref.watch(notesRepositoryProvider);
+
+    if (_isDraft) {
+      return _buildEditor(context, _currentNote!);
+    }
+
     final asyncNote = ref.watch(noteProvider(widget.noteId));
 
     return asyncNote.when(
@@ -231,117 +379,14 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
         // Initialize controllers if note changed
         if (_currentNote?.id != note.id) {
           _currentNote = note;
+          _seeding = true;
           _titleController.text = note.title;
           _contentController.text = note.content;
+          _seeding = false;
           _dirty = false;
         }
 
-        return AppScaffold(
-          title: note.title.isEmpty ? 'Untitled' : note.title,
-          actions: [
-            if (_saving)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              )
-            else if (_dirty)
-              Text(
-                'Unsaved…',
-                style: Theme.of(context).textTheme.bodySmall,
-              )
-            else
-              Text(
-                'Saved',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-              ),
-            IconButton(
-              tooltip: _editMode ? 'Preview' : 'Edit',
-              onPressed: _toggleMode,
-              icon: Icon(_editMode ? Icons.visibility : Icons.edit),
-            ),
-            IconButton(
-              tooltip: note.pinned ? 'Unpin' : 'Pin',
-              onPressed: _handlePin,
-              icon: Icon(note.pinned ? Icons.push_pin : Icons.push_pin_outlined),
-            ),
-            IconButton(
-              tooltip: 'Archive',
-              onPressed: _handleArchive,
-              icon: const Icon(Icons.archive_outlined),
-            ),
-            IconButton(
-              tooltip: 'Delete',
-              onPressed: _handleDelete,
-              icon: const Icon(Icons.delete_outline),
-            ),
-          ],
-          body: Padding(
-            padding: const EdgeInsets.all(AppSpace.s16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Title field
-                TextField(
-                  controller: _titleController,
-                  decoration: const InputDecoration(
-                    labelText: 'Title',
-                    hintText: 'Note title',
-                  ),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                Gap.h16,
-                if (_editMode) ...[
-                  _EditorToolbar(
-                    onBold: () => _wrapSelection('**', '**'),
-                    onItalic: () => _wrapSelection('_', '_'),
-                    onCode: () => _wrapSelection('`', '`'),
-                    onCodeBlock: () => _wrapSelection('\n```\n', '\n```\n'),
-                    onH1: () => _insertAtLineStart('# '),
-                    onH2: () => _insertAtLineStart('## '),
-                    onCheckbox: () => _insertAtLineStart('- [ ] '),
-                    onWikiLink: () => _wrapSelection('[[', ']]'),
-                    onLink: () => _wrapSelection('[', '](https://)'),
-                  ),
-                  Gap.h12,
-                ],
-                Expanded(
-                  child: _editMode
-                      ? Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpace.s16),
-                            child: TextField(
-                              controller: _contentController,
-                              decoration: const InputDecoration(
-                                border: InputBorder.none,
-                                hintText: 'Start writing...',
-                              ),
-                              maxLines: null,
-                              expands: true,
-                              textAlignVertical: TextAlignVertical.top,
-                            ),
-                          ),
-                        )
-                      : Card(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(AppSpace.s16),
-                            child: MarkdownBody(
-                              data: _contentController.text,
-                              selectable: true,
-                            ),
-                          ),
-                        ),
-                ),
-              ],
-            ),
-          ),
-          children: const [],
-        );
+        return _buildEditor(context, _currentNote!);
       },
       loading: () => const AppScaffold(
         title: 'Loading...',
@@ -359,6 +404,151 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildEditor(BuildContext context, Note note) {
+    final saved = _savedId != null;
+    final title = _titleController.text.trim();
+    return AppScaffold(
+      title: title.isEmpty ? (saved ? 'Untitled' : 'New note') : title,
+      actions: [
+        if (_saving)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          )
+        else if (_dirty)
+          Text(
+            'Unsaved…',
+            style: Theme.of(context).textTheme.bodySmall,
+          )
+        else if (saved)
+          Text(
+            'Saved',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+          ),
+        IconButton(
+          tooltip: _editMode ? 'Preview' : 'Edit',
+          onPressed: _toggleMode,
+          icon: Icon(_editMode ? Icons.visibility : Icons.edit),
+        ),
+        // A draft has nothing to pin, archive or delete.
+        if (saved) ...[
+          IconButton(
+            tooltip: note.pinned ? 'Unpin' : 'Pin',
+            onPressed: _handlePin,
+            icon: Icon(note.pinned ? Icons.push_pin : Icons.push_pin_outlined),
+          ),
+          IconButton(
+            tooltip: 'Archive',
+            onPressed: _handleArchive,
+            icon: const Icon(Icons.archive_outlined),
+          ),
+          IconButton(
+            tooltip: 'Delete',
+            onPressed: _handleDelete,
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ],
+      ],
+      body: Padding(
+        padding: const EdgeInsets.all(AppSpace.s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // A daily note keeps its type. It needs a date.
+            if (note.type != NoteType.daily) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SegmentedButton<NoteType>(
+                  key: const Key('note_type_selector'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: NoteType.note,
+                      icon: Icon(Icons.note_outlined),
+                      label: Text('Note'),
+                    ),
+                    ButtonSegment(
+                      value: NoteType.inbox,
+                      icon: Icon(Icons.inbox_outlined),
+                      label: Text('Inbox'),
+                    ),
+                    ButtonSegment(
+                      value: NoteType.project,
+                      icon: Icon(Icons.workspaces_outlined),
+                      label: Text('Project'),
+                    ),
+                  ],
+                  selected: {note.type},
+                  onSelectionChanged: (s) => _onTypeChanged(s.first),
+                ),
+              ),
+              Gap.h12,
+            ],
+            // Title field
+            TextField(
+              controller: _titleController,
+              autofocus: _isDraft,
+              decoration: const InputDecoration(
+                labelText: 'Title',
+                hintText: 'Untitled',
+              ),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            Gap.h16,
+            if (_editMode) ...[
+              _EditorToolbar(
+                onBold: () => _wrapSelection('**', '**'),
+                onItalic: () => _wrapSelection('_', '_'),
+                onCode: () => _wrapSelection('`', '`'),
+                onCodeBlock: () => _wrapSelection('\n```\n', '\n```\n'),
+                onH1: () => _insertAtLineStart('# '),
+                onH2: () => _insertAtLineStart('## '),
+                onCheckbox: () => _insertAtLineStart('- [ ] '),
+                onWikiLink: () => _wrapSelection('[[', ']]'),
+                onLink: () => _wrapSelection('[', '](https://)'),
+              ),
+              Gap.h12,
+            ],
+            Expanded(
+              child: _editMode
+                  ? Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.s16),
+                        child: TextField(
+                          controller: _contentController,
+                          decoration: const InputDecoration(
+                            border: InputBorder.none,
+                            hintText: 'Start writing...',
+                          ),
+                          maxLines: null,
+                          expands: true,
+                          textAlignVertical: TextAlignVertical.top,
+                        ),
+                      ),
+                    )
+                  : Card(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(AppSpace.s16),
+                        child: MarkdownBody(
+                          data: _contentController.text,
+                          selectable: true,
+                        ),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+      children: const [],
     );
   }
 }

@@ -324,7 +324,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         _searchController.text.trim().length >= _minSearchLength;
 
     // After the onboarding, this screen is the only route (context.go), so it
-    // has no back button and no tab bar. "Done" goes to Today.
+    // has no back button and no tab bar. "Done" pops if it can, else it
+    // goes to Today.
     final isRoot = !Navigator.of(context).canPop();
     final showDone = isRoot && GoRouter.maybeOf(context) != null;
 
@@ -333,7 +334,13 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       actions: [
         if (showDone)
           TextButton(
-            onPressed: () => context.go('/today'),
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/today');
+              }
+            },
             child: const Text('Done'),
           ),
       ],

@@ -37,7 +37,7 @@ class NotificationService {
   static const String _channelId = 'focus_session';
   static const String _channelName = 'Focus sessions';
   static const String _channelDescription =
-      'Notifications when a Dumb Phone session completes.';
+      'Notifications when a Focus session completes.';
 
   static const String _morningChannelId = 'morning_reminder';
   static const String _morningChannelName = 'Morning reminder';

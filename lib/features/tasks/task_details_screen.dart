@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../app/admin.dart';
 import '../../app/errors.dart';
 import '../../data/tasks/task_details_models.dart';
 import '../../data/tasks/task_details_providers.dart';
@@ -108,7 +110,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         .setTaskGoalDate(taskId, nextYmd);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Goal date set to ${_friendlyDate(nextYmd)}')),
+      SnackBar(content: Text('Due date set to ${_friendlyDate(nextYmd)}')),
     );
   }
 
@@ -119,7 +121,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         .setTaskGoalDate(taskId, null);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Goal date cleared')),
+      const SnackBar(content: Text('Due date cleared')),
     );
   }
 
@@ -509,7 +511,26 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
               builder: (context) {
                 final repo = ref.watch(linearIssueRepositoryProvider);
                 if (repo == null) {
-                  return _buildLinearSetupCard(context);
+                  // Settings shows the Linear row only in debug builds or
+                  // for admins. Use the same condition here, so that the
+                  // "Open settings" button never goes to a dead end.
+                  final canConfigureLinear = kDebugMode ||
+                      ref.watch(isAdminProvider).valueOrNull == true;
+                  final header = _buildTaskHeaderCard(
+                    context,
+                    title: title,
+                    task: task,
+                    ymd: ymd,
+                  );
+                  if (!canConfigureLinear) return header;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildLinearSetupCard(context),
+                      Gap.h8,
+                      header,
+                    ],
+                  );
                 }
 
                 final issueAsync = ref.watch(
@@ -894,59 +915,20 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
     );
   }
 
-  /// Shared chips row for task controls (used by both Linear and non-Linear tasks).
+  /// Shared task controls (used by both Linear and non-Linear tasks).
+  ///
+  /// Row 1: the type selector, full width.
+  /// Row 2: the status and due date chips.
   Widget _buildTaskChipsRow(
     BuildContext context, {
     required TodayTask? task,
     required String ymd,
   }) {
-    return Wrap(
-      spacing: AppSpace.s8,
-      runSpacing: AppSpace.s8,
+    final dateLocked = _loading || _saving || ymd.isEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilterChip(
-          label: const Text('Completed'),
-          selected: task?.completed == true,
-          onSelected: task == null
-              ? null
-              : (v) async {
-                  setState(() => _saveError = null);
-                  try {
-                    await ref
-                        .read(todayControllerProvider(ymd).notifier)
-                        .setTaskCompleted(widget.taskId, v);
-                  } catch (e) {
-                    if (!mounted) return;
-                    setState(() => _saveError = friendlyError(e));
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(friendlyError(e))),
-                    );
-                  }
-                },
-        ),
-        FilterChip(
-          label: const Text('In progress'),
-          selected: task?.inProgress == true && task?.completed != true,
-          onSelected: task == null
-              ? null
-              : (v) async {
-                  setState(() => _saveError = null);
-                  try {
-                    await ref
-                        .read(todayControllerProvider(ymd).notifier)
-                        .setTaskInProgress(widget.taskId, v);
-                  } catch (e) {
-                    if (!mounted) return;
-                    setState(() => _saveError = friendlyError(e));
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(friendlyError(e))),
-                    );
-                  }
-                },
-        ),
-        if (task != null)
+        if (task != null) ...[
           SegmentedButton<TodayTaskType>(
             showSelectedIcon: false,
             segments: const [
@@ -960,43 +942,88 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                 .read(todayControllerProvider(ymd).notifier)
                 .moveTaskType(widget.taskId, s.first),
           ),
-        if (task != null) ...[
-          if ((task.goalYmd ?? '').trim().isEmpty)
-            ActionChip(
-              avatar: const Icon(Icons.event),
-              label: const Text('Add goal date'),
-              onPressed: (_loading || _saving || ymd.isEmpty)
-                  ? null
-                  : () => _pickGoalDate(
-                        ymd: ymd,
-                        taskId: widget.taskId,
-                        currentGoalYmd: task.goalYmd,
-                      ),
-            )
-          else
-            InputChip(
-              avatar: const Icon(Icons.event),
-              label: Text('Due ${_friendlyDate(task.goalYmd!)}'),
-              onPressed: (_loading || _saving || ymd.isEmpty)
-                  ? null
-                  : () => _pickGoalDate(
-                        ymd: ymd,
-                        taskId: widget.taskId,
-                        currentGoalYmd: task.goalYmd,
-                      ),
-              onDeleted: (_loading || _saving || ymd.isEmpty)
-                  ? null
-                  : () => _clearGoalDate(
-                        ymd: ymd,
-                        taskId: widget.taskId,
-                      ),
-              deleteIcon: const Icon(Icons.close),
-            ),
+          Gap.h8,
         ],
-        OutlinedButton.icon(
-          onPressed: () => context.pop(),
-          icon: const Icon(Icons.close),
-          label: const Text('Close'),
+        Wrap(
+          spacing: AppSpace.s8,
+          runSpacing: AppSpace.s8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilterChip(
+              label: const Text('Completed'),
+              selected: task?.completed == true,
+              onSelected: task == null
+                  ? null
+                  : (v) async {
+                      setState(() => _saveError = null);
+                      try {
+                        await ref
+                            .read(todayControllerProvider(ymd).notifier)
+                            .setTaskCompleted(widget.taskId, v);
+                      } catch (e) {
+                        if (!mounted) return;
+                        setState(() => _saveError = friendlyError(e));
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(friendlyError(e))),
+                        );
+                      }
+                    },
+            ),
+            FilterChip(
+              label: const Text('In progress'),
+              selected: task?.inProgress == true && task?.completed != true,
+              onSelected: task == null
+                  ? null
+                  : (v) async {
+                      setState(() => _saveError = null);
+                      try {
+                        await ref
+                            .read(todayControllerProvider(ymd).notifier)
+                            .setTaskInProgress(widget.taskId, v);
+                      } catch (e) {
+                        if (!mounted) return;
+                        setState(() => _saveError = friendlyError(e));
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(friendlyError(e))),
+                        );
+                      }
+                    },
+            ),
+            if (task != null)
+              if ((task.goalYmd ?? '').trim().isEmpty)
+                ActionChip(
+                  avatar: const Icon(Icons.event),
+                  label: const Text('Add due date'),
+                  onPressed: dateLocked
+                      ? null
+                      : () => _pickGoalDate(
+                            ymd: ymd,
+                            taskId: widget.taskId,
+                            currentGoalYmd: task.goalYmd,
+                          ),
+                )
+              else
+                InputChip(
+                  avatar: const Icon(Icons.event),
+                  label: Text('Due ${_friendlyDate(task.goalYmd!)}'),
+                  onPressed: dateLocked
+                      ? null
+                      : () => _pickGoalDate(
+                            ymd: ymd,
+                            taskId: widget.taskId,
+                            currentGoalYmd: task.goalYmd,
+                          ),
+                  onDeleted: dateLocked
+                      ? null
+                      : () => _clearGoalDate(
+                            ymd: ymd,
+                            taskId: widget.taskId,
+                          ),
+                  deleteIcon: const Icon(Icons.close),
+                ),
+          ],
         ),
       ],
     );

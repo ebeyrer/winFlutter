@@ -28,14 +28,6 @@ class AssistantExecutor {
 
   static String _ymd(DateTime dt) => formatYmd(dt);
 
-  static String? _matchTaskIdByTitle(List<TodayTask> tasks, String query) {
-    return matchTaskIdByTitle(tasks, query);
-  }
-
-  static String? _matchHabitIdByName(List<TodayHabit> habits, String query) {
-    return matchHabitIdByName(habits, query);
-  }
-
   Future<AssistantExecutionResult> execute({
     required BuildContext context,
     required WidgetRef ref,
@@ -118,31 +110,33 @@ class AssistantExecutor {
             break;
 
           case TaskSetCompletedCommand():
-            final taskId = _matchTaskIdByTitle(today.tasks, cmd.title);
-            if (taskId == null) {
+            final task = matchTaskByTitle(today.tasks, cmd.title);
+            if (task == null) {
               errors.add('Task not found: "${cmd.title}" ($ymd)');
               break;
             }
-            await controller.setTaskCompleted(taskId, cmd.completed);
+            await controller.setTaskCompleted(task.id, cmd.completed);
             executed++;
+            // Show the matched title. It can differ from the spoken words.
             messages.add(
-                '${cmd.completed ? "Completed" : "Uncompleted"}: ${cmd.title}',);
+                '${cmd.completed ? "Completed" : "Uncompleted"}: ${task.title}',);
             break;
 
           case TaskDeleteCommand():
-            final taskId = _matchTaskIdByTitle(today.tasks, cmd.title);
-            if (taskId == null) {
+            final task = matchTaskByTitle(today.tasks, cmd.title);
+            if (task == null) {
               errors.add('Task not found: "${cmd.title}" ($ymd)');
               break;
             }
+            // Show the matched title, so the user sees which task goes.
             final ok = await confirm(
               'Delete task?',
-              'Delete "${cmd.title}" for $ymd?',
+              'Delete "${task.title}" for $ymd?',
             );
             if (!ok) break;
-            await controller.deleteTask(taskId);
+            await controller.deleteTask(task.id);
             executed++;
-            messages.add('Deleted: ${cmd.title}');
+            messages.add('Deleted: ${task.title}');
             break;
 
           case HabitCreateCommand():
@@ -156,18 +150,18 @@ class AssistantExecutor {
             break;
 
           case HabitSetCompletedCommand():
-            final habitId = _matchHabitIdByName(today.habits, cmd.name);
-            if (habitId == null) {
+            final habit = matchHabitByName(today.habits, cmd.name);
+            if (habit == null) {
               errors.add('Habit not found: "${cmd.name}" ($ymd)');
               break;
             }
             await controller.setHabitCompleted(
-              habitId: habitId,
+              habitId: habit.id,
               completed: cmd.completed,
             );
             executed++;
             messages.add(
-                '${cmd.completed ? "Completed" : "Uncompleted"} habit: ${cmd.name}',);
+                '${cmd.completed ? "Completed" : "Uncompleted"} habit: ${habit.name}',);
             break;
 
           case ReflectionAppendCommand():

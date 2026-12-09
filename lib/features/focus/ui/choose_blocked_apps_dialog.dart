@@ -16,7 +16,7 @@ Future<bool> showChooseBlockedAppsDialog(
           icon: const Icon(Icons.apps),
           title: const Text('Choose apps to block'),
           content: const Text(
-            'Dumb Phone Mode blocks the apps that you choose. '
+            'Focus blocks the apps that you choose in Screen Time. '
             'You have not chosen any apps yet. '
             'Choose them now, then start the session again.',
           ),

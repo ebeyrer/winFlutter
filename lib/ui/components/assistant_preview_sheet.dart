@@ -1,8 +1,84 @@
 import 'package:flutter/material.dart';
 
+import '../../assistant/assistant_matching.dart';
 import '../../assistant/assistant_models.dart';
+import '../../features/today/today_models.dart';
 import '../../utils/ymd_utils.dart';
 import '../spacing.dart';
+
+/// Returns the tasks of the day [ymd] (format yyyy-MM-dd).
+typedef AssistantTasksForYmd = List<TodayTask> Function(String ymd);
+
+/// Returns the habits of the day [ymd] (format yyyy-MM-dd).
+typedef AssistantHabitsForYmd = List<TodayHabit> Function(String ymd);
+
+/// Example voice commands. The help sheet shows them.
+const List<(String, String)> kVoiceCommandExamples = [
+  ('Add a task', '“Add task call the bank”'),
+  ('Add a Nice-to-Do task', '“Add nice to do task wash the car”'),
+  ('Complete a task', '“Complete task call the bank”'),
+  ('Delete a task', '“Delete task call the bank”'),
+  ('Add a habit', '“Add habit read 10 pages”'),
+  ('Complete a habit', '“Complete habit read”'),
+  ('Add to the reflection', '“Note: the demo went well”'),
+  ('Replace the reflection', '“Set reflection: a calm day”'),
+  ('Go to a date', '“Tomorrow”, “Yesterday” or “2026-03-14”'),
+  ('Act on a different day', '“Tomorrow add task pay rent”'),
+];
+
+/// Shows a sheet with example voice commands.
+Future<void> showVoiceCommandHelp(BuildContext context) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (context) {
+      final theme = Theme.of(context);
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.s16,
+            0,
+            AppSpace.s16,
+            AppSpace.s16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Voice commands',
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              Gap.h8,
+              Text(
+                'Tap the mic and say a command. You see a preview before '
+                'anything changes.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              Gap.h12,
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final (label, example) in kVoiceCommandExamples)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(label),
+                        subtitle: Text(example),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
 
 class AssistantPreviewSheet extends StatelessWidget {
   const AssistantPreviewSheet({
@@ -10,11 +86,22 @@ class AssistantPreviewSheet extends StatelessWidget {
     required this.baseDate,
     required this.say,
     required this.commands,
+    this.transcript,
+    this.tasksForYmd,
+    this.habitsForYmd,
   });
 
   final DateTime baseDate;
   final String? say;
   final List<AssistantCommand> commands;
+
+  /// The words that the app heard.
+  final String? transcript;
+
+  /// When set, the sheet shows the existing task or habit that each command
+  /// matches. The match can be a part of the title, so the user must see it.
+  final AssistantTasksForYmd? tasksForYmd;
+  final AssistantHabitsForYmd? habitsForYmd;
 
   static String _ymd(DateTime dt) => formatYmd(dt);
 
@@ -26,6 +113,54 @@ class AssistantPreviewSheet extends StatelessWidget {
       AssistantTaskType.niceToDo => 'Nice-to-Do',
       null => 'Must-Win',
     };
+  }
+
+  /// Returns a row for a command that acts on an existing item.
+  ///
+  /// [verb] is for example "Complete". [matched] is the title of the item
+  /// that the command will change, or null if no item matches.
+  static _PreviewRow _matchedRow({
+    required IconData icon,
+    required String verb,
+    required String noun,
+    required String query,
+    required String? matched,
+    required bool canLookUp,
+    required String ymd,
+    bool isDestructive = false,
+  }) {
+    if (!canLookUp) {
+      return _PreviewRow(
+        icon: icon,
+        title: '$verb $noun',
+        subtitle: '“$query” ($ymd)',
+        isDestructive: isDestructive,
+      );
+    }
+    if (matched == null) {
+      return _PreviewRow(
+        icon: Icons.error_outline,
+        title: '$verb $noun: no match',
+        subtitle: 'No $noun matches “$query” ($ymd)',
+        isError: true,
+      );
+    }
+    if (isExactMatch(matched, query)) {
+      return _PreviewRow(
+        icon: icon,
+        title: '$verb: $matched',
+        subtitle: ymd,
+        isDestructive: isDestructive,
+      );
+    }
+    // Part match: show the matched title and the spoken words.
+    return _PreviewRow(
+      icon: icon,
+      title: '$verb: $matched',
+      subtitle: 'Closest match for “$query” ($ymd). Check that it is correct.',
+      isDestructive: isDestructive,
+      isWarning: true,
+    );
   }
 
   List<_PreviewRow> _buildRows() {
@@ -79,21 +214,39 @@ class AssistantPreviewSheet extends StatelessWidget {
           break;
 
         case TaskSetCompletedCommand():
+          final ymd = _ymd(execDate);
+          final lookup = tasksForYmd;
           rows.add(
-            _PreviewRow(
-              icon: cmd.completed ? Icons.check_circle : Icons.radio_button_unchecked,
-              title: cmd.completed ? 'Complete task' : 'Uncomplete task',
-              subtitle: '“${cmd.title}” (${_ymd(execDate)})',
+            _matchedRow(
+              icon: cmd.completed
+                  ? Icons.check_circle
+                  : Icons.radio_button_unchecked,
+              verb: cmd.completed ? 'Complete' : 'Uncomplete',
+              noun: 'task',
+              query: cmd.title,
+              matched: lookup == null
+                  ? null
+                  : matchTaskByTitle(lookup(ymd), cmd.title)?.title,
+              canLookUp: lookup != null,
+              ymd: ymd,
             ),
           );
           break;
 
         case TaskDeleteCommand():
+          final ymd = _ymd(execDate);
+          final lookup = tasksForYmd;
           rows.add(
-            _PreviewRow(
+            _matchedRow(
               icon: Icons.delete_outline,
-              title: 'Delete task',
-              subtitle: '“${cmd.title}” (${_ymd(execDate)})',
+              verb: 'Delete',
+              noun: 'task',
+              query: cmd.title,
+              matched: lookup == null
+                  ? null
+                  : matchTaskByTitle(lookup(ymd), cmd.title)?.title,
+              canLookUp: lookup != null,
+              ymd: ymd,
               isDestructive: true,
             ),
           );
@@ -110,11 +263,21 @@ class AssistantPreviewSheet extends StatelessWidget {
           break;
 
         case HabitSetCompletedCommand():
+          final ymd = _ymd(execDate);
+          final lookup = habitsForYmd;
           rows.add(
-            _PreviewRow(
-              icon: cmd.completed ? Icons.check_circle : Icons.radio_button_unchecked,
-              title: cmd.completed ? 'Complete habit' : 'Uncomplete habit',
-              subtitle: '“${cmd.name}” (${_ymd(execDate)})',
+            _matchedRow(
+              icon: cmd.completed
+                  ? Icons.check_circle
+                  : Icons.radio_button_unchecked,
+              verb: cmd.completed ? 'Complete' : 'Uncomplete',
+              noun: 'habit',
+              query: cmd.name,
+              matched: lookup == null
+                  ? null
+                  : matchHabitByName(lookup(ymd), cmd.name)?.name,
+              canLookUp: lookup != null,
+              ymd: ymd,
             ),
           );
           break;
@@ -123,8 +286,8 @@ class AssistantPreviewSheet extends StatelessWidget {
           rows.add(
             _PreviewRow(
               icon: Icons.note_add_outlined,
-              title: 'Append to reflection',
-              subtitle: _ymd(execDate),
+              title: 'Add to reflection (${_ymd(execDate)})',
+              subtitle: '“${cmd.text.trim()}”',
             ),
           );
           break;
@@ -133,8 +296,10 @@ class AssistantPreviewSheet extends StatelessWidget {
           rows.add(
             _PreviewRow(
               icon: Icons.edit_note_outlined,
-              title: 'Set reflection',
-              subtitle: _ymd(execDate),
+              title: 'Replace reflection (${_ymd(execDate)})',
+              subtitle: cmd.text.trim().isEmpty
+                  ? '(empty)'
+                  : '“${cmd.text.trim()}”',
             ),
           );
           break;
@@ -149,6 +314,9 @@ class AssistantPreviewSheet extends StatelessWidget {
     final rows = _buildRows();
     final hasDestructive = rows.any((r) => r.isDestructive);
     final hasError = rows.any((r) => r.isError);
+    final hasWarning = rows.any((r) => r.isWarning);
+    final theme = Theme.of(context);
+    final heard = (transcript ?? '').trim();
 
     return SafeArea(
       child: Padding(
@@ -162,33 +330,57 @@ class AssistantPreviewSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (heard.isNotEmpty) ...[
+              Text(
+                'You said',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              Gap.h4,
+              Text(
+                '“$heard”',
+                style: theme.textTheme.bodyLarge
+                    ?.copyWith(fontStyle: FontStyle.italic),
+              ),
+              Gap.h12,
+            ],
             Text(
               'Preview assistant actions',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
             if ((say ?? '').trim().isNotEmpty) ...[
               Gap.h8,
               Text(
                 (say ?? '').trim(),
-                style: Theme.of(context).textTheme.bodyMedium,
+                style: theme.textTheme.bodyMedium,
               ),
             ],
             if (hasDestructive) ...[
               Gap.h12,
               Text(
                 'Includes a delete — you’ll be asked to confirm before deleting.',
-                style: Theme.of(context).textTheme.bodySmall,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (hasWarning) ...[
+              Gap.h8,
+              Text(
+                'Some items are a closest match. Check the titles before you run.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.tertiary,
+                ),
               ),
             ],
             if (hasError) ...[
               Gap.h8,
               Text(
                 'Some items look invalid and may fail.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
               ),
             ],
             Gap.h16,
@@ -199,23 +391,27 @@ class AssistantPreviewSheet extends StatelessWidget {
                 separatorBuilder: (_, __) => const Divider(height: 1),
                 itemBuilder: (context, i) {
                   final r = rows[i];
-                  final colorScheme = Theme.of(context).colorScheme;
-                  final iconColor = r.isError
+                  final colorScheme = theme.colorScheme;
+                  final iconColor = r.isError || r.isDestructive
                       ? colorScheme.error
-                      : (r.isDestructive ? colorScheme.error : null);
+                      : (r.isWarning ? colorScheme.tertiary : null);
                   return ListTile(
                     dense: true,
                     leading: Icon(r.icon, color: iconColor),
                     title: Text(
                       r.title,
                       style: r.isDestructive
-                          ? Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                color: colorScheme.error,
-                                fontWeight: FontWeight.w700,
-                              )
+                          ? theme.textTheme.bodyLarge?.copyWith(
+                              color: colorScheme.error,
+                              fontWeight: FontWeight.w700,
+                            )
                           : null,
                     ),
-                    subtitle: Text(r.subtitle),
+                    subtitle: Text(
+                      r.subtitle,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   );
                 },
               ),
@@ -232,7 +428,9 @@ class AssistantPreviewSheet extends StatelessWidget {
                 Gap.w12,
                 Expanded(
                   child: FilledButton(
-                    onPressed: rows.isEmpty ? null : () => Navigator.of(context).pop(true),
+                    onPressed: rows.isEmpty
+                        ? null
+                        : () => Navigator.of(context).pop(true),
                     child: const Text('Run'),
                   ),
                 ),
@@ -252,6 +450,7 @@ class _PreviewRow {
     required this.subtitle,
     this.isDestructive = false,
     this.isError = false,
+    this.isWarning = false,
   });
 
   final IconData icon;
@@ -259,5 +458,7 @@ class _PreviewRow {
   final String subtitle;
   final bool isDestructive;
   final bool isError;
-}
 
+  /// True when the command matches only a part of an existing title.
+  final bool isWarning;
+}

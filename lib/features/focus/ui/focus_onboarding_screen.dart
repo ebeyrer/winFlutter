@@ -19,7 +19,7 @@ class FocusOnboardingScreen extends ConsumerWidget {
     final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
     return AppScaffold(
-      title: 'Enable Dumb Phone Mode',
+      title: 'Turn on Focus',
       bottomAction: FilledButton.icon(
         onPressed: () async {
           await engine.requestPermissions();
@@ -35,8 +35,8 @@ class FocusOnboardingScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             child: Text(
               isIOS
-                  ? 'On iOS, we request Screen Time authorization so we can support app blocking during a Focus Session. (Note: enforcement may be limited or unavailable in this build.)'
-                  : 'On Android, we use an Accessibility Service to detect the foreground app and block non-allowed apps.',
+                  ? 'On iOS, we ask for Screen Time access. During a focus session, Screen Time blocks the apps that you choose.'
+                  : 'On Android, we use an Accessibility Service to find the app that is open. During a focus session, it blocks all apps except Win the Year and your allowed apps.',
             ),
           ),
         ),

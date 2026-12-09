@@ -13,6 +13,7 @@ import '../../../ui/spacing.dart';
 import '../focus_policy_controller.dart';
 import '../focus_providers.dart';
 import '../restriction_permissions_provider.dart';
+import 'focus_block_copy.dart';
 
 /// A modern step-by-step onboarding wizard for Dumb Phone Mode.
 ///
@@ -231,7 +232,7 @@ class _IntroStep extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Dumb Phone Mode', style: theme.textTheme.titleLarge),
+          Text('Focus', style: theme.textTheme.titleLarge),
           Gap.h8,
           Text(
             'Focus without distractions',
@@ -354,7 +355,7 @@ class _PermissionsStep extends ConsumerWidget {
             isIOS
                 ? 'We use Screen Time to temporarily shield distracting apps during your focus session.'
                 : isAndroid
-                    ? 'We use an Accessibility Service to detect which app is open and show a blocking screen for non-allowed apps.'
+                    ? 'We use an Accessibility Service to find which app is open. During a session, all apps except Win the Year and your allowed apps show a blocking screen.'
                     : 'This platform may have limited app blocking support.',
             style: theme.textTheme.bodyMedium,
           ),
@@ -460,7 +461,8 @@ class _ChooseAppsStep extends ConsumerWidget {
           Text('Choose apps to block', style: theme.textTheme.titleLarge),
           Gap.h8,
           Text(
-            'Dumb Phone Mode blocks only the apps that you choose.',
+            'Focus blocks only the apps that you choose. '
+            'This choice applies to all your policies.',
             style: theme.textTheme.bodyLarge?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -482,7 +484,7 @@ class _ChooseAppsStep extends ConsumerWidget {
           const _BenefitRow(
             number: 3,
             title: 'Tap Done',
-            description: 'You can change the list later in Policies.',
+            description: 'You can change the list later in Focus policies.',
           ),
           if (!appsChosen) ...[
             Gap.h16,
@@ -615,7 +617,8 @@ class _ReadyStepState extends ConsumerState<_ReadyStep> {
           Text(
             widget.showAppsChosen
                 ? 'You can change the apps to block at any time in Focus → Policies.'
-                : 'Tap "Start focusing" to create your default focus policy. Then go to Focus → Policies and choose the apps to block.',
+                : 'Tap "Start focusing" to create your default focus policy. '
+                    '${FocusBlockCopy.whatIsBlocked}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

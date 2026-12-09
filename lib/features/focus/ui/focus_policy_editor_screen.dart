@@ -13,15 +13,39 @@ import '../focus_providers.dart';
 import '../../../app/errors.dart';
 import '../../../ui/spacing.dart';
 
+/// Creates a default policy and opens it in the editor.
+///
+/// If [fromDashboard] is true, the editor opens directly on top of the focus
+/// dashboard, and save returns to the dashboard. The user does not see the
+/// policy list.
+Future<void> createAndOpenFocusPolicy(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool fromDashboard,
+}) async {
+  final created =
+      await ref.read(focusPolicyListProvider.notifier).createDefault();
+  if (!context.mounted) return;
+  context.go(
+    fromDashboard
+        ? '/focus/policy/${created.id}'
+        : '/focus/policies/edit/${created.id}?closeOnSave=1',
+  );
+}
+
 class FocusPolicyEditorScreen extends ConsumerStatefulWidget {
   const FocusPolicyEditorScreen({
     super.key,
     required this.policyId,
     this.closeOnSave = false,
+    this.returnTo = '/focus/policies',
   });
 
   final String policyId;
   final bool closeOnSave;
+
+  /// The route to open after the first save when [closeOnSave] is true.
+  final String returnTo;
 
   @override
   ConsumerState<FocusPolicyEditorScreen> createState() =>
@@ -60,7 +84,7 @@ class _FocusPolicyEditorScreenState
 
     if (widget.closeOnSave) {
       if (!context.mounted) return;
-      context.go('/focus/policies');
+      context.go(widget.returnTo);
     }
   }
 
@@ -101,7 +125,7 @@ class _FocusPolicyEditorScreenState
     _name.text = _name.text.isEmpty ? policy.name : _name.text;
 
     return AppScaffold(
-      title: 'Edit Policy',
+      title: widget.closeOnSave ? 'New Policy' : 'Edit Policy',
       actions: [
         IconButton(
           tooltip: 'Save',
@@ -184,7 +208,8 @@ class _FocusPolicyEditorScreenState
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                      'Updated iOS blocked apps selection',),
+                                    'Updated iOS blocked apps selection',
+                                  ),
                                 ),
                               );
                             } catch (_) {
@@ -218,8 +243,8 @@ class _FocusPolicyEditorScreenState
                   padding: const EdgeInsets.all(12),
                   child: Text(
                     isIOS
-                        ? 'iOS note: allowlisting is limited by Screen Time APIs. We may need to model a "blocked apps" selection in the iOS engine.'
-                        : 'Android note: enforcement uses an AccessibilityService and cannot be 100% foolproof on all OEMs.',
+                        ? 'iOS note: Focus blocks the apps that you choose above. This choice applies to all your policies.'
+                        : 'Android note: during a session, all apps except Win the Year and the allowed apps of the policy are blocked. Blocking uses an Accessibility Service, so it may not work on all phones.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
@@ -306,7 +331,8 @@ class _FrictionEditorState extends State<_FrictionEditor> {
               max: 10,
               onChanged: (v) {
                 setState(
-                    () => _f = _f.copyWith(maxEmergencyUnlocksPerSession: v),);
+                  () => _f = _f.copyWith(maxEmergencyUnlocksPerSession: v),
+                );
                 widget.onChanged(_f);
               },
             ),

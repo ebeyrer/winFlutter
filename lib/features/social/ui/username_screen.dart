@@ -24,10 +24,14 @@ const int _maxDisplayNameLength = 50;
 ///
 /// [invitedBy] pre-fills the "Invited by?" field. After the claim, the
 /// screen sends a friend request to that user.
+///
+/// [next] is the location to open after the save. The router sets it when
+/// it sends the user here from a social screen. Null opens Friends.
 class UsernameScreen extends ConsumerStatefulWidget {
-  const UsernameScreen({super.key, this.invitedBy});
+  const UsernameScreen({super.key, this.invitedBy, this.next});
 
   final String? invitedBy;
+  final String? next;
 
   @override
   ConsumerState<UsernameScreen> createState() => _UsernameScreenState();
@@ -138,7 +142,13 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
 
     if (!mounted) return;
     ref.invalidate(myProfileProvider);
-    context.go('/social/friends');
+    final next = widget.next ?? '/social/friends';
+    // Keep the routes below, so that back returns to the origin.
+    if (context.canPop()) {
+      context.pushReplacement(next);
+    } else {
+      context.go(next);
+    }
   }
 
   @override

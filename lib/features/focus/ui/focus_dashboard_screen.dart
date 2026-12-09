@@ -24,11 +24,13 @@ import '../../today/today_models.dart';
 import '../../today/today_timebox_controller.dart';
 import '../dumb_phone_session_gate_controller.dart';
 import '../focus_policy_controller.dart';
+import 'focus_policy_editor_screen.dart';
 import '../focus_session_controller.dart';
 import '../focus_ticker_provider.dart';
 import '../w_celebration_decider.dart';
 import '../task_unlock/active_session_task_unlock_controller.dart';
 import 'choose_blocked_apps_dialog.dart';
+import 'focus_block_copy.dart';
 import 'widgets/hold_to_confirm_button.dart';
 import 'widgets/task_unlock_picker_sheet.dart';
 import '../../../ui/components/clown_cam_gate_sheet.dart';
@@ -88,15 +90,15 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
     final policies = ref.watch(focusPolicyListProvider);
 
     return AppScaffold(
-      title: 'Dumb Phone Mode',
+      title: 'Focus',
       actions: [
         IconButton(
-          tooltip: 'History',
+          tooltip: 'Focus history',
           onPressed: () => context.go('/focus/history'),
           icon: const Icon(Icons.history),
         ),
         IconButton(
-          tooltip: 'Policies',
+          tooltip: 'Focus policies',
           onPressed: () => context.go('/focus/policies'),
           icon: const Icon(Icons.tune),
         ),
@@ -107,7 +109,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.all(AppSpace.s16),
             children: [
-              // "Start on iPhone" card: show on macOS so user can trigger Dumb Phone on iPhone from Mac.
+              // "Start on iPhone" card: show on macOS so the user can start Focus on the iPhone from the Mac.
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) ...[
                 const RemoteStartOnIPhoneCard(),
                 Gap.h12,
@@ -450,7 +452,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
         HoldToConfirmButton(
           holdDuration: Duration(seconds: effectiveFriction.holdToUnlockSeconds),
           label: requireSelfieToEndEarly
-              ? 'Hold, then selfie to end'
+              ? 'Hold, then photo check to end'
               : unlockSatisfied
                   ? 'Hold to end early'
                   : 'Complete tasks to end early',
@@ -479,7 +481,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                     if (ctx.mounted) {
                       ScaffoldMessenger.of(ctx).showSnackBar(
                         const SnackBar(
-                          content: Text('Selfie verification is not supported on web.'),
+                          content: Text('Photo check is not supported on web.'),
                         ),
                       );
                     }
@@ -512,7 +514,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
         Gap.h8,
         Text(
           requireSelfieToEndEarly
-              ? 'Hold ${effectiveFriction.holdToUnlockSeconds}s → wait ${effectiveFriction.unlockDelaySeconds}s → selfie'
+              ? 'Hold ${effectiveFriction.holdToUnlockSeconds}s → wait ${effectiveFriction.unlockDelaySeconds}s → photo check'
               : unlockRequiredCount > 0
                   ? 'Complete tasks → hold ${effectiveFriction.holdToUnlockSeconds}s → wait ${effectiveFriction.unlockDelaySeconds}s'
                   : 'Hold ${effectiveFriction.holdToUnlockSeconds}s → wait ${effectiveFriction.unlockDelaySeconds}s',
@@ -567,8 +569,10 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
     final policies = widget.policies;
     final startState = ref.watch(activeFocusSessionProvider);
     final settings = ref.watch(userSettingsControllerProvider);
-    final gate = ref.watch(dumbPhoneSessionGateControllerProvider).valueOrNull;
+    final gateAsync = ref.watch(dumbPhoneSessionGateControllerProvider);
+    final gate = gateAsync.valueOrNull;
     final requireSelfieToEndEarly = gate?.requireSelfieToEndEarly == true;
+    final sessionActive = gate?.sessionActive == true;
     final now = DateTime.now();
     final endAt = _endAtForToday(now: now);
     final endAtIsValid = endAt != null && endAt.isAfter(now);
@@ -592,6 +596,42 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
     final requiredUnlockCount = _SessionPreset.requiredUnlockTaskCount(_preset);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+
+    // With no policy, the session options have no effect. Show one clear
+    // action that opens the new-policy editor directly.
+    if (policies.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Start a session',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          Gap.h8,
+          Text(
+            'First, create a policy. ${FocusBlockCopy.policyExplainer}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          Gap.h16,
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => createAndOpenFocusPolicy(
+                context,
+                ref,
+                fromDashboard: true,
+              ),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Create a policy'),
+            ),
+          ),
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -724,7 +764,38 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
           ),
         ],
         const CrewRow(),
-        Gap.h16,
+        Gap.h8,
+        // These two settings were in Settings before. They write the same
+        // stored values as before.
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Start a 25-minute timer'),
+          subtitle: const Text('Starts a timer on Today with each session'),
+          value: settings.dumbPhoneAutoStart25mTimebox,
+          onChanged: (v) => ref
+              .read(userSettingsControllerProvider.notifier)
+              .setDumbPhoneAutoStart25mTimebox(v),
+        ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Photo check to end early'),
+          subtitle: Text(
+            kIsWeb
+                ? 'Not supported on web'
+                : sessionActive
+                    ? 'You can change this after the session'
+                    : 'Take a clown photo before you can quit',
+          ),
+          value: !kIsWeb && requireSelfieToEndEarly,
+          onChanged: (kIsWeb || sessionActive || gateAsync.isLoading)
+              ? null
+              : (v) => ref
+                  .read(dumbPhoneSessionGateControllerProvider.notifier)
+                  .setRequireSelfieToEndEarly(context, v),
+        ),
+        Gap.h8,
         Row(
           children: [
             Expanded(
@@ -732,7 +803,11 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                 onPressed: startDisabled
                     ? null
                     : policies.isEmpty || _policyId == null
-                        ? () => context.go('/focus/policies')
+                        ? () => createAndOpenFocusPolicy(
+                              context,
+                              ref,
+                              fromDashboard: true,
+                            )
                     : () async {
                         final now = DateTime.now();
                         final policy = selected;
@@ -852,17 +927,18 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
     final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Start Dumb Phone Mode?'),
+            title: const Text('Start Focus?'),
             content: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Blocks: ${policy.name}'),
+                  Text('Policy: ${policy.name}'),
                   Text(
                       '${duration.inMinutes} minutes, ends at ${DateFormat.jm().format(endsAt)}',),
                   const SizedBox(height: 16),
                   Text(
-                    'The apps you selected to block will be restricted until your session ends.',
+                    '${FocusBlockCopy.whatIsBlocked} The block stays on until '
+                    'the session ends.',
                     style: Theme.of(ctx).textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 16),
@@ -883,7 +959,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                   if (requireSelfieToEndEarly) ...[
                     Gap.h4,
                     const Text(
-                      'A selfie check is required to end early.',
+                      'A photo check is required to end early.',
                     ),
                   ],
                   Gap.h16,
@@ -1169,7 +1245,7 @@ class _RemoteStartOnIPhoneCardState
             ),
             Gap.h8,
             Text(
-              'Sends a silent push to your iPhone so it can start Dumb Phone Mode.\n'
+              'Sends a silent push to your iPhone so it can start Focus.\n'
               'Your iPhone must have completed Focus onboarding at least once.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
@@ -1229,7 +1305,7 @@ class _RemoteStartOnIPhoneCardState
                         _policyId = v;
                       }),
               decoration: const InputDecoration(
-                labelText: 'Blocks (optional)',
+                labelText: 'Policy (optional)',
                 helperText: 'Settings are saved on this device only.',
               ),
             ),

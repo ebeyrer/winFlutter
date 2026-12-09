@@ -34,7 +34,6 @@ import '../onboarding/year_grid.dart' show YearGrid;
 import '../score/day_won_celebration.dart';
 import '../score/score_card.dart';
 import '../score/score_providers.dart';
-import '../tasks/task_details_screen.dart';
 import 'dashboard/dashboard_layout_controller.dart';
 import 'dashboard/dashboard_section_id.dart';
 import 'reflection_field_sync.dart';
@@ -84,6 +83,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   final _assistantController = TextEditingController();
   final _assistantFocus = FocusNode();
   bool _assistantLoading = false;
+
+  /// True while the app interprets the heard words (server or local).
+  /// The transcript card and the voice button show a progress indicator.
+  bool _assistantThinking = false;
   bool _isCustomizingDashboard = false;
 
   final SpeechToText _speech = SpeechToText();
@@ -322,6 +325,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         didAutoRun = true;
         _assistantFinishListeningAndRun = null;
 
+        // Keep the transcript card visible between "listen" and "run".
+        if (mounted) setState(() => _assistantThinking = true);
         await _stopAssistantListening();
 
         // Give the speech plugin a beat to deliver any final transcript update.
@@ -343,6 +348,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       }
 
       if (!mounted) return;
+      // Clear the old words. An empty attempt must not run the last command
+      // again.
+      _setAssistantTranscript('');
       setState(() {
         _assistantListening = true;
         _assistantSpeechError = null;
@@ -390,6 +398,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           SnackBar(content: Text(_assistantSpeechError!)),
         );
         return;
+      }
+
+      // After the engine starts, the status callback ("done") also ends the
+      // session. Thus a silent attempt does not stay in "Listening" until
+      // the safety net below.
+      if (session == _assistantListenSession && _assistantListening) {
+        _assistantFinishListeningAndRun = finishListeningAndRun;
       }
 
       // Safety net: if we never get a finalResult/status, stop + run eventually.
@@ -1257,7 +1272,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     // The nav shell scaffold removes the inset from this context, so read
     // the inset from the view.
     final keyboardOpen = View.of(context).viewInsets.bottom > 0;
-    final fabShown = (_fabVisible && !keyboardOpen) || _assistantListening;
+    final fabShown = (_fabVisible && !keyboardOpen) ||
+        _assistantListening ||
+        _assistantThinking;
     return NotificationListener<UserScrollNotification>(
       onNotification: (n) {
         if (n.metrics.axis != Axis.vertical) return false;
@@ -1275,11 +1292,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         title: 'Day ${YearGrid.dayOfYear(_date)} of '
             '${YearGrid.daysInYear(_date.year)}',
         actions: [
-          IconButton(
-            tooltip: 'All tasks',
-            onPressed: () => context.go('/tasks'),
-            icon: const Icon(Icons.view_list),
-          ),
           IconButton(
             tooltip: 'Pick date',
             onPressed: _pickDate,
@@ -1325,19 +1337,55 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             child: AnimatedOpacity(
               duration: kMotionShort,
               opacity: fabShown ? 1 : 0,
-              child: ConversationBorder(
-                active: _assistantListening,
-                level: _assistantSoundLevel01,
-                child: FloatingActionButton(
-                  onPressed: () => _startAssistantListeningAndAutoRun(
-                    assistantClient: assistantClient,
-                    baseDate: _date,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  // Show the heard words, so the user sees a mishearing.
+                  if (_assistantListening || _assistantThinking) ...[
+                    _VoiceTranscriptCard(
+                      transcript: _assistantController,
+                      listening: _assistantListening,
+                      thinking: _assistantThinking,
+                      onShowHelp: () => showVoiceCommandHelp(context),
+                    ),
+                    Gap.h12,
+                  ],
+                  ConversationBorder(
+                    active: _assistantListening,
+                    level: _assistantSoundLevel01,
+                    // A long press shows example commands. The tooltip uses
+                    // the manual mode, so that it does not take the long
+                    // press. It still gives the label to screen readers.
+                    child: Tooltip(
+                      message: _assistantListening
+                          ? 'Listening. Tap to finish.'
+                          : 'Voice command. Long-press for examples.',
+                      triggerMode: TooltipTriggerMode.manual,
+                      child: GestureDetector(
+                        onLongPress: () => showVoiceCommandHelp(context),
+                        child: FloatingActionButton(
+                          onPressed: () => _startAssistantListeningAndAutoRun(
+                            assistantClient: assistantClient,
+                            baseDate: _date,
+                          ),
+                          child: _assistantThinking
+                              ? const SizedBox.square(
+                                  dimension: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                  ),
+                                )
+                              : Icon(
+                                  _assistantListening
+                                      ? Icons.mic
+                                      : Icons.mic_none,
+                                ),
+                        ),
+                      ),
+                    ),
                   ),
-                  tooltip: _assistantListening
-                      ? 'Listening. Tap to finish.'
-                      : 'Add tasks by voice',
-                  child: Icon(_assistantListening ? Icons.mic : Icons.mic_none),
-                ),
+                ],
               ),
             ),
           ),
@@ -1379,11 +1427,19 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       await _stopAssistantListening();
     }
     final transcript = _assistantController.text.trim();
-    if (transcript.isEmpty) return;
     if (_assistantLoading) return;
+    if (transcript.isEmpty) {
+      if (!mounted) return;
+      setState(() => _assistantThinking = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        _assistantHintSnackBar('No words heard. Tap the mic and try again.'),
+      );
+      return;
+    }
 
     setState(() {
       _assistantLoading = true;
+      _assistantThinking = true;
     });
 
     final baseYmd = DateFormat('yyyy-MM-dd').format(baseDate);
@@ -1395,14 +1451,26 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       );
 
       if (!mounted) return;
-      setState(() {});
+      setState(() => _assistantThinking = false);
 
       final hasAction = translation.commands.any(
         (c) => c.kind != 'date.shift' && c.kind != 'date.set',
       );
 
+      // No command: show the reply (for example the "Try: ..." hint), so
+      // the user knows what happened.
+      if (translation.commands.isEmpty) {
+        final say = translation.say.trim();
+        ScaffoldMessenger.of(context).showSnackBar(
+          _assistantHintSnackBar(
+            '“$transcript”: ${say.isEmpty ? 'No command found.' : say}',
+          ),
+        );
+        return;
+      }
+
       // Preview before executing (builds trust and avoids surprises).
-      if (translation.commands.isNotEmpty && hasAction) {
+      if (hasAction) {
         final run = await showModalBottomSheet<bool>(
           context: context,
           showDragHandle: true,
@@ -1411,6 +1479,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             baseDate: baseDate,
             say: translation.say,
             commands: translation.commands,
+            transcript: transcript,
+            tasksForYmd: (ymd) => ref.read(todayControllerProvider(ymd)).tasks,
+            habitsForYmd: (ymd) =>
+                ref.read(todayControllerProvider(ymd)).habits,
           ),
         ).then((v) => v == true);
         if (!run) return;
@@ -1442,26 +1514,51 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             ],
           ),
         ).then((v) => v == true),
-        alreadyPreviewed: translation.commands.isNotEmpty && hasAction,
+        alreadyPreviewed: hasAction,
       );
 
       if (!mounted) return;
 
-      if (result.executedCount > 0) {
+      // Tell the user when the command moved the shown date.
+      final dateMoved = !_isSameDay(_date, baseDate);
+      final label = todayHeaderLabel(_date, DateTime.now());
+      final relative = const {'Today', 'Tomorrow', 'Yesterday'}.contains(label);
+      final dateNote =
+          dateMoved ? 'Showing ${relative ? label.toLowerCase() : label}.' : '';
+
+      final parts = <String>[
+        if (result.executedCount > 0) 'Done (${result.executedCount}).',
+        if (result.errors.isNotEmpty) result.errors.first,
+        if (dateNote.isNotEmpty) dateNote,
+      ];
+      if (parts.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Done (${result.executedCount})')),
-        );
-      }
-      if (result.errors.isNotEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.errors.first)),
+          SnackBar(content: Text(parts.join(' '))),
         );
       }
     } finally {
       if (mounted) {
-        setState(() => _assistantLoading = false);
+        // Clear the words after each run, so the next attempt starts empty.
+        _setAssistantTranscript('');
+        setState(() {
+          _assistantLoading = false;
+          _assistantThinking = false;
+        });
       }
     }
+  }
+
+  SnackBar _assistantHintSnackBar(String message) {
+    return SnackBar(
+      content: Text(message),
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(
+        label: 'Examples',
+        onPressed: () {
+          if (mounted) showVoiceCommandHelp(context);
+        },
+      ),
+    );
   }
 
   Future<void> _scrollToQuickAdd(BuildContext context) async {
@@ -1785,6 +1882,93 @@ class _RolloverYesterdayCard extends StatelessWidget {
   }
 }
 
+/// Shows the words that the app heard, above the voice button.
+///
+/// The card shows while the app listens and while it interprets the
+/// command. Thus the user can see a mishearing before anything changes.
+class _VoiceTranscriptCard extends StatelessWidget {
+  const _VoiceTranscriptCard({
+    required this.transcript,
+    required this.listening,
+    required this.thinking,
+    required this.onShowHelp,
+  });
+
+  final ValueListenable<TextEditingValue> transcript;
+  final bool listening;
+  final bool thinking;
+  final VoidCallback onShowHelp;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final maxWidth = MediaQuery.sizeOf(context).width - AppSpace.s32;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth.clamp(200.0, 360.0)),
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 3,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.s12,
+            AppSpace.s8,
+            AppSpace.s4,
+            AppSpace.s12,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (thinking) ...[
+                    const SizedBox.square(
+                      dimension: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    Gap.w8,
+                  ],
+                  Expanded(
+                    child: Text(
+                      thinking ? 'Working on it…' : 'Listening…',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: onShowHelp,
+                    child: const Text('Examples'),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpace.s8),
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: transcript,
+                  builder: (context, value, _) {
+                    final words = value.text.trim();
+                    return Text(
+                      words.isEmpty ? 'Say a command…' : '“$words”',
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: words.isEmpty
+                          ? theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            )
+                          : theme.textTheme.bodyLarge,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DashboardDragHandle extends StatelessWidget {
   const _DashboardDragHandle({required this.index});
 
@@ -1951,14 +2135,8 @@ class _TaskRow extends StatelessWidget {
                   ],
                 )
               : null,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (context) => TaskDetailsScreen(
-                taskId: task.id,
-                ymd: ymd,
-              ),
-            ),
-          ),
+          // Use the named route, the same as the Tasks screen.
+          onTap: () => context.push('/today/task/${task.id}?ymd=$ymd'),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -2059,12 +2237,16 @@ class _TaskRow extends StatelessWidget {
                     child: Text('Starter step'),
                   ),
                   const PopupMenuDivider(),
-                  const PopupMenuItem(value: 'details', child: Text('Details')),
+                  const PopupMenuItem(value: 'details', child: Text('Note')),
                   const PopupMenuDivider(),
                   const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'move',
-                    child: Text('Move to other list'),
+                    child: Text(
+                      task.type == TodayTaskType.mustWin
+                          ? 'Move to Nice-to-Do'
+                          : 'Move to Must-Win',
+                    ),
                   ),
                   const PopupMenuDivider(),
                   const PopupMenuItem(value: 'delete', child: Text('Delete')),
@@ -2156,19 +2338,22 @@ class _FocusActionLane extends ConsumerWidget {
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
           Gap.h12,
-          Wrap(
-            spacing: AppSpace.s8,
-            runSpacing: AppSpace.s8,
+          Row(
             children: [
-              OutlinedButton.icon(
-                onPressed: onSwitchTask,
-                icon: const Icon(Icons.swap_horiz),
-                label: const Text('Switch task'),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onSwitchTask,
+                  icon: const Icon(Icons.swap_horiz),
+                  label: const Text('Switch task'),
+                ),
               ),
-              OutlinedButton.icon(
-                onPressed: () => onExitFocus(),
-                icon: const Icon(Icons.close),
-                label: const Text('Exit focus'),
+              Gap.w8,
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => onExitFocus(),
+                  icon: const Icon(Icons.close),
+                  label: const Text('Exit focus'),
+                ),
               ),
             ],
           ),
@@ -2246,58 +2431,103 @@ class _FocusActionLane extends ConsumerWidget {
           ),
         ),
         Gap.h12,
-        // Action lane (v2): ONE primary CTA + quick timeboxes + secondary actions.
-        FilledButton.icon(
-          onPressed: () => onStartTimeboxMinutes(2),
-          icon: const Icon(Icons.play_arrow),
-          label: const Text('Start (2 min)'),
+        // Action lane: one row of timer presets, then one row of
+        // secondary actions. Equal widths keep both rows even on all
+        // screen sizes (no 1 + 4 + 2 + 1 wrap).
+        Text(
+          'Start a timer (minutes)',
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
-        Gap.h12,
-        Wrap(
-          spacing: AppSpace.s8,
-          runSpacing: AppSpace.s8,
+        Gap.h8,
+        Row(
           children: [
-            OutlinedButton(
-              onPressed: () => onStartTimeboxMinutes(10),
-              child: const Text('10 min'),
-            ),
-            OutlinedButton(
-              onPressed: () => onStartTimeboxMinutes(15),
-              child: const Text('15 min'),
-            ),
-            OutlinedButton(
-              onPressed: () => onStartTimeboxMinutes(25),
-              child: const Text('25 min'),
-            ),
-            OutlinedButton(
-              onPressed: () => onStartTimeboxMinutes(45),
-              child: const Text('45 min'),
-            ),
+            for (final (i, m) in const [2, 10, 15, 25, 45].indexed) ...[
+              if (i > 0) Gap.w8,
+              Expanded(
+                // The 2-minute starter is the lowest-effort way to begin,
+                // so it is the primary button.
+                child: i == 0
+                    ? FilledButton(
+                        style: _kTimerPresetStyle,
+                        onPressed: () => onStartTimeboxMinutes(m),
+                        child: Text('$m'),
+                      )
+                    : OutlinedButton(
+                        style: _kTimerPresetStyle,
+                        onPressed: () => onStartTimeboxMinutes(m),
+                        child: Text('$m'),
+                      ),
+              ),
+            ],
           ],
         ),
-        Gap.h12,
-        Wrap(
-          spacing: AppSpace.s8,
-          runSpacing: AppSpace.s8,
+        Gap.h8,
+        Row(
           children: [
-            OutlinedButton.icon(
-              onPressed: onImStuck,
-              icon: const Icon(Icons.help_outline),
-              label: const Text('I’m stuck'),
+            Expanded(
+              child: _FocusLaneAction(
+                icon: Icons.help_outline,
+                label: 'I’m stuck',
+                onPressed: onImStuck,
+              ),
             ),
-            OutlinedButton.icon(
-              onPressed: onSwitchTask,
-              icon: const Icon(Icons.swap_horiz),
-              label: const Text('Switch task'),
+            Expanded(
+              child: _FocusLaneAction(
+                icon: Icons.swap_horiz,
+                label: 'Switch task',
+                onPressed: onSwitchTask,
+              ),
             ),
-            OutlinedButton.icon(
-              onPressed: () => onExitFocus(),
-              icon: const Icon(Icons.close),
-              label: const Text('Exit focus'),
+            Expanded(
+              child: _FocusLaneAction(
+                icon: Icons.close,
+                label: 'Exit focus',
+                onPressed: () => onExitFocus(),
+              ),
             ),
           ],
         ),
       ],
+    );
+  }
+}
+
+const ButtonStyle _kTimerPresetStyle = ButtonStyle(
+  padding: WidgetStatePropertyAll(EdgeInsets.zero),
+  minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+);
+
+/// A compact secondary action: an icon above a short label. Three of these
+/// share one row with equal widths.
+class _FocusLaneAction extends StatelessWidget {
+  const _FocusLaneAction({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
+        minimumSize: const Size(0, 56),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 20),
+          Gap.h4,
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
+      ),
     );
   }
 }
