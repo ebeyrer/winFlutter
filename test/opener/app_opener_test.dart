@@ -60,4 +60,37 @@ void main() {
     expect(find.text('Day 343 of 365'), findsNothing);
     expect(find.text('Today screen'), findsOneWidget);
   });
+
+  testWidgets('the app keeps its state when the opener ends', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appOpenerEnabledProvider.overrideWithValue(true)],
+        child: MaterialApp(
+          home: AppOpener(
+            now: DateTime(2026, 12, 9),
+            child: const Scaffold(body: _Counter()),
+          ),
+        ),
+      ),
+    );
+    final before = tester.state<_CounterState>(find.byType(_Counter));
+
+    await tester.pump(AppOpener.duration);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Day 343 of 365'), findsNothing);
+    expect(tester.state<_CounterState>(find.byType(_Counter)), same(before));
+  });
+}
+
+class _Counter extends StatefulWidget {
+  const _Counter();
+
+  @override
+  State<_Counter> createState() => _CounterState();
+}
+
+class _CounterState extends State<_Counter> {
+  @override
+  Widget build(BuildContext context) => const Text('Today screen');
 }

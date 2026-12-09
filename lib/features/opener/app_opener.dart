@@ -108,8 +108,9 @@ class _AppOpenerState extends ConsumerState<AppOpener>
 
   @override
   Widget build(BuildContext context) {
-    if (_done) return widget.child;
-
+    // Keep the same Stack after the opener ends, and remove only the
+    // overlay. If build returned widget.child alone, the parent type would
+    // change, and Flutter would build the whole app subtree again.
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final background = theme.scaffoldBackgroundColor;
@@ -120,113 +121,116 @@ class _AppOpenerState extends ConsumerState<AppOpener>
       fit: StackFit.expand,
       children: [
         widget.child,
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _skip,
-          child: Semantics(
-            label: 'Day $day of $total',
-            button: true,
-            onTapHint: 'Open the app',
-            excludeSemantics: true,
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final t = _controller.value;
-                final reduced = _reducedMotion;
-                final fadeIn = reduced ? 1.0 : _fadeIn.transform(t);
-                final sweep = reduced ? 1.0 : _sweep.transform(t);
-                final pulse = reduced ? 0.0 : _pulse.transform(t);
-                final zoom = reduced ? 0.0 : _zoom.transform(t);
-                final fadeOut = reduced
-                    ? const Interval(0.6, 1.0, curve: Curves.easeOut)
-                        .transform(t)
-                    : _fadeOut.transform(t);
-                final textOpacity = fadeIn * (1 - (zoom * 4).clamp(0.0, 1.0));
+        if (!_done)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _skip,
+            child: Semantics(
+              label: 'Day $day of $total',
+              button: true,
+              onTapHint: 'Open the app',
+              excludeSemantics: true,
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) {
+                  final t = _controller.value;
+                  final reduced = _reducedMotion;
+                  final fadeIn = reduced ? 1.0 : _fadeIn.transform(t);
+                  final sweep = reduced ? 1.0 : _sweep.transform(t);
+                  final pulse = reduced ? 0.0 : _pulse.transform(t);
+                  final zoom = reduced ? 0.0 : _zoom.transform(t);
+                  final fadeOut = reduced
+                      ? const Interval(0.6, 1.0, curve: Curves.easeOut)
+                          .transform(t)
+                      : _fadeOut.transform(t);
+                  final textOpacity = fadeIn * (1 - (zoom * 4).clamp(0.0, 1.0));
 
-                return Opacity(
-                  opacity: 1 - fadeOut,
-                  child: ColoredBox(
-                    color: background,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final screen = constraints.biggest;
-                        final gridWidth =
-                            math.min(screen.width - 48, 420.0).toDouble();
-                        final gridSize = Size(
-                          gridWidth,
-                          gridWidth / YearGrid.aspectRatio,
-                        );
-                        final gridOrigin = Offset(
-                          (screen.width - gridSize.width) / 2,
-                          (screen.height - gridSize.height) / 2,
-                        );
-                        final labelStyle = theme.textTheme.labelLarge?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        );
+                  return Opacity(
+                    opacity: 1 - fadeOut,
+                    child: ColoredBox(
+                      color: background,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final screen = constraints.biggest;
+                          final gridWidth =
+                              math.min(screen.width - 48, 420.0).toDouble();
+                          final gridSize = Size(
+                            gridWidth,
+                            gridWidth / YearGrid.aspectRatio,
+                          );
+                          final gridOrigin = Offset(
+                            (screen.width - gridSize.width) / 2,
+                            (screen.height - gridSize.height) / 2,
+                          );
+                          final labelStyle =
+                              theme.textTheme.labelLarge?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          );
 
-                        return Stack(
-                          children: [
-                            Positioned.fill(
-                              child: CustomPaint(
-                                painter: _OpenerPainter(
-                                  year: _today.year,
-                                  today: day,
-                                  total: total,
-                                  gridOrigin: gridOrigin,
-                                  gridSize: gridSize,
-                                  fadeIn: fadeIn,
-                                  sweep: sweep,
-                                  pulse: pulse,
-                                  zoom: zoom,
-                                  past:
-                                      scheme.onSurface.withValues(alpha: 0.28),
-                                  future:
-                                      scheme.onSurface.withValues(alpha: 0.08),
-                                  current: scheme.primary,
-                                  background: background,
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: screen.height - gridOrigin.dy + 16,
-                              child: Opacity(
-                                opacity: textOpacity,
-                                child: Text(
-                                  '${_today.year}',
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 2,
+                          return Stack(
+                            children: [
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: _OpenerPainter(
+                                    year: _today.year,
+                                    today: day,
+                                    total: total,
+                                    gridOrigin: gridOrigin,
+                                    gridSize: gridSize,
+                                    fadeIn: fadeIn,
+                                    sweep: sweep,
+                                    pulse: pulse,
+                                    zoom: zoom,
+                                    past: scheme.onSurface
+                                        .withValues(alpha: 0.28),
+                                    future: scheme.onSurface
+                                        .withValues(alpha: 0.08),
+                                    current: scheme.primary,
+                                    background: background,
                                   ),
                                 ),
                               ),
-                            ),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: gridOrigin.dy + gridSize.height + 16,
-                              child: Opacity(
-                                opacity: textOpacity,
-                                child: Text(
-                                  'Day $day of $total',
-                                  textAlign: TextAlign.center,
-                                  style: labelStyle,
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: screen.height - gridOrigin.dy + 16,
+                                child: Opacity(
+                                  opacity: textOpacity,
+                                  child: Text(
+                                    '${_today.year}',
+                                    textAlign: TextAlign.center,
+                                    style:
+                                        theme.textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 2,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                top: gridOrigin.dy + gridSize.height + 16,
+                                child: Opacity(
+                                  opacity: textOpacity,
+                                  child: Text(
+                                    'Day $day of $total',
+                                    textAlign: TextAlign.center,
+                                    style: labelStyle,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
-        ),
       ],
     );
   }
