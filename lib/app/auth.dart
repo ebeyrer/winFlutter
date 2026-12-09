@@ -32,6 +32,7 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
       AuthState.signedIn(
         isDemo: false,
         email: session.user.email,
+        displayName: _metadataName(session.user.userMetadata),
         userId: session.user.id,
         accountCreatedAt: DateTime.tryParse(session.user.createdAt),
         needsPasswordReset: needsPasswordReset,
@@ -43,7 +44,8 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
   emit(session: client.auth.currentSession, needsPasswordReset: false);
 
   final sub = client.auth.onAuthStateChange.listen((data) {
-    final needsPasswordReset = data.event == sb.AuthChangeEvent.passwordRecovery;
+    final needsPasswordReset =
+        data.event == sb.AuthChangeEvent.passwordRecovery;
     emit(session: data.session, needsPasswordReset: needsPasswordReset);
   });
 
@@ -55,6 +57,16 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
   return controller.stream;
 });
 
+/// The full name in the user metadata, or null.
+///
+/// Sign in with Apple saves the name here on the first sign-in.
+String? _metadataName(Map<String, dynamic>? metadata) {
+  final raw = metadata?['full_name'];
+  if (raw is! String) return null;
+  final name = raw.trim();
+  return name.isEmpty ? null : name;
+}
+
 class AuthState {
   const AuthState._({
     required this.isSignedIn,
@@ -64,12 +76,16 @@ class AuthState {
     required this.userId,
     required this.needsPasswordReset,
     this.accountCreatedAt,
+    this.displayName,
   });
 
   final bool isSignedIn;
   final bool isDemo;
   final bool needsSetup;
   final String? email;
+
+  /// The full name from the user metadata. Null if the user has none.
+  final String? displayName;
 
   /// The Supabase user id. Null when signed out and in demo mode.
   final String? userId;
@@ -81,15 +97,16 @@ class AuthState {
   const AuthState.signedIn({
     required bool isDemo,
     String? email,
+    String? displayName,
     String? userId,
     DateTime? accountCreatedAt,
     bool needsPasswordReset = false,
-  })
-      : this._(
+  }) : this._(
           isSignedIn: true,
           isDemo: isDemo,
           needsSetup: false,
           email: email,
+          displayName: displayName,
           userId: userId,
           accountCreatedAt: accountCreatedAt,
           needsPasswordReset: needsPasswordReset,

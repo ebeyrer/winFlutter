@@ -8,6 +8,7 @@ import '../../app/errors.dart';
 import '../../platform/notifications/notification_service.dart';
 import '../../ui/spacing.dart';
 import '../../utils/ymd_utils.dart';
+import '../auth/apple_sign_in.dart';
 import '../today/controllers/today_tasks_controller.dart';
 import '../today/today_models.dart';
 import 'onboarding_store.dart';
@@ -140,8 +141,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
                         _MustWinsStep(onNext: _next),
                         _ReminderStep(onNext: _next),
                         _FriendsStep(
-                          onUsername: () =>
-                              _finish(then: '/social/username'),
+                          onUsername: () => _finish(then: '/social/username'),
                           onDone: () => _finish(then: '/today'),
                         ),
                       ],
@@ -372,9 +372,15 @@ class _MustWinsStepState extends ConsumerState<_MustWinsStep> {
               focusNode: _focusNodes[i],
               enabled: !_busy,
               textCapitalization: TextCapitalization.sentences,
-              textInputAction: i < 2 ? TextInputAction.next : TextInputAction.done,
+              textInputAction:
+                  i < 2 ? TextInputAction.next : TextInputAction.done,
               maxLength: 120,
-              buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
+              buildCounter: (
+                _, {
+                required currentLength,
+                required isFocused,
+                maxLength,
+              }) =>
                   null,
               decoration: InputDecoration(
                 labelText: 'Must-Win ${i + 1}',
@@ -519,15 +525,35 @@ class _ReminderStepState extends ConsumerState<_ReminderStep> {
   }
 }
 
-class _FriendsStep extends StatelessWidget {
+/// The username copy for a user with an email address that friends know.
+const String kFriendsStepUsernameText =
+    'Pick a username so your friends can find you. You can also do '
+    'this later from Settings.';
+
+/// The username copy for a user with an Apple "Hide My Email" address.
+///
+/// The contact match cannot find this user. The copy does not promise it.
+const String kFriendsStepRelayUsernameText =
+    'You signed in with Hide My Email, so friends can’t find you from '
+    'their contacts. A username is how they find you.';
+
+/// The username copy of the friends step for the user with [email].
+String friendsStepUsernameCopy(String? email) => isAppleRelayEmail(email)
+    ? kFriendsStepRelayUsernameText
+    : kFriendsStepUsernameText;
+
+class _FriendsStep extends ConsumerWidget {
   const _FriendsStep({required this.onUsername, required this.onDone});
 
   final VoidCallback onUsername;
   final VoidCallback onDone;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final usernameCopy = friendsStepUsernameCopy(
+      ref.watch(authStateProvider).valueOrNull?.email,
+    );
     final muted = theme.textTheme.bodyLarge?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -550,8 +576,8 @@ class _FriendsStep extends StatelessWidget {
           ),
           Gap.h16,
           Text(
-            'Pick a username so your friends can find you. You can also do '
-            'this later from Settings.',
+            usernameCopy,
+            key: const Key('friends_step_username_text'),
             style: muted,
           ),
         ],

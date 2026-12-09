@@ -103,6 +103,26 @@ void main() {
     expect(log, ['photos', 'rpc', 'signOut', 'clear']);
   });
 
+  test('the Apple revoke runs before the RPC, and a failure does not stop it',
+      () async {
+    AccountDeletionService withRevoke(Object? revokeError) =>
+        AccountDeletionService.withSteps(
+          deletePhotos: () async => log.add('photos'),
+          revokeApple: () async {
+            log.add('revokeApple');
+            if (revokeError != null) throw revokeError;
+          },
+          deleteRemote: () async => log.add('rpc'),
+          signOut: () async => log.add('signOut'),
+          clearLocalData: () async => log.add('clear'),
+        );
+    await withRevoke(null).deleteAccount();
+    expect(log, ['photos', 'revokeApple', 'rpc', 'signOut', 'clear']);
+    log.clear();
+    await withRevoke(Exception('apple_siwa offline')).deleteAccount();
+    expect(log, ['photos', 'revokeApple', 'rpc', 'signOut', 'clear']);
+  });
+
   test('runs the RPC, then the sign-out, then the local clear', () async {
     await service().deleteAccount();
     expect(log, ['rpc', 'signOut', 'clear']);

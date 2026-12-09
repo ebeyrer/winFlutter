@@ -8,6 +8,8 @@ import '../../app/supabase.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/components/info_banner.dart';
 import '../../ui/spacing.dart';
+import 'apple_sign_in.dart';
+import 'apple_sign_in_button.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key, this.next, this.mode});
@@ -35,11 +37,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   late var _mode =
       widget.mode == 'signup' ? _AuthMode.signUp : _AuthMode.signIn;
   var _busy = false;
+  var _appleBusy = false;
   String? _error;
   String? _info;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   bool _submitted = false;
+
+  /// True while an email request or the Apple sign-in runs.
+  bool get _locked => _busy || _appleBusy;
 
   String _passwordResetRedirectTo() {
     // On web, default routing uses hash URLs unless explicitly configured
@@ -193,6 +199,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         : const [AutofillHints.password];
 
     final theme = Theme.of(context);
+    final showApple =
+        ref.watch(appleSignInAvailableProvider) && _mode != _AuthMode.magicLink;
     final title = switch (_mode) {
       _AuthMode.signUp => 'Create your account',
       _AuthMode.signIn => 'Welcome back',
@@ -223,6 +231,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
         ),
         Gap.h24,
+        if (showApple) ...[
+          AppleSignInSection(
+            enabled: !_busy,
+            onBusyChanged: (busy) => setState(() => _appleBusy = busy),
+          ),
+          Gap.h16,
+          const _OrDivider(),
+          Gap.h16,
+        ],
         AutofillGroup(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -230,7 +247,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               TextField(
                 controller: _email,
                 focusNode: _emailFocus,
-                enabled: !_busy,
+                enabled: !_locked,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: _mode == _AuthMode.magicLink
                     ? TextInputAction.done
@@ -241,7 +258,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   errorText: emailError,
                 ),
                 onSubmitted: (_) {
-                  if (_busy) return;
+                  if (_locked) return;
                   if (_mode == _AuthMode.magicLink) {
                     _submit();
                     return;
@@ -254,7 +271,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 TextField(
                   controller: _password,
                   focusNode: _passwordFocus,
-                  enabled: !_busy,
+                  enabled: !_locked,
                   keyboardType: TextInputType.visiblePassword,
                   textInputAction: _mode == _AuthMode.signUp
                       ? TextInputAction.next
@@ -274,11 +291,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     suffixIcon: IconButton(
                       tooltip:
                           _obscurePassword ? 'Show password' : 'Hide password',
-                      onPressed: _busy
+                      onPressed: _locked
                           ? null
                           : () => setState(
-                              () => _obscurePassword = !_obscurePassword,
-                            ),
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
                       icon: Icon(
                         _obscurePassword
                             ? Icons.visibility
@@ -287,7 +304,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     ),
                   ),
                   onSubmitted: (_) {
-                    if (_busy) return;
+                    if (_locked) return;
                     if (_mode == _AuthMode.signUp) {
                       _confirmFocus.requestFocus();
                     } else {
@@ -300,7 +317,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   TextField(
                     controller: _confirm,
                     focusNode: _confirmFocus,
-                    enabled: !_busy,
+                    enabled: !_locked,
                     keyboardType: TextInputType.visiblePassword,
                     textInputAction: TextInputAction.done,
                     enableSuggestions: false,
@@ -314,7 +331,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       suffixIcon: IconButton(
                         tooltip:
                             _obscureConfirm ? 'Show password' : 'Hide password',
-                        onPressed: _busy
+                        onPressed: _locked
                             ? null
                             : () => setState(
                                   () => _obscureConfirm = !_obscureConfirm,
@@ -327,7 +344,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                     ),
                     onSubmitted: (_) {
-                      if (_busy) return;
+                      if (_locked) return;
                       _submit();
                     },
                   ),
@@ -339,7 +356,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-              onPressed: _busy || client == null ? null : _forgotPassword,
+              onPressed: _locked || client == null ? null : _forgotPassword,
               child: const Text('Forgot password?'),
             ),
           ),
@@ -372,7 +389,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         Gap.h16,
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          onPressed: _busy || client == null ? null : _submit,
+          onPressed: _locked || client == null ? null : _submit,
           child: _busy
               ? const SizedBox(
                   height: 18,
@@ -384,16 +401,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         Gap.h8,
         if (_mode == _AuthMode.signIn)
           TextButton(
-            onPressed: _busy ? null : () => switchMode(_AuthMode.magicLink),
+            onPressed: _locked ? null : () => switchMode(_AuthMode.magicLink),
             child: const Text('Email me a sign-in link instead'),
           )
         else if (_mode == _AuthMode.magicLink)
           TextButton(
-            onPressed: _busy ? null : () => switchMode(_AuthMode.signIn),
+            onPressed: _locked ? null : () => switchMode(_AuthMode.signIn),
             child: const Text('Use a password instead'),
           ),
         TextButton(
-          onPressed: _busy
+          onPressed: _locked
               ? null
               : () => switchMode(
                     _mode == _AuthMode.signUp
@@ -406,6 +423,31 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 : 'Create an account',
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// A thin line with "or" between the Apple button and the email form.
+class _OrDivider extends StatelessWidget {
+  const _OrDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        const Expanded(child: Divider()),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s12),
+          child: Text(
+            'or use email',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        const Expanded(child: Divider()),
       ],
     );
   }

@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
+import 'package:win_flutter/app/auth.dart';
 import 'package:win_flutter/data/social/social_models.dart';
 import 'package:win_flutter/data/social/social_providers.dart';
 import 'package:win_flutter/data/social/social_repository.dart';
+import 'package:win_flutter/features/onboarding/onboarding_flow.dart';
 import 'package:win_flutter/features/social/ui/username_screen.dart';
 
 import 'fake_social_repository.dart';
@@ -42,6 +44,7 @@ Future<void> _pump(
   WidgetTester tester,
   SocialRepository repo, {
   String? invitedBy,
+  AuthState? auth,
 }) async {
   final router = GoRouter(
     routes: [
@@ -59,6 +62,8 @@ Future<void> _pump(
     ProviderScope(
       overrides: [
         socialRepositoryProvider.overrideWithValue(repo),
+        if (auth != null)
+          authStateProvider.overrideWith((ref) => Stream.value(auth)),
       ],
       child: MaterialApp.router(routerConfig: router),
     ),
@@ -123,7 +128,8 @@ void main() {
   });
 
   testWidgets('claims_and_sends_invite_request', (tester) async {
-    final repo = FakeSocialRepository(users: {'sam': _profile('sam-id', 'sam')});
+    final repo =
+        FakeSocialRepository(users: {'sam': _profile('sam-id', 'sam')});
     await _pump(tester, repo, invitedBy: 'sam');
 
     expect(find.text('sam'), findsOneWidget);
@@ -176,7 +182,10 @@ void main() {
     );
     await _pump(tester, repo);
 
-    await tester.enterText(find.byKey(const Key('invited_by_field')), ' @Evan ');
+    await tester.enterText(
+      find.byKey(const Key('invited_by_field')),
+      ' @Evan ',
+    );
     await tester.enterText(_usernameField, 'evan');
     await tester.pump();
     await tester.tap(_saveButton);
@@ -205,7 +214,10 @@ void main() {
     await tester.tap(_saveButton);
     await tester.pumpAndSettle();
 
-    expect(repo.calls, containsAllInOrder(['claim:evan', 'discoverable:false']));
+    expect(
+      repo.calls,
+      containsAllInOrder(['claim:evan', 'discoverable:false']),
+    );
   });
 
   testWidgets('taken_username_shows_inline_error', (tester) async {
@@ -218,5 +230,63 @@ void main() {
 
     expect(find.text('That username is taken.'), findsOneWidget);
     expect(find.text('friends page'), findsNothing);
+  });
+
+  group('relay email (Sign in with Apple, Hide My Email)', () {
+    const relay = AuthState.signedIn(
+      isDemo: false,
+      userId: 'me',
+      email: 'x7y2k9@privaterelay.appleid.com',
+      displayName: 'Evan Beyrer',
+    );
+    const plain = AuthState.signedIn(
+      isDemo: false,
+      userId: 'me',
+      email: 'evan@example.com',
+    );
+
+    testWidgets('a relay user sees why the username matters; no email switch',
+        (tester) async {
+      await _pump(tester, FakeSocialRepository(), auth: relay);
+
+      expect(find.byKey(const Key('relay_email_banner')), findsOneWidget);
+      expect(find.text(kRelayEmailUsernameMessage), findsOneWidget);
+      expect(find.text('Let friends find me by email'), findsNothing);
+    });
+
+    testWidgets('an email user sees no change', (tester) async {
+      await _pump(tester, FakeSocialRepository(), auth: plain);
+
+      expect(find.byKey(const Key('relay_email_banner')), findsNothing);
+      expect(find.text('Let friends find me by email'), findsOneWidget);
+    });
+
+    testWidgets('the Apple name becomes the display name of the profile',
+        (tester) async {
+      final repo = FakeSocialRepository();
+      await _pump(tester, repo, auth: relay);
+
+      await tester.enterText(_usernameField, 'evan');
+      await tester.pump();
+      await tester.tap(_saveButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.me?.displayName, 'Evan Beyrer');
+      expect(repo.calls.where((c) => c.startsWith('discoverable')), isEmpty);
+    });
+
+    test('the onboarding friends step does not promise a contact match', () {
+      final relayCopy =
+          friendsStepUsernameCopy('x7y2k9@privaterelay.appleid.com');
+      expect(relayCopy, kFriendsStepRelayUsernameText);
+      expect(relayCopy, contains('can’t find you from their contacts'));
+      expect(relayCopy, contains('username'));
+
+      expect(
+        friendsStepUsernameCopy('evan@example.com'),
+        kFriendsStepUsernameText,
+      );
+      expect(friendsStepUsernameCopy(null), kFriendsStepUsernameText);
+    });
   });
 }
