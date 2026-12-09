@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -135,7 +136,58 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+/// Pumps the screen as the only route of a GoRouter, as after
+/// `context.go('/social/friends')` at the end of the onboarding.
+Future<void> _pumpAsRoot(WidgetTester tester, {bool pushed = false}) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final router = GoRouter(
+    initialLocation: pushed ? '/today' : '/social/friends',
+    routes: [
+      GoRoute(
+        path: '/today',
+        builder: (_, __) => const Scaffold(body: Text('today page')),
+      ),
+      GoRoute(
+        path: '/social/friends',
+        builder: (_, __) => const FriendsScreen(),
+      ),
+    ],
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        socialRepositoryProvider.overrideWithValue(FakeSocialRepository()),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
+  await tester.pumpAndSettle();
+  if (pushed) {
+    unawaited(router.push('/social/friends'));
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
+  testWidgets('done_button_leaves_a_root_friends_screen', (tester) async {
+    await _pumpAsRoot(tester);
+
+    final done = find.widgetWithText(TextButton, 'Done');
+    expect(done, findsOneWidget);
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+
+    expect(find.text('today page'), findsOneWidget);
+  });
+
+  testWidgets('no_done_button_when_the_screen_can_go_back', (tester) async {
+    await _pumpAsRoot(tester, pushed: true);
+
+    expect(find.widgetWithText(TextButton, 'Done'), findsNothing);
+    expect(find.byType(BackButton), findsOneWidget);
+  });
   testWidgets('shows_sections', (tester) async {
     await _pump(tester, FakeSocialRepository(edges: _edges()));
 

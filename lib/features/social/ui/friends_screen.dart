@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -321,8 +322,20 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     final searchActive =
         _searchController.text.trim().length >= _minSearchLength;
 
+    // After the onboarding, this screen is the only route (context.go), so it
+    // has no back button and no tab bar. "Done" goes to Today.
+    final isRoot = !Navigator.of(context).canPop();
+    final showDone = isRoot && GoRouter.maybeOf(context) != null;
+
     return AppScaffold(
       title: 'Friends',
+      actions: [
+        if (showDone)
+          TextButton(
+            onPressed: () => context.go('/today'),
+            child: const Text('Done'),
+          ),
+      ],
       children: [
         TextField(
           key: const Key('friend_search_field'),

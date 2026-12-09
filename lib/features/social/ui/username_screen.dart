@@ -128,7 +128,19 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Choose a username')),
+      appBar: AppBar(
+        title: const Text('Choose a username'),
+        actions: [
+          // From the onboarding, this screen is the only route (context.go).
+          // "Not now" lets the user skip the username and go to Today.
+          if (!Navigator.of(context).canPop() &&
+              GoRouter.maybeOf(context) != null)
+            TextButton(
+              onPressed: _saving ? null : () => context.go('/today'),
+              child: const Text('Not now'),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.s16),
