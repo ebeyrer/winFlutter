@@ -25,7 +25,6 @@ import '../../ui/components/section_header.dart';
 import '../../ui/components/task_details_sheet.dart';
 import '../../ui/haptics.dart';
 import '../../ui/spacing.dart';
-import '../focus/focus_session_controller.dart';
 import '../focus/focus_ticker_provider.dart';
 import '../../app/theme.dart'
     show AppTokens, kMotionCurve, kMotionShort, sharedPreferencesProvider;
@@ -71,6 +70,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   String? _rolloverCheckForYmd;
   Future<List<TodayTask>>? _rolloverYesterdayIncompleteFuture;
   bool _rolloverInFlight = false;
+
+  /// True while the screen checks for a timer that the Focus tab asked for.
+  bool _autoStartInFlight = false;
   final _quickAddController = TextEditingController();
   final _quickAddFocus = FocusNode();
   var _quickAddType = TodayTaskType.mustWin;
@@ -495,7 +497,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
     final today = ref.watch(todayControllerProvider(ymd));
     final controller = ref.read(todayControllerProvider(ymd).notifier);
-    final activeSession = ref.watch(activeFocusSessionProvider).valueOrNull;
     final activeTimebox = ref.watch(todayTimeboxControllerProvider(ymd));
     final env = ref.watch(envProvider);
     final supabaseState = ref.watch(supabaseProvider);
@@ -546,9 +547,34 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         }
       }
     }
-    final showActiveFocusTimer = activeTimebox != null &&
-        activeTimebox.kind == TodayTimerKind.focus &&
-        activeSession?.isActive == true;
+    // Show the timer each time it runs. Before, the card showed only during
+    // an app-blocking session, so a timer from this card stayed hidden.
+    final showActiveTimer = activeTimebox != null;
+
+    // The Focus tab can ask for a 25-minute timer when a session starts.
+    // Start it when this card has a task for it and no timer runs. The
+    // request stays in prefs until a start uses it, so a check is cheap.
+    if (today.focusModeEnabled &&
+        focusTask != null &&
+        activeTimebox == null &&
+        !_autoStartInFlight) {
+      _autoStartInFlight = true;
+      final taskId = focusTask.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        bool started = false;
+        try {
+          started = await ref
+              .read(todayTimeboxControllerProvider(ymd).notifier)
+              .maybeConsumePendingAutoStart25m(focusTaskId: taskId);
+        } finally {
+          _autoStartInFlight = false;
+        }
+        if (!mounted || !started) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('25-minute timer started')),
+        );
+      });
+    }
 
     final dashboardOrder = ref.watch(dashboardLayoutControllerProvider);
     final dashboardController =
@@ -689,7 +715,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               children: [
                 // Header with compact switch
                 SectionHeader(
-                  title: 'Focus',
+                  title: 'Next step',
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -708,7 +734,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   ),
                 ),
                 // Active timer (when running)
-                if (showActiveFocusTimer) ...[
+                if (showActiveTimer) ...[
                   _ActiveFocusTimerCard(
                     ymd: ymd,
                     timer: activeTimebox,
@@ -720,29 +746,24 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 if (!today.focusModeEnabled) ...[
                   // Helper text (muted)
                   Text(
-                    'Turn this on when you feel stuck.',
+                    'Stuck? Pick one small step for a Must-Win.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                   ),
                   Gap.h12,
-                  // Primary CTA: Start focus
+                  // Primary CTA: pick the next step for a Must-Win.
                   PrimaryCTA(
-                    label: 'Start focus',
-                    icon: Icons.center_focus_strong,
+                    label: 'Get started',
+                    icon: Icons.play_arrow,
                     onPressed: mustWins.isEmpty
                         ? null
-                        : () {
-                            controller.setFocusModeEnabled(true);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Focus mode on')),
-                            );
-                          },
+                        : () => controller.setFocusModeEnabled(true),
                   ),
                   if (mustWins.isEmpty) ...[
                     Gap.h4,
                     Text(
-                      'Add a Must-Win to start focus.',
+                      'Add a Must-Win to get started.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color:
                                 Theme.of(context).colorScheme.onSurfaceVariant,
@@ -810,7 +831,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         SnackBar(
                           content: Text(
                             ok
-                                ? 'Focus timer started ($minutes min)'
+                                ? 'Timer started ($minutes min)'
                                 : 'Timer already running',
                           ),
                         ),
@@ -1753,13 +1774,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.swap_horiz),
-              title: const Text('Switch focus'),
+              title: const Text('Switch task'),
               subtitle: const Text('Pick a different Must-Win.'),
               onTap: onSwitchTask,
             ),
             ListTile(
               leading: const Icon(Icons.exit_to_app),
-              title: const Text('Exit focus'),
+              title: const Text('Close'),
               onTap: onExitFocus,
             ),
             Gap.h8,
@@ -2332,7 +2353,7 @@ class _FocusActionLane extends ConsumerWidget {
         children: [
           Text(
             mustWins.isEmpty
-                ? 'Add a Must-Win, then focus on it.'
+                ? 'Add a Must-Win first.'
                 : 'No Must-Wins left. Nice work.',
             style: theme.textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w700),
@@ -2352,7 +2373,7 @@ class _FocusActionLane extends ConsumerWidget {
                 child: OutlinedButton.icon(
                   onPressed: () => onExitFocus(),
                   icon: const Icon(Icons.close),
-                  label: const Text('Exit focus'),
+                  label: const Text('Close'),
                 ),
               ),
             ],
@@ -2483,7 +2504,7 @@ class _FocusActionLane extends ConsumerWidget {
             Expanded(
               child: _FocusLaneAction(
                 icon: Icons.close,
-                label: 'Exit focus',
+                label: 'Close',
                 onPressed: () => onExitFocus(),
               ),
             ),
@@ -2572,6 +2593,10 @@ class _ActiveFocusTimerCardState extends ConsumerState<_ActiveFocusTimerCard> {
       });
     }
 
+    final timeboxController =
+        ref.read(todayTimeboxControllerProvider(widget.ymd).notifier);
+    final isBreak = widget.timer.kind == TodayTimerKind.break_;
+
     final theme = Theme.of(context);
     final title = (widget.taskTitle ?? '').trim();
     final mmss = _formatMmss(remaining);
@@ -2589,11 +2614,14 @@ class _ActiveFocusTimerCardState extends ConsumerState<_ActiveFocusTimerCard> {
         children: [
           Row(
             children: [
-              Icon(Icons.timer, color: theme.colorScheme.primary),
+              Icon(
+                isBreak ? Icons.coffee_outlined : Icons.timer,
+                color: theme.colorScheme.primary,
+              ),
               Gap.w8,
               Expanded(
                 child: Text(
-                  'Focus timer',
+                  isBreak ? 'Break' : 'Timer',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -2633,6 +2661,23 @@ class _ActiveFocusTimerCardState extends ConsumerState<_ActiveFocusTimerCard> {
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
+          ),
+          Gap.h12,
+          Wrap(
+            spacing: AppSpace.s8,
+            runSpacing: AppSpace.s8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => timeboxController.addMinutes(5),
+                icon: const Icon(Icons.add),
+                label: const Text('5 min'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => timeboxController.endEarly(),
+                icon: const Icon(Icons.stop),
+                label: const Text('Stop'),
+              ),
+            ],
           ),
         ],
       ),

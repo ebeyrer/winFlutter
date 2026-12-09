@@ -62,7 +62,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final exit = find.text('Exit focus');
+      final exit = find.text('Close');
       await tester.scrollUntilVisible(
         exit,
         250,
@@ -80,7 +80,7 @@ void main() {
 
       // The three secondary actions sit on one row below the presets.
       final actionYs = <double>{
-        for (final label in const ['I’m stuck', 'Switch task', 'Exit focus'])
+        for (final label in const ['I’m stuck', 'Switch task', 'Close'])
           tester.getCenter(find.text(label)).dy,
       };
       expect(actionYs, hasLength(1));
