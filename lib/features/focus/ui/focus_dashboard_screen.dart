@@ -84,6 +84,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
     );
 
     final active = ref.watch(activeFocusSessionProvider);
+    final startError = ref.watch(focusStartErrorProvider);
     final policies = ref.watch(focusPolicyListProvider);
 
     return AppScaffold(
@@ -154,7 +155,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
                     );
                   }
 
-                  return policies.when(
+                  final startCard = policies.when(
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
                     error: (e, _) => ErrorState(
@@ -165,6 +166,19 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
                     data: (items) => _StartSessionCard(
                       policies: items,
                     ),
+                  );
+                  if (startError == null) return startCard;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ErrorState(
+                        key: const Key('focus_start_error'),
+                        title: 'Couldn’t start the focus session',
+                        message: friendlyError(startError),
+                      ),
+                      Gap.h12,
+                      startCard,
+                    ],
                   );
                 },
               ),
@@ -773,9 +787,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                           frictionOverride: presetFriction,
                         );
                         if (!started) {
-                          final error = ref
-                              .read(activeFocusSessionProvider.notifier)
-                              .lastStartError;
+                          final error = ref.read(focusStartErrorProvider);
                           if (error is NoBlockedAppsSelectedException &&
                               context.mounted) {
                             await showChooseBlockedAppsDialog(context, ref);

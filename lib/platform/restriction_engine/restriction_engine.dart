@@ -22,11 +22,8 @@ class RestrictionPermissions {
 class NoBlockedAppsSelectedException implements Exception {
   const NoBlockedAppsSelectedException();
 
-  static const String userMessage =
-      'Choose the apps to block before you start a session.';
-
   @override
-  String toString() => 'NoBlockedAppsSelectedException: $userMessage';
+  String toString() => 'NoBlockedAppsSelectedException';
 }
 
 /// Abstraction over platform restrictions enforcement.

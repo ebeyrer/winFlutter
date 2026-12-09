@@ -19,7 +19,7 @@ void main() {
     test('tells the user to choose apps when none are selected', () {
       expect(
         release(const NoBlockedAppsSelectedException()),
-        NoBlockedAppsSelectedException.userMessage,
+        kNoBlockedAppsMessage,
       );
     });
 

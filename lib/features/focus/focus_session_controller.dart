@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/focus/focus_policy_repository.dart';
@@ -14,6 +15,12 @@ import 'focus_providers.dart';
 import '../today/today_controller.dart';
 import '../../utils/ymd_utils.dart';
 import '../social/crew_session_service.dart';
+
+/// The error of the last failed start, or null.
+///
+/// A failed start is not a load failure. The active session stays null, so
+/// the dashboard still shows the start card, with this error above it.
+final focusStartErrorProvider = StateProvider<Object?>((ref) => null);
 
 final activeFocusSessionProvider =
     AsyncNotifierProvider<ActiveFocusSessionController, FocusSession?>(
@@ -77,12 +84,6 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     await endSession(reason: FocusSessionEndReason.completed);
   }
 
-  /// The error of the last failed [startSession] call, or null.
-  ///
-  /// The UI reads this after [startSession] returns false, for example to
-  /// open the app picker on [NoBlockedAppsSelectedException].
-  Object? lastStartError;
-
   /// Returns true if the session started successfully.
   ///
   /// This allows UI flows (like post-start navigation) to remain predictable:
@@ -105,7 +106,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     final active = state.valueOrNull;
     if (active != null && active.isActive) return false;
 
-    lastStartError = null;
+    ref.read(focusStartErrorProvider.notifier).state = null;
     state = const AsyncLoading();
     try {
       final policy = await _policies.getPolicy(policyId);
@@ -161,7 +162,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
       );
 
       return true;
-    } catch (e, st) {
+    } catch (e) {
       // Best-effort: clear any stale shield state if we failed to start.
       try {
         await _engine.syncShieldConfig(
@@ -172,14 +173,12 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
       } catch (_) {
         // ignore
       }
-      lastStartError = e;
-      if (e is NoBlockedAppsSelectedException) {
-        // This is a setup step, not a broken session. Keep the start card
-        // on screen. The UI asks the user to choose the apps.
-        state = const AsyncData(null);
-      } else {
-        state = AsyncError(e, st);
-      }
+      // iOS refuses a session with no blocked apps. Tell the user what to do.
+      final noApps = e is NoBlockedAppsSelectedException ||
+          (e is PlatformException && e.code == 'NO_SELECTION');
+      ref.read(focusStartErrorProvider.notifier).state =
+          noApps ? const NoBlockedAppsSelectedException() : e;
+      state = const AsyncData(null);
       return false;
     }
   }

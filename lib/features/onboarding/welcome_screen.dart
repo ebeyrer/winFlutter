@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../ui/components/pinned_action_bar.dart';
 import '../../ui/spacing.dart';
+import '../auth/apple_sign_in_button.dart';
 import 'year_grid.dart';
 
 /// The first screen a signed-out user sees.
@@ -42,12 +43,20 @@ class WelcomeScreen extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 432),
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-              ),
-              onPressed: () => context.push(authPath('signup')),
-              child: const Text('Create account'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Shows only on iOS with a backend, not in demo mode.
+                const AppleSignInSection(gapAfter: AppSpace.s12),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(kAuthButtonHeight),
+                  ),
+                  onPressed: () => context.push(authPath('signup')),
+                  child: const Text('Create account'),
+                ),
+              ],
             ),
           ),
         ),

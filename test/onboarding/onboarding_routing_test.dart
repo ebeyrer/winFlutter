@@ -88,6 +88,40 @@ void main() {
     expect(find.text('Today'), findsWidgets);
   });
 
+  testWidgets('the keyboard closes on a tap outside and on Skip',
+      (tester) async {
+    await _pumpApp(
+      tester,
+      auth: AuthState.signedIn(
+        isDemo: false,
+        userId: 'kb',
+        accountCreatedAt: DateTime.utc(2026, 12, 9),
+      ),
+      notifications: _FakeNotifications(grant: false),
+    );
+    await tester.tap(find.text('Set up today'));
+    await tester.pumpAndSettle();
+
+    final field = find.widgetWithText(TextField, 'Must-Win 1');
+    await tester.tap(field);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // A tap on the title (not a field) closes the keyboard.
+    await tester.tap(find.text('What has to happen today?'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    // "I will do this later" moves on and closes the keyboard.
+    await tester.tap(field);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tap(find.text('I will do this later'));
+    await tester.pumpAndSettle();
+    expect(find.text('When do you plan your day?'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('a new account completes the onboarding once', (tester) async {
     final notifications = _FakeNotifications(grant: false);
     await _pumpApp(

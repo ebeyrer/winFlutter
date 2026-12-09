@@ -20,7 +20,12 @@ const String kGenericErrorMessage = 'Something went wrong. Try again.';
 /// [StateError] messages that the app writes for users. In release builds,
 /// only these messages pass through [friendlyError]. All other [StateError]
 /// messages are developer text and show as [kGenericErrorMessage].
+/// The message when iOS has no blocked apps for a focus session.
+const String kNoBlockedAppsMessage =
+    'Choose the apps to block before you start a session.';
+
 const Set<String> kUserFacingStateErrorMessages = {
+  kNoBlockedAppsMessage,
   'No cameras available on this device.',
   'End time must be in the future.',
   'No emergency exceptions remaining for this session',
@@ -65,7 +70,7 @@ String friendlyError(Object error, {bool? debug}) {
   if (isNetworkError(error)) return kOfflineErrorMessage;
 
   if (error is NoBlockedAppsSelectedException) {
-    return NoBlockedAppsSelectedException.userMessage;
+    return kNoBlockedAppsMessage;
   }
 
   if (error is StateError) {
