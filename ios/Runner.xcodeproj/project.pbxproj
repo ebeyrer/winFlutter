@@ -17,6 +17,8 @@
 		6C804B5196DFF9A51E5C6A79 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1286CB65962157FC748B8D7 /* Pods_Runner.framework */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7E90CE4B032390144352A152 /* FaceLandmarksMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0E435CE3E409AD8B5A35E0 /* FaceLandmarksMath.swift */; };
+		C10E1E0500000000000000A2 /* ClownLensPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10E1E0500000000000000B2 /* ClownLensPlugin.swift */; };
+		C10E1E0500000000000000A1 /* ClownLensMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10E1E0500000000000000B1 /* ClownLensMath.swift */; };
 		871462D503AC62827230AF90 /* WinTheYearShieldConfig.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C72E016E2F21B32500721EB3 /* WinTheYearShieldConfig.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
@@ -124,6 +126,8 @@
 		C72E016E2F21B32500721EB3 /* WinTheYearShieldConfig.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WinTheYearShieldConfig.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C7E7BFBB2F37A62500C5923B /* WinTheYearShieldAction.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WinTheYearShieldAction.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C84FF031608667694AE51DDD /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10E1E0500000000000000B1 /* ClownLensMath.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClownLensMath.swift; sourceTree = "<group>"; };
+		C10E1E0500000000000000B2 /* ClownLensPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClownLensPlugin.swift; sourceTree = "<group>"; };
 		CF0E435CE3E409AD8B5A35E0 /* FaceLandmarksMath.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FaceLandmarksMath.swift; sourceTree = "<group>"; };
 		D1A2B3C4E5F6071800000002 /* ShieldConfigurationExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldConfigurationExtension.swift; sourceTree = "<group>"; };
 		D1A2B3C4E5F6071800000004 /* ShieldConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldConfig.swift; sourceTree = "<group>"; };
@@ -329,6 +333,8 @@
 				E47ABFED58BE2242C20C28EF /* PrivacyInfo.xcprivacy */,
 				DB824EB7D171CD373C608510 /* FaceLandmarksPlugin.swift */,
 				CF0E435CE3E409AD8B5A35E0 /* FaceLandmarksMath.swift */,
+				C10E1E0500000000000000B2 /* ClownLensPlugin.swift */,
+				C10E1E0500000000000000B1 /* ClownLensMath.swift */,
 				9C539E84928025E7A747F975 /* RunnerRelease.entitlements */,
 			);
 			path = Runner;
@@ -689,6 +695,8 @@
 				E5F60718293A4B5C6D7E8F91 /* PushNotificationsPlugin.swift in Sources */,
 				5C224A93D88777349E51F2C7 /* FaceLandmarksPlugin.swift in Sources */,
 				7E90CE4B032390144352A152 /* FaceLandmarksMath.swift in Sources */,
+				C10E1E0500000000000000A2 /* ClownLensPlugin.swift in Sources */,
+				C10E1E0500000000000000A1 /* ClownLensMath.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

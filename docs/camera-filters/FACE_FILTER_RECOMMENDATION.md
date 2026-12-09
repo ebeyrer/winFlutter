@@ -1,98 +1,92 @@
-# Face filters that change the face shape
+# Clown cam face filter
 
-Status: prototype on branch `release/testflight-build-3`.
+Status: ARKit lens on branch `release/testflight-build-3`. Test it on a device.
 Date: 2026-12-09.
 
 ## Summary
 
-Use the Apple Vision landmarks that the app has now. Add a mesh warp in Dart
-(`ui.Vertices`) to change the face shape. Do not add an SDK now.
+The clown cam now uses an ARKit lens on iPhones with a TrueDepth camera
+(iPhone X and later, not the SE). The lens is one filter. It changes the face
+shape and paints clown makeup on the face, as a lens of a camera app does.
 
-The prototype adds two warp filters to the clown cam: "Big eyes" and "Alien".
-The "Clown" filter (the flat mask) stays as the default.
+Phones without TrueDepth use the old camera path. On iOS, that path warps
+the eyes and paints the flat mask on top.
 
-![Clown, Big eyes, Alien on a test face](face_warp_demo.png)
+## Why the first filters looked bad
 
-## How the camera filter works now
+These five items stopped the first version from looking like a real lens:
 
-The clown cam is the sheet `ClownCamGateSheet`
-(`lib/ui/components/clown_cam_gate_sheet.dart`). The user must take a clown
-selfie to end a focus session early.
+1. **2D points only.** Apple Vision gives about 70 2D points, with no depth.
+   A mask from 2D points looks flat. It does not turn with the head in 3D.
+2. **Slow and late points.** Vision ran on about 15 frames each second. The
+   frames went through a platform channel first. The mask lagged behind the
+   face.
+3. **Drawings, not paint.** The mask was vector shapes on top of the video.
+   It did not use the light of the real skin, so it looked like a sticker.
+4. **The video could not change shape.** `CameraPreview` is a texture.
+   Flutter can only draw it as a flat rectangle. The warp had to copy each
+   frame into Dart and decode it again.
+5. **No 3D objects.** A real nose or wig needs 3D models with light.
 
-1. The `camera` plugin shows the front camera with `CameraPreview`.
-2. The sheet streams BGRA frames. About 15 frames each second go to the
-   native plugin `FaceLandmarksPlugin.swift` on the channel
-   `wintheyear/face_landmarks`.
-3. The plugin uses Apple Vision (`VNDetectFaceLandmarksRequest`). It returns
-   the eyes, the nose, the lips and the face contour (`FaceGeometry`).
-4. `ClownMaskPainter` paints a flat mask on top of the preview.
-5. The photo gets the same mask and a caption band.
+## What the ARKit lens does
 
-The mask is an overlay. It does not change the face. The video texture of
-`CameraPreview` cannot change its shape in Flutter.
+ARKit gives a 3D face mesh of 1,220 points at 60 fps. The TrueDepth camera
+measures depth, so the mesh follows the real face shape and expressions. The
+lens renders each frame with Metal in a native view:
 
-## Options
+1. **Camera image.** The full camera frame, as a mirror image.
+2. **Face warp.** The face mesh draws the camera image on itself. The lens
+   moves the mesh points: the eyes get about 2x larger and the mouth gets
+   wider. The edge of the mesh does not move, so there is no seam. The holes
+   of the mesh (eyes, mouth) get filled, so the real eyes and teeth also
+   change shape.
+3. **Clown makeup.** The paint is drawn on the face mesh: a white face, blue
+   eye diamonds, high black brows, pink cheeks, a black tear and a huge sad
+   red mouth. The paint uses the light and shadow of the real skin, so it
+   looks painted on. It fades at the edge of the face.
+4. **3D objects.** A shiny red nose and an orange frizzy wig with light and
+   shine. Each object follows the head in 3D.
+5. **Reactions.** When the user opens the mouth, the nose grows and the eyes
+   bulge more.
 
-| Option | Quality | Frame rate | App size | Cost | Android |
-|---|---|---|---|---|---|
-| A. Vision landmarks + Dart mesh warp (chosen) | Good for 2D morphs (eyes, jaw, nose). No 3D masks. | 30 fps paint. Landmarks at about 15 fps. | 0 MB | Free | Needs ML Kit on Android |
-| B. ARKit face tracking (`ARFaceAnchor`, 1,220 vertex mesh) in a native view | Best on iOS. 3D masks, light, depth. | 60 fps | Small | Free | No. Needs ARCore Augmented Faces for Android. |
-| C. ML Kit face mesh (`google_mlkit_face_mesh_detection`, 468 points) + shader | Good. | 20-30 fps | About 10-20 MB | Free | The plugin is Android only (beta). |
-| D. MediaPipe Face Landmarker (478 points) | Good. Same on both platforms. | 30 fps on new phones | About 5-10 MB | Free | Yes. No official Flutter plugin. Needs platform code. |
-| E. DeepAR or Banuba SDK | Very good. Many effects ready. | 30-60 fps | 15-40 MB | Paid. Licence per monthly user. | Yes |
+The photo is the lens frame, as the user sees it. Flutter then adds the
+caption band.
 
-Notes:
+## Files
 
-- B needs a TrueDepth camera (iPhone X and later). It needs a native
-  `ARSCNView` in a `UiKitView`, so the Flutter camera code does not apply.
-  The best choice for 3D masks.
-- C: the face mesh plugin does not support iOS. That removes it for the
-  TestFlight target.
-- E gives the best effects in the shortest time. The cost and the size are
-  high for one feature.
+| File | Job |
+|---|---|
+| `ios/Runner/ClownLensPlugin.swift` | AR session, Metal renderer, shaders, platform view, channel |
+| `ios/Runner/ClownLensMath.swift` | Mesh holes, landmarks, warp, wig layout (no ARKit, can be tested on a Mac) |
+| `lib/features/clown/clown_lens.dart` | Dart client of the channel `wintheyear/clown_lens` |
+| `lib/ui/components/clown_cam_gate_sheet.dart` | Uses the lens if supported, else the old path |
+| `lib/features/clown/face_warp.dart` | The Dart warp of the old path |
 
-## Recommendation
+## Options that we compared
 
-Use option A now. It ships with no new package and no new native code. It
-uses the landmarks that the app has today.
+| Option | Quality | App size | Cost | Android |
+|---|---|---|---|---|
+| ARKit + Metal (chosen for iOS) | Real 3D mesh at 60 fps | 0 MB | Free | No |
+| Vision + Dart warp (fallback) | 2D only, lags | 0 MB | Free | Needs ML Kit |
+| ML Kit face mesh | Good | 10-20 MB | Free | Android only |
+| MediaPipe Face Landmarker | Good, both platforms | 5-10 MB | Free | Yes |
+| DeepAR or Banuba | Very good, many effects | 15-40 MB | Paid, per user | Yes |
 
-If the team wants 3D masks (a mask that follows the face mesh), add option B
-next for iOS. Keep option A as the fallback for phones without TrueDepth.
-For Android, use option D, because ML Kit face mesh has no iOS support.
+For Android, use MediaPipe Face Landmarker with the same Metal-style
+renderer in OpenGL or Vulkan. A paid SDK is the fast path if the team wants
+many lenses and no render code.
 
-## How the prototype works
+## Limits
 
-Code: `lib/features/clown/face_warp.dart`.
+- The iOS Simulator has no TrueDepth camera. The lens runs on a device only.
+- The makeup is drawn with code (distance fields). Artist-made textures
+  would look better. The lens can take a texture later.
+- The wig is a group of spheres. A real 3D model (USDZ) would look better.
 
-1. In a warp filter, the sheet converts each BGRA frame to a `ui.Image`
-   (`decodeImageFromPixels`).
-2. `FaceWarpField` changes each image point:
-   - Big eyes: each point near an eye moves away from the eye center. The new
-     distance is `d * (1 + k * (1 - d/r)^2)`. The edge of the eye area does
-     not move. The mesh does not fold while `k < 3`.
-   - Slim (Alien): each point of the lower face moves to the center line of
-     the face. The math uses face-local axes, so it follows head roll.
-3. `buildWarpMesh` makes a 48 x 64 grid. The texture coordinates are the
-   grid points. The positions are the warped grid points.
-4. `canvas.drawVertices` with an `ImageShader` draws the warped image.
-5. The photo gets the same warp, with the landmarks of the still.
+## Tests
 
-The front camera stream is a mirror image, but the Vision points are not.
-`FaceWarpField` flips x when `mirror` is true.
-
-## Limits of the prototype
-
-- The landmarks come at about 15 fps and the frames at 30 fps. Fast head
-  movement makes the warp lag a little. Smooth the points between frames to
-  make it better.
-- The software renderer in tests shows thin seams between the triangles.
-  Check the seams on a device with Impeller.
-- The iOS Simulator has no camera. Test the live preview on a device.
-- Android has no landmarks plugin. On Android, the warp filters show the
-  plain preview.
-
-## Test
-
-- `test/clown/face_warp_test.dart` tests the warp math, the mesh and the
-  pixels of a warped test face.
-- Run the test with `FACE_WARP_DEMO_DIR=<folder>` to write the demo images.
+- `test/clown/` tests the Dart client, the sheet in lens mode and the old
+  warp path.
+- `ClownLensMath.swift` was tested with `swiftc` on a synthetic face mesh: it
+  finds the holes, the warp does not fold, and the mesh edge does not move.
+- The Metal shaders compile with `xcrun metal`.

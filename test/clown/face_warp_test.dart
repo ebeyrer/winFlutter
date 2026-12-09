@@ -15,6 +15,9 @@ const _face = FaceGeometry(
 
 const _size = Size(400, 400);
 
+const _bigEyes = FaceWarp(eyeScale: 0.85);
+const _alien = FaceWarp(eyeScale: 1.2, slim: 0.22);
+
 void main() {
   group('FaceWarpField', () {
     test('an identity warp does not move points', () {
@@ -29,7 +32,7 @@ void main() {
 
     test('big eyes push points near an eye away from the eye', () {
       final field = FaceWarpField(
-        CameraFilter.bigEyes.warp!,
+        _bigEyes,
         _face,
         imageSize: _size,
         mirror: false,
@@ -52,9 +55,9 @@ void main() {
     });
 
     test('the bulge does not fold the mesh', () {
-      for (final filter in [CameraFilter.bigEyes, CameraFilter.alien]) {
+      for (final filter in [_bigEyes, _alien]) {
         final field = FaceWarpField(
-          filter.warp!,
+          filter,
           _face,
           imageSize: _size,
           mirror: false,
@@ -72,7 +75,7 @@ void main() {
 
     test('alien moves the jaw to the center line', () {
       final field = FaceWarpField(
-        CameraFilter.alien.warp!,
+        _alien,
         _face,
         imageSize: _size,
         mirror: false,
@@ -88,7 +91,7 @@ void main() {
 
     test('mirror flips the face points in x', () {
       final field = FaceWarpField(
-        CameraFilter.bigEyes.warp!,
+        _bigEyes,
         _face,
         imageSize: _size,
         mirror: true,
@@ -102,7 +105,7 @@ void main() {
 
   test('warpMeshData has a full grid of triangles', () {
     final field = FaceWarpField(
-      CameraFilter.bigEyes.warp!,
+      _bigEyes,
       _face,
       imageSize: _size,
       mirror: false,
@@ -123,7 +126,7 @@ void main() {
     await tester.runAsync(() async {
       final source = await _syntheticFace();
       final plain = await _render(source, null);
-      final warped = await _render(source, CameraFilter.bigEyes.warp);
+      final warped = await _render(source, _bigEyes);
 
       // A point just outside the dark pupil (radius 8 px at x 160, y 180).
       // The bulge makes the pupil larger, so the point gets dark.
@@ -137,10 +140,11 @@ void main() {
 
       final out = Platform.environment['FACE_WARP_DEMO_DIR'];
       if (out != null) {
-        for (final filter in CameraFilter.values) {
-          final img = await _render(source, filter.warp);
+        final demos = {'plain': null, 'bigEyes': _bigEyes, 'alien': _alien};
+        for (final MapEntry(:key, :value) in demos.entries) {
+          final img = await _render(source, value);
           final png = await img.toByteData(format: ui.ImageByteFormat.png);
-          File('$out/face_warp_${filter.name}.png')
+          File('$out/face_warp_$key.png')
               .writeAsBytesSync(png!.buffer.asUint8List());
         }
       }

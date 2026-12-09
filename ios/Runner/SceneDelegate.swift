@@ -42,6 +42,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       FaceLandmarksPlugin.register(with: registrar)
     }
 
+    // The ARKit clown lens (a live face filter) for the clown cam.
+    if let registrar = flutterViewController.registrar(forPlugin: "ClownLensPlugin") {
+      ClownLensPlugin.register(with: registrar)
+    }
+
     // Deep link channel: Dart asks here for the route of a cold start link.
     let deepLinkChannel = FlutterMethodChannel(
       name: "win_flutter/deep_link",

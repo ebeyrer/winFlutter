@@ -1,7 +1,8 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:win_flutter/features/clown/face_warp.dart';
+import 'package:win_flutter/features/clown/clown_lens.dart';
 import 'package:win_flutter/ui/components/clown_cam_gate_sheet.dart';
 
 void main() {
@@ -45,33 +46,66 @@ void main() {
     expect(find.text('Retry'), findsOneWidget);
   });
 
-  testWidgets('the filter picker shows all filters and selects one',
+  testWidgets('uses the ARKit lens when the phone supports it',
       (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
+    const channel = MethodChannel('test/clown_lens');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'isSupported') return true;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    var cameraCalls = 0;
+    final lens = ClownLens(channel: channel, isIOS: true);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: ClownCamGateSheet(
-            loadCameras: () async => const <CameraDescription>[],
+            clownLens: lens,
+            loadCameras: () async {
+              cameraCalls++;
+              return const <CameraDescription>[];
+            },
+            lensViewBuilder: (_) => const ColoredBox(
+              key: ValueKey('lens-view'),
+              color: Colors.black,
+            ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    for (final f in CameraFilter.values) {
-      expect(find.text(f.label), findsOneWidget);
-    }
-    SegmentedButton<CameraFilter> picker() =>
-        tester.widget(find.byType(SegmentedButton<CameraFilter>));
-    expect(picker().selected, {CameraFilter.clown});
+    // The lens replaces the camera plugin.
+    expect(find.byKey(const ValueKey('lens-view')), findsOneWidget);
+    expect(cameraCalls, 0);
+    expect(find.text('Move your face into the frame'), findsOneWidget);
+    final takeButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Take photo and end'),
+    );
+    expect(takeButton.onPressed, isNotNull);
 
-    await tester.tap(find.text('Big eyes'));
-    await tester.pumpAndSettle();
-    expect(picker().selected, {CameraFilter.bigEyes});
+    // The native lens tells the sheet about the face.
+    lens.faceFound.value = true;
+    await tester.pump();
+    expect(find.text('Face found'), findsOneWidget);
+
+    // A lens error shows the error state.
+    lens.onError!('Camera access was denied.');
+    await tester.pump();
+    expect(find.text('Camera not available.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('lens-view')), findsNothing);
+  });
+
+  test('ClownLens is not supported off iOS', () async {
+    final lens = ClownLens(isIOS: false);
+    expect(await lens.isSupported(), isFalse);
   });
 
   test('caption text', () {
