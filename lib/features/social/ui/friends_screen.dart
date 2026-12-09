@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/env.dart';
+import '../../../app/links.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../platform/push/push_notification_service.dart';
@@ -23,10 +24,6 @@ import 'user_profile_sheet.dart';
 Uri inviteLinkFor(String username) {
   return Uri.parse('${Env.fromSources().inviteBaseUrl}$username');
 }
-
-/// The public TestFlight link. The share text uses it until the invite
-/// domain is live.
-const String testFlightLink = 'https://testflight.apple.com/join/Y57zJb4q';
 
 /// Returns the share text for [username].
 String inviteShareText(String username) {
