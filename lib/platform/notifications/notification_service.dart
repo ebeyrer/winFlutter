@@ -57,7 +57,7 @@ class NotificationService {
     // allow immediate notifications and skip scheduling.
     try {
       tzdata.initializeTimeZones();
-      final tzName = await FlutterTimezone.getLocalTimezone();
+      final tzName = (await FlutterTimezone.getLocalTimezone()).identifier;
       tz.setLocalLocation(tz.getLocation(tzName));
     } catch (_) {
       // Ignore; scheduling will be best-effort.
