@@ -5,6 +5,7 @@ import 'router.dart';
 import 'theme.dart';
 import '../platform/notifications/notification_service.dart';
 import '../platform/deep_link/deep_link_handler.dart';
+import '../ui/dismiss_keyboard_on_tap.dart';
 
 class AppRoot extends ConsumerWidget {
   const AppRoot({super.key});
@@ -44,6 +45,8 @@ class AppRoot extends ConsumerWidget {
       darkTheme: themeFor(themeSettings.palette, Brightness.dark),
       themeMode: themeSettings.themeMode,
       routerConfig: router,
+      builder: (context, child) =>
+          DismissKeyboardOnTap(child: child ?? const SizedBox.shrink()),
     );
   }
 }
