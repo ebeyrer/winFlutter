@@ -26,7 +26,7 @@ These five items stopped the first version from looking like a real lens:
 4. **The video could not change shape.** `CameraPreview` is a texture.
    Flutter can only draw it as a flat rectangle. The warp had to copy each
    frame into Dart and decode it again.
-5. **No 3D objects.** A real nose or wig needs 3D models with light.
+5. **No 3D objects.** A real 3D nose needs 3D models with light.
 
 ## What the ARKit lens does
 
@@ -36,7 +36,7 @@ lens renders each frame with Metal in a native view:
 
 1. **Camera image.** The full camera frame, as a mirror image.
 2. **Face warp.** The face mesh draws the camera image on itself. The lens
-   moves the mesh points: the eyes get about 2x larger and the mouth gets
+   moves the mesh points: the eyes get about 3x larger and the mouth gets
    wider. The edge of the mesh does not move, so there is no seam. The holes
    of the mesh (eyes, mouth) get filled, so the real eyes and teeth also
    change shape.
@@ -44,8 +44,8 @@ lens renders each frame with Metal in a native view:
    eye diamonds, high black brows, pink cheeks, a black tear and a huge sad
    red mouth. The paint uses the light and shadow of the real skin, so it
    looks painted on. It fades at the edge of the face.
-4. **3D objects.** A shiny red nose and an orange frizzy wig with light and
-   shine. Each object follows the head in 3D.
+4. **3D nose.** A shiny red nose with light and shine. It follows the head
+   in 3D.
 5. **Reactions.** When the user opens the mouth, the nose grows and the eyes
    bulge more.
 
@@ -57,7 +57,7 @@ caption band.
 | File | Job |
 |---|---|
 | `ios/Runner/ClownLensPlugin.swift` | AR session, Metal renderer, shaders, platform view, channel |
-| `ios/Runner/ClownLensMath.swift` | Mesh holes, landmarks, warp, wig layout (no ARKit, can be tested on a Mac) |
+| `ios/Runner/ClownLensMath.swift` | Mesh holes, landmarks, warp (no ARKit, can be tested on a Mac) |
 | `lib/features/clown/clown_lens.dart` | Dart client of the channel `wintheyear/clown_lens` |
 | `lib/ui/components/clown_cam_gate_sheet.dart` | Uses the lens if supported, else the old path |
 | `lib/features/clown/face_warp.dart` | The Dart warp of the old path |
@@ -81,7 +81,6 @@ many lenses and no render code.
 - The iOS Simulator has no TrueDepth camera. The lens runs on a device only.
 - The makeup is drawn with code (distance fields). Artist-made textures
   would look better. The lens can take a texture later.
-- The wig is a group of spheres. A real 3D model (USDZ) would look better.
 
 ## Tests
 

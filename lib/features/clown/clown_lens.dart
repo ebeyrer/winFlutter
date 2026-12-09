@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 ///
 /// The lens draws the live face filter in a platform view
 /// ([viewType]). It tracks a 3D face mesh, warps the face and paints clown
-/// makeup, a red nose and a wig on it.
+/// makeup and a red nose on it.
 class ClownLens {
   ClownLens({
     @visibleForTesting MethodChannel? channel,

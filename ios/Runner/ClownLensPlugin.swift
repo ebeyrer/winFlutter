@@ -12,7 +12,7 @@ import UIKit
 ///    eyes, wide mouth), so the real face changes shape.
 /// 3. Clown paint on the face mesh. The paint uses the light of the real skin,
 ///    so it looks painted on.
-/// 4. 3D spheres: a red nose that grows when the mouth opens, and a wig.
+/// 4. A 3D red nose that grows when the mouth opens.
 ///
 /// Channel `wintheyear/clown_lens`:
 /// - `isSupported` -> Bool. False if the device has no TrueDepth camera.
@@ -162,7 +162,7 @@ private struct FaceUniforms {
 private struct SphereInstance {
   /// xyz: the center in world units, w: the radius.
   var centerRadius: SIMD4<Float>
-  /// rgb: the color, w: 0 for a glossy ball (the nose), 1 for a hair curl.
+  /// rgb: the color, w: 0 for a glossy ball, 1 for a soft ball.
   var color: SIMD4<Float>
 }
 
@@ -194,8 +194,6 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
   private var topology: ClownFaceTopology?
   private var faceIndices: MTLBuffer?
   private var warp = ClownWarp()
-  /// The wig curls in face-local units. The lens makes them one time.
-  private var wig: [ClownLensMath.Curl] = []
 
   private var pendingCapture: ((Data?) -> Void)?
   private var faceFound: Bool?
@@ -393,7 +391,6 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
     if topology == nil || topology?.meshVertexCount != vertices.count {
       let triangles = geometry.triangleIndices.map { Int($0) }
       topology = ClownFaceTopology(vertices: vertices, triangles: triangles)
-      wig = []
       if let t = topology {
         faceIndices = device.makeBuffer(
           bytes: t.indices, length: t.indices.count * MemoryLayout<UInt16>.stride)
@@ -409,8 +406,8 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
 
     let landmarks = ClownLandmarks(vertices: vertices, topology: t)
     let jawOpen = anchor.blendShapes[.jawOpen]?.floatValue ?? 0
-    // The eyes bulge more when the mouth opens.
-    warp.eyeScale = 1.1 + 0.5 * jawOpen
+    // The eyes bulge more when the mouth opens. Keep the value below 3.
+    warp.eyeScale = 1.8 + 0.6 * jawOpen
 
     // The fill centers of the holes.
     let centers = [landmarks.eyeA, landmarks.eyeB, landmarks.mouth]
@@ -445,7 +442,7 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
       type: .triangle, indexCount: t.indices.count, indexType: .uint16,
       indexBuffer: indexBuffer, indexBufferOffset: 0)
 
-    // The spheres: the nose and the wig.
+    // The red nose.
     func world(_ local: SIMD3<Float>) -> SIMD3<Float> {
       let w = anchor.transform * SIMD4<Float>(local, 1)
       return [w.x, w.y, w.z]
@@ -456,17 +453,6 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
     spheres.append(
       SphereInstance(
         centerRadius: SIMD4<Float>(world(nose), noseRadius), color: [0.88, 0.03, 0.05, 0]))
-    if wig.isEmpty {
-      wig = ClownLensMath.wigCurls(
-        temple: vertices[t.templeA], temple: vertices[t.templeB], top: vertices[t.top])
-    }
-    for curl in wig {
-      spheres.append(
-        SphereInstance(
-          centerRadius: SIMD4<Float>(world(curl.center), curl.radius),
-          color: SIMD4<Float>(curl.color, 1)))
-    }
-
     var sphereUniforms = SphereUniforms(
       viewProjection: projection * viewMatrix, view: viewMatrix,
       params: [brightness, 0, 0, 0])
@@ -670,7 +656,7 @@ enum ClownLensShaders {
       return float4(col, 1.0);
     }
 
-    // ---- Spheres: nose and wig ----
+    // ---- Spheres: the nose ----
 
     struct SphereInstance { float4 centerRadius; float4 color; };
     struct SphereUniforms { float4x4 viewProjection; float4x4 view; float4 params; };

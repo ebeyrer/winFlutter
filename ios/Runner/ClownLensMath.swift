@@ -32,11 +32,6 @@ struct ClownFaceTopology {
   /// The vertex at the tip of the nose.
   let noseTip: Int
 
-  /// The outer-edge vertices at the two temples and at the top.
-  let templeA: Int
-  let templeB: Int
-  let top: Int
-
   /// The total vertex count: the mesh vertices and the 3 fill centers.
   var vertexCount: Int { meshVertexCount + 3 }
 
@@ -105,15 +100,6 @@ struct ClownFaceTopology {
       noseTip = i
     }
 
-    // Temples: the outer vertices with the smallest and largest x, at or
-    // above the eye line.
-    let eyeY = (centroid(eyes[0]).y + centroid(eyes[1]).y) / 2
-    let upper = outer.filter { vertices[$0].y > eyeY - 0.015 }
-    let side = upper.isEmpty ? outer : upper
-    let templeA = side.min { vertices[$0].x < vertices[$1].x } ?? outer[0]
-    let templeB = side.max { vertices[$0].x < vertices[$1].x } ?? outer[0]
-    let top = outer.max { vertices[$0].y < vertices[$1].y } ?? outer[0]
-
     self.meshVertexCount = n
     self.indices = indices
     self.outer = outer
@@ -123,9 +109,6 @@ struct ClownFaceTopology {
     self.edgeWeight = edgeWeight
     self.hole = hole
     self.noseTip = noseTip
-    self.templeA = templeA
-    self.templeB = templeB
-    self.top = top
   }
 }
 
@@ -133,9 +116,10 @@ struct ClownFaceTopology {
 struct ClownWarp {
   /// The added magnification at the center of each eye. Keep it below 3,
   /// so that the mesh does not fold.
-  var eyeScale: Float = 1.15
-  /// The eye area radius, as a fraction of the eye distance.
-  var eyeRadius: Float = 0.42
+  var eyeScale: Float = 1.8
+  /// The eye area radius, as a fraction of the eye distance. Keep it below
+  /// 0.5, so that the two eye areas do not overlap.
+  var eyeRadius: Float = 0.48
   /// The added width at the center of the mouth. Keep it below 1.25.
   var mouthStretch: Float = 0.5
   /// The half size of the mouth area, in meters.
@@ -232,66 +216,5 @@ enum ClownLensMath {
       }
     }
     return q
-  }
-
-  /// One curl of the wig, in face-local units.
-  struct Curl {
-    let center: SIMD3<Float>
-    let radius: Float
-    /// The color, with the shadow of the cloud already in it.
-    let color: SIMD3<Float>
-  }
-
-  static let wigColors: [SIMD3<Float>] = [
-    [1.0, 0.42, 0.04], [0.93, 0.26, 0.04], [1.0, 0.56, 0.10], [0.98, 0.34, 0.06],
-  ]
-
-  /// Builds a curly clown wig: a dense cloud of small curls over each ear and
-  /// a small tuft on top. The curls near the middle of a cloud are darker, so
-  /// the cloud looks soft and deep.
-  ///
-  /// The output does not change from one call to the next (a fixed seed).
-  static func wigCurls(temple a: SIMD3<Float>, temple b: SIMD3<Float>, top: SIMD3<Float>)
-    -> [Curl]
-  {
-    var seed: UInt64 = 0x5EED_C10E
-    func random() -> Float {
-      seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-      return Float(seed >> 40) / Float(1 << 24)
-    }
-
-    var curls: [Curl] = []
-    func cloud(center: SIMD3<Float>, radii: SIMD3<Float>, count: Int, keep: (SIMD3<Float>) -> Bool) {
-      var made = 0
-      var tries = 0
-      while made < count && tries < count * 20 {
-        tries += 1
-        let d = SIMD3<Float>(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1)
-        let len = simd_length(d)
-        guard len > 0.05, len <= 1 else { continue }
-        // Push most curls to the outside of the cloud, so it looks full.
-        let r = 0.55 + 0.45 * pow(random(), 0.5)
-        let unit = d / len
-        let p = center + unit * radii * r
-        guard keep(p) else { continue }
-        let shadow = 0.45 + 0.55 * r
-        let base = wigColors[Int(random() * Float(wigColors.count)) % wigColors.count]
-        curls.append(Curl(center: p, radius: 0.0065 + 0.0045 * random(), color: base * shadow))
-        made += 1
-      }
-    }
-
-    for t in [a, b] {
-      let side: Float = t.x < 0 ? -1 : 1
-      let center = t + SIMD3<Float>(side * 0.030, -0.012, -0.040)
-      cloud(center: center, radii: [0.038, 0.055, 0.050], count: 170) { p in
-        // Keep the curls off the face.
-        side * (p.x - t.x) > -0.004
-      }
-    }
-    cloud(center: top + SIMD3<Float>(0, 0.016, -0.018), radii: [0.026, 0.016, 0.020], count: 45) {
-      _ in true
-    }
-    return curls
   }
 }

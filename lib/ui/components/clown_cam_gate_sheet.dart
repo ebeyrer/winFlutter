@@ -19,7 +19,7 @@ import '../../features/social/clown_photo_store.dart';
 ///
 /// On an iPhone with a TrueDepth camera, the sheet shows the ARKit clown lens
 /// ([ClownLens]): a live 3D face filter that warps the face and paints clown
-/// makeup, a red nose and a wig on it.
+/// makeup and a red nose on it.
 ///
 /// On other phones, the sheet uses the camera plugin. On iOS, it then warps
 /// the face (big eyes) and paints a flat clown mask on it.
