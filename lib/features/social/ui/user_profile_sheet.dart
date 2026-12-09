@@ -13,6 +13,7 @@ import '../../../ui/spacing.dart';
 /// The fixed reasons for a report. The user cannot type a free text.
 const List<String> reportReasons = [
   'Offensive name',
+  'Inappropriate photo',
   'Impersonation',
   'Spam',
   'Other',

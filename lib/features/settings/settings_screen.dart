@@ -12,6 +12,7 @@ import '../../app/errors.dart';
 import '../../app/supabase.dart';
 import '../../app/theme.dart';
 import '../../app/user_settings.dart';
+import '../../assistant/assistant_ai_consent.dart';
 import 'integrations/linear_integration_sheet.dart';
 import '../../app/linear_integration_controller.dart';
 import '../../ui/app_scaffold.dart';
@@ -337,6 +338,18 @@ class SettingsScreen extends ConsumerWidget {
         const SectionHeader(title: 'Advanced'),
         _Group(
           children: [
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Use AI for commands'),
+              subtitle: const Text(
+                'Sends the text of a command to OpenAI. '
+                'Off: simple commands only.',
+              ),
+              value: ref.watch(assistantAiConsentProvider) ?? false,
+              onChanged: (v) =>
+                  ref.read(assistantAiConsentProvider.notifier).set(v),
+            ),
+            const Divider(),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: const Text('Full-width layout'),

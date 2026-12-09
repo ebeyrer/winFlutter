@@ -48,6 +48,7 @@ class AlertDetailScreen extends ConsumerWidget {
     final meAsync = ref.watch(myProfileProvider);
 
     Widget body;
+    Profile? sender;
     if (alertAsync.hasError || meAsync.hasError) {
       body = _Message(
         text: _notFoundText,
@@ -65,11 +66,24 @@ class AlertDetailScreen extends ConsumerWidget {
       } else {
         final isOwner = meAsync.value?.userId == alert.owner.userId;
         body = _AlertBody(alert: alert, isOwner: isOwner);
+        if (!isOwner) sender = alert.owner;
       }
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Alert')),
+      appBar: AppBar(
+        title: const Text('Alert'),
+        actions: [
+          // App Review guideline 1.2: a user can report content where it
+          // shows. The profile sheet has Report and Block.
+          if (sender != null)
+            IconButton(
+              tooltip: 'Report or block',
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: () => UserProfileSheet.show(context, sender!),
+            ),
+        ],
+      ),
       body: SafeArea(child: body),
     );
   }

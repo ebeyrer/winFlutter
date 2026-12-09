@@ -12,6 +12,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import '../../app/env.dart';
 import '../../app/errors.dart';
 import '../../app/supabase.dart';
+import '../../assistant/assistant_ai_consent.dart';
 import '../../assistant/assistant_client.dart';
 import '../../assistant/assistant_executor.dart';
 import '../../data/tasks/task_details_providers.dart';
@@ -1464,6 +1465,23 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       return;
     }
 
+    // Before the first command that can go to the AI, ask for consent.
+    // Without consent, the client uses only the parser on the device.
+    var client = assistantClient;
+    if (client.enableRemote) {
+      final allowed = await resolveAssistantAiConsent(
+        controller: ref.read(assistantAiConsentProvider.notifier),
+        ask: () => showAssistantAiConsentDialog(context),
+      );
+      if (allowed == null || !mounted) {
+        if (mounted) setState(() => _assistantThinking = false);
+        return;
+      }
+      if (!allowed) {
+        client = AssistantClient(supabase: client.supabase, enableRemote: false);
+      }
+    }
+
     setState(() {
       _assistantLoading = true;
       _assistantThinking = true;
@@ -1472,7 +1490,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final baseYmd = DateFormat('yyyy-MM-dd').format(baseDate);
 
     try {
-      final translation = await assistantClient.translate(
+      final translation = await client.translate(
         transcript: transcript,
         baseDateYmd: baseYmd,
       );
