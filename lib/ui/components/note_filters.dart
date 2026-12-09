@@ -40,37 +40,30 @@ class NoteFilters extends StatelessWidget {
             ),
             Gap.h12,
             // Type filter
-            SegmentedButton<NoteType?>(
-              segments: const [
-                ButtonSegment<NoteType?>(
-                  value: null,
-                  label: Text('All'),
-                ),
-                ButtonSegment<NoteType?>(
-                  value: NoteType.inbox,
-                  label: Text('Inbox'),
-                ),
-                ButtonSegment<NoteType?>(
-                  value: NoteType.note,
-                  label: Text('Notes'),
-                ),
-                ButtonSegment<NoteType?>(
-                  value: NoteType.project,
-                  label: Text('Projects'),
-                ),
-                ButtonSegment<NoteType?>(
-                  value: NoteType.daily,
-                  label: Text('Daily'),
-                ),
+            Wrap(
+              spacing: AppSpace.s8,
+              runSpacing: AppSpace.s8,
+              children: [
+                for (final (value, label) in const [
+                  (null, 'All'),
+                  (NoteType.inbox, 'Inbox'),
+                  (NoteType.note, 'Notes'),
+                  (NoteType.project, 'Projects'),
+                  (NoteType.daily, 'Daily'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: selectedType == value,
+                    showCheckmark: false,
+                    onSelected: (_) => onTypeChanged(value),
+                  ),
               ],
-              selected: {selectedType},
-              onSelectionChanged: (Set<NoteType?> selection) {
-                onTypeChanged(selection.firstOrNull);
-              },
             ),
             Gap.h12,
             // Pinned and Archived toggles
-            Row(
+            Wrap(
+              spacing: AppSpace.s8,
+              runSpacing: AppSpace.s8,
               children: [
                 FilterChip(
                   label: const Text('Pinned'),
@@ -82,7 +75,6 @@ class NoteFilters extends StatelessWidget {
                     color: showPinned ? scheme.onSecondaryContainer : null,
                   ),
                 ),
-                Gap.w8,
                 FilterChip(
                   label: const Text('Archived'),
                   selected: showArchived,

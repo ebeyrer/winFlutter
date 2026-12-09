@@ -9,6 +9,7 @@ import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/components/info_banner.dart';
 import '../../../ui/spacing.dart';
+import '../../../ui/components/root_close_button.dart';
 import '../../auth/apple_sign_in.dart';
 
 /// The copy for a user with an Apple "Hide My Email" address.
@@ -148,7 +149,10 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
     final relayEmail = isAppleRelayEmail(email);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Choose a username')),
+      appBar: AppBar(
+        leading: rootCloseButton(context),
+        title: const Text('Choose a username'),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.s16),

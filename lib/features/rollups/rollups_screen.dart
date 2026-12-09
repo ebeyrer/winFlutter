@@ -197,7 +197,8 @@ class _StatTile extends StatelessWidget {
                   Text(
                     value,
                     style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                   Gap.w4,
@@ -254,7 +255,8 @@ class _RecordTile extends StatelessWidget {
               Text(
                 '$wins–$losses',
                 style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               Gap.h4,

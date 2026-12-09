@@ -5,6 +5,7 @@ import '../../../../domain/focus/pomodoro_timer.dart';
 import '../../../../ui/spacing.dart';
 import '../../focus_ticker_provider.dart';
 import '../../pomodoro_timer_controller.dart';
+import '../../../../ui/components/fit_segments.dart';
 
 class PomodoroTimerCard extends ConsumerStatefulWidget {
   const PomodoroTimerCard({super.key, this.compact = false});
@@ -102,7 +103,8 @@ class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             Gap.h12,
-            SegmentedButton<int>(
+            FitSegments(child: SegmentedButton<int>(
+              showSelectedIcon: false,
               segments: [
                 for (final m in allowed)
                   ButtonSegment<int>(value: m, label: Text('${m}m')),
@@ -116,7 +118,7 @@ class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
                   await controller.setBreakMinutes(next);
                 }
               },
-            ),
+            ),),
             Gap.h12,
             Row(
               children: [

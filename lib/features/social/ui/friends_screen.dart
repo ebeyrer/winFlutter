@@ -16,6 +16,7 @@ import '../../../ui/spacing.dart';
 import '../../score/score_providers.dart';
 import '../contacts_reader.dart';
 import 'user_profile_sheet.dart';
+import '../../../ui/components/root_close_button.dart';
 
 /// Returns the invite link for [username].
 ///
@@ -322,6 +323,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         _searchController.text.trim().length >= _minSearchLength;
 
     return AppScaffold(
+      leading: rootCloseButton(context),
       title: 'Friends',
       children: [
         TextField(

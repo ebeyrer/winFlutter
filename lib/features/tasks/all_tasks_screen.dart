@@ -17,8 +17,10 @@ import '../../ui/app_scaffold.dart';
 import '../../ui/components/empty_state_card.dart';
 import '../../ui/components/error_state.dart';
 import '../../ui/components/section_header.dart';
+import '../../ui/components/skeleton.dart';
 import '../today/widgets/zombie_task_alert_card.dart';
 import '../../ui/components/task_list.dart';
+import '../../ui/haptics.dart';
 import '../../ui/spacing.dart';
 
 final _allTasksRefreshProvider = StateProvider<int>((_) => 0);
@@ -606,7 +608,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       mainContent = const Card(
         child: Padding(
           padding: EdgeInsets.all(AppSpace.s16),
-          child: Center(child: CircularProgressIndicator()),
+          child: SkeletonList(),
         ),
       );
     } else if (_loaded.isEmpty && _loadError != null) {
@@ -620,7 +622,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       mainContent = const Card(
         child: Padding(
           padding: EdgeInsets.all(AppSpace.s16),
-          child: Center(child: CircularProgressIndicator()),
+          child: SkeletonList(),
         ),
       );
     } else if (_loaded.isEmpty) {
@@ -804,114 +806,181 @@ class _FiltersCard extends StatelessWidget {
     };
   }
 
+  String _statusLabel(AllTasksStatusFilter f) {
+    return switch (f) {
+      AllTasksStatusFilter.open => 'Active',
+      AllTasksStatusFilter.done => 'Completed',
+      AllTasksStatusFilter.all => 'All',
+    };
+  }
+
+  String _dateScopeLabel(AllTasksDateScope d) {
+    return switch (d) {
+      AllTasksDateScope.any => 'Any date',
+      AllTasksDateScope.overdue => 'Overdue',
+      AllTasksDateScope.today => 'Today',
+      AllTasksDateScope.upcoming => 'Later',
+    };
+  }
+
+  /// Opens the sort options in a bottom sheet. The filter rows stay short.
+  Future<void> _openSortSheet(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) {
+        final theme = Theme.of(context);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.s16,
+              0,
+              AppSpace.s16,
+              AppSpace.s16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Sort tasks', style: theme.textTheme.titleLarge),
+                Gap.h12,
+                Wrap(
+                  spacing: AppSpace.s8,
+                  runSpacing: AppSpace.s8,
+                  children: [
+                    for (final f in AllTasksSortField.values)
+                      ChoiceChip(
+                        label: Text(_sortLabel(f)),
+                        selected: f == sortField,
+                        onSelected: (_) {
+                          Haptics.selection();
+                          onSortFieldChanged(f);
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                  ],
+                ),
+                Gap.h16,
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Haptics.selection();
+                    onToggleSortDirection();
+                    Navigator.of(context).pop();
+                  },
+                  icon: Icon(
+                    sortDescending ? Icons.arrow_upward : Icons.arrow_downward,
+                  ),
+                  label: Text(
+                    sortDescending ? 'Sort ascending' : 'Sort descending',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.s16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final t = AppTokens.of(context);
+
+    Widget chipRow(List<Widget> chips) {
+      // A row that scrolls sideways, so that the filters use one line.
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        child: Row(
           children: [
-            TextField(
-              controller: searchController,
-              decoration: const InputDecoration(
-                labelText: 'Search',
-                hintText: 'Find a task',
-                prefixIcon: Icon(Icons.search),
-              ),
-              onChanged: (_) => onSearchChanged(),
-            ),
-            Gap.h12,
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<AllTasksSortField>(
-                    value: sortField,
-                    decoration: const InputDecoration(labelText: 'Sort'),
-                    items: [
-                      for (final f in AllTasksSortField.values)
-                        DropdownMenuItem(value: f, child: Text(_sortLabel(f))),
-                    ],
-                    onChanged: (v) {
-                      if (v == null) return;
-                      onSortFieldChanged(v);
-                    },
-                  ),
-                ),
-                Gap.w8,
-                IconButton(
-                  tooltip: sortDescending ? 'Descending' : 'Ascending',
-                  onPressed: onToggleSortDirection,
-                  icon: Icon(
-                    sortDescending ? Icons.arrow_downward : Icons.arrow_upward,
-                  ),
-                ),
-              ],
-            ),
-            Gap.h12,
-            Wrap(
-              spacing: AppSpace.s8,
-              runSpacing: AppSpace.s8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SegmentedButton<AllTasksStatusFilter>(
-                  segments: const [
-                    ButtonSegment(
-                        value: AllTasksStatusFilter.open,
-                        label: Text('Active'),),
-                    ButtonSegment(
-                        value: AllTasksStatusFilter.done,
-                        label: Text('Completed'),),
-                    ButtonSegment(
-                        value: AllTasksStatusFilter.all, label: Text('All'),),
-                  ],
-                  showSelectedIcon: false,
-                  selected: {status},
-                  onSelectionChanged: (s) => onStatusChanged(s.first),
-                ),
-                SegmentedButton<AllTasksDateScope>(
-                  segments: const [
-                    ButtonSegment(value: AllTasksDateScope.any, label: Text('Any')),
-                    ButtonSegment(
-                        value: AllTasksDateScope.overdue,
-                        label: Text('Overdue'),),
-                    ButtonSegment(
-                        value: AllTasksDateScope.today, label: Text('Today'),),
-                    ButtonSegment(
-                        value: AllTasksDateScope.upcoming,
-                        label: Text('Later'),),
-                  ],
-                  showSelectedIcon: false,
-                  selected: {dateScope},
-                  onSelectionChanged: (s) => onDateScopeChanged(s.first),
-                ),
-                FilterChip(
-                  label: const Text('Must-Win'),
-                  selected: types.contains(TaskType.mustWin),
-                  onSelected: (v) => onTypeToggled(TaskType.mustWin, v),
-                ),
-                FilterChip(
-                  label: const Text('Nice-to-Do'),
-                  selected: types.contains(TaskType.niceToDo),
-                  onSelected: (v) => onTypeToggled(TaskType.niceToDo, v),
-                ),
-                FilterChip(
-                  label: const Text('Group by date'),
-                  selected: groupByBuckets,
-                  onSelected: onGroupByBucketsChanged,
-                ),
-              ],
-            ),
-            if (selectMode) ...[
-              Gap.h12,
-              Text(
-                'Select tasks to move them back into Today.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+            for (final (i, c) in chips.indexed) ...[
+              if (i > 0) Gap.w8,
+              c,
             ],
           ],
         ),
-      ),
+      );
+    }
+
+    Widget separator() => Container(width: 1, height: 24, color: t.hairline);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: searchController,
+          textInputAction: TextInputAction.search,
+          decoration: const InputDecoration(
+            hintText: 'Search tasks',
+            prefixIcon: Icon(Icons.search),
+          ),
+          onChanged: (_) => onSearchChanged(),
+        ),
+        Gap.h8,
+        chipRow([
+          for (final f in AllTasksStatusFilter.values)
+            ChoiceChip(
+              label: Text(_statusLabel(f)),
+              selected: status == f,
+              onSelected: (_) {
+                Haptics.selection();
+                onStatusChanged(f);
+              },
+            ),
+          separator(),
+          for (final d in AllTasksDateScope.values)
+            ChoiceChip(
+              label: Text(_dateScopeLabel(d)),
+              selected: dateScope == d,
+              onSelected: (_) {
+                Haptics.selection();
+                onDateScopeChanged(d);
+              },
+            ),
+        ]),
+        chipRow([
+          FilterChip(
+            label: const Text('Must-Win'),
+            selected: types.contains(TaskType.mustWin),
+            onSelected: (v) {
+              Haptics.selection();
+              onTypeToggled(TaskType.mustWin, v);
+            },
+          ),
+          FilterChip(
+            label: const Text('Nice-to-Do'),
+            selected: types.contains(TaskType.niceToDo),
+            onSelected: (v) {
+              Haptics.selection();
+              onTypeToggled(TaskType.niceToDo, v);
+            },
+          ),
+          FilterChip(
+            label: const Text('Group by date'),
+            selected: groupByBuckets,
+            onSelected: (v) {
+              Haptics.selection();
+              onGroupByBucketsChanged(v);
+            },
+          ),
+          separator(),
+          ActionChip(
+            tooltip: sortDescending ? 'Descending' : 'Ascending',
+            avatar: Icon(
+              sortDescending ? Icons.arrow_downward : Icons.arrow_upward,
+            ),
+            label: Text('Sort: ${_sortLabel(sortField)}'),
+            onPressed: () => _openSortSheet(context),
+          ),
+        ]),
+        if (selectMode) ...[
+          Gap.h8,
+          Text(
+            'Select tasks to move them back into Today.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ],
     );
   }
 }
