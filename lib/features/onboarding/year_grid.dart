@@ -19,6 +19,38 @@ class YearGrid extends StatelessWidget {
   static int daysInYear(int year) =>
       DateTime.utc(year + 1, 1, 1).difference(DateTime.utc(year, 1, 1)).inDays;
 
+  /// The number of week columns. The grid has 7 rows, one for each weekday.
+  static const int columns = 53;
+
+  /// The width divided by the height of the grid.
+  static const double aspectRatio = columns / 7;
+
+  /// The rectangle of day [day] (1-based) in a grid of [size].
+  ///
+  /// The app opener uses this to zoom into today, so the two grids match.
+  static Rect cellRect({
+    required int year,
+    required int day,
+    required Size size,
+  }) {
+    final pitch = size.width / columns;
+    final cell = pitch * (1 - _gapFraction);
+    // Monday = row 0.
+    final firstRow = DateTime.utc(year, 1, 1).weekday - 1;
+    final index = firstRow + day - 1;
+    return Rect.fromLTWH(
+      (index ~/ 7) * pitch,
+      (index % 7) * pitch,
+      cell,
+      cell,
+    );
+  }
+
+  static const double _gapFraction = 0.22;
+
+  /// The corner radius of a cell with side [cell].
+  static Radius cellRadius(double cell) => Radius.circular(cell * 0.2);
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -28,7 +60,7 @@ class YearGrid extends StatelessWidget {
       label: 'Day $day of $total',
       excludeSemantics: true,
       child: AspectRatio(
-        aspectRatio: 53 / 7,
+        aspectRatio: aspectRatio,
         child: CustomPaint(
           painter: _YearGridPainter(
             year: today.year,
@@ -63,23 +95,14 @@ class _YearGridPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const columns = 53;
-    const rows = 7;
-    final pitch = size.width / columns;
-    final gap = pitch * 0.22;
-    final cell = pitch - gap;
-    final radius = Radius.circular(cell * 0.2);
-    // Monday = row 0.
-    final firstRow = DateTime.utc(year, 1, 1).weekday - 1;
     final paint = Paint();
-
     for (var d = 1; d <= total; d++) {
-      final index = firstRow + d - 1;
-      final col = index ~/ rows;
-      final row = index % rows;
       paint.color = d < today ? past : (d == today ? current : future);
-      final rect = Rect.fromLTWH(col * pitch, row * pitch, cell, cell);
-      canvas.drawRRect(RRect.fromRectAndRadius(rect, radius), paint);
+      final rect = YearGrid.cellRect(year: year, day: d, size: size);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, YearGrid.cellRadius(rect.width)),
+        paint,
+      );
     }
   }
 
