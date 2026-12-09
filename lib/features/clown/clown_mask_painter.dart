@@ -23,11 +23,15 @@ class ClownMaskPainter extends CustomPainter {
     required this.mirror,
     this.caption,
     this.captionStyle,
+    this.showMask = true,
   });
 
   final FaceGeometry? face;
   final bool mirror;
   final String? caption;
+
+  /// If false, the painter paints the caption only (for the warp filters).
+  final bool showMask;
 
   /// The base style of the caption. The painter uses its font family only.
   final TextStyle? captionStyle;
@@ -51,7 +55,7 @@ class ClownMaskPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    _paintMask(canvas, size, face ?? FaceGeometry.fallback);
+    if (showMask) _paintMask(canvas, size, face ?? FaceGeometry.fallback);
     final text = caption;
     if (text != null && text.isNotEmpty) _paintCaption(canvas, size, text);
   }
@@ -244,5 +248,6 @@ class ClownMaskPainter extends CustomPainter {
       oldDelegate.face != face ||
       oldDelegate.caption != caption ||
       oldDelegate.mirror != mirror ||
+      oldDelegate.showMask != showMask ||
       oldDelegate.captionStyle != captionStyle;
 }

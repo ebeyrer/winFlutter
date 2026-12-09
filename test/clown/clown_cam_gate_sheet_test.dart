@@ -1,6 +1,7 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:win_flutter/features/clown/face_warp.dart';
 import 'package:win_flutter/ui/components/clown_cam_gate_sheet.dart';
 
 void main() {
@@ -42,6 +43,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, 2);
     expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('the filter picker shows all filters and selects one',
+      (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ClownCamGateSheet(
+            loadCameras: () async => const <CameraDescription>[],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final f in CameraFilter.values) {
+      expect(find.text(f.label), findsOneWidget);
+    }
+    SegmentedButton<CameraFilter> picker() =>
+        tester.widget(find.byType(SegmentedButton<CameraFilter>));
+    expect(picker().selected, {CameraFilter.clown});
+
+    await tester.tap(find.text('Big eyes'));
+    await tester.pumpAndSettle();
+    expect(picker().selected, {CameraFilter.bigEyes});
   });
 
   test('caption text', () {
