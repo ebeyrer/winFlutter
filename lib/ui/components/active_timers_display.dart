@@ -86,7 +86,7 @@ class ActiveTimersDisplay extends ConsumerWidget {
       final remaining = controller.remainingAt(now);
       if (remaining > Duration.zero) {
         final kindLabel = todayTimer.kind == TodayTimerKind.focus
-            ? 'Focus'
+            ? 'Timer'
             : 'Break';
         activeTimers.add(_TimerInfo(
           label: 'Today • $kindLabel',
