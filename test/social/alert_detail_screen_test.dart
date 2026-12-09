@@ -219,4 +219,25 @@ void main() {
 
     expect(find.text('No alerts yet.'), findsOneWidget);
   });
+
+  testWidgets('member_reports_a_photo_from_the_alert', (tester) async {
+    final repo = FakeSocialRepository(me: _sam, alertList: [_alert()]);
+    await _pump(tester, repo);
+
+    await tester.tap(find.byTooltip('Report or block'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Report'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Inappropriate photo'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('report:evan-id:Inappropriate photo'));
+  });
+
+  testWidgets('owner_has_no_report_action', (tester) async {
+    final repo = FakeSocialRepository(me: _evan, alertList: [_alert()]);
+    await _pump(tester, repo);
+
+    expect(find.byTooltip('Report or block'), findsNothing);
+  });
 }

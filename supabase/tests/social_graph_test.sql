@@ -20,8 +20,9 @@ create function pg_temp.create_user(p_id uuid, p_email text)
 returns void
 language sql
 as $$
-  insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
-  values (p_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p_email, '{}'::jsonb, '{}'::jsonb, now(), now());
+  -- The email is confirmed, because match_contacts finds only confirmed emails.
+  insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values (p_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p_email, now(), '{}'::jsonb, '{}'::jsonb, now(), now());
 $$;
 
 -- Act as a signed-in user until the next "reset role" or the next call.
@@ -103,6 +104,10 @@ select throws_ok(
 );
 
 reset role;
+
+-- New profiles are not found by email until the user turns it on.
+-- The match tests below need A, B and C to be found.
+update public.profiles set discoverable_by_email = true;
 select is(
   (select username::text from public.profiles where user_id = '22222222-2222-2222-2222-222222222222'),
   'abby',
