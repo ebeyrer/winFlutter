@@ -374,7 +374,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(shared, [
-      'Hold me accountable on Win the Year: ${inviteLinkFor('evan')}',
+      'Hold me accountable on Win the Year. '
+          'Get the beta: https://testflight.apple.com/join/Y57zJb4q '
+          'Then add me: @evan',
     ]);
   });
 

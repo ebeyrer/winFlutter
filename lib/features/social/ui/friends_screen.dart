@@ -24,6 +24,17 @@ Uri inviteLinkFor(String username) {
   return Uri.parse('${Env.fromSources().inviteBaseUrl}$username');
 }
 
+/// The public TestFlight link. The share text uses it until the invite
+/// domain is live.
+const String testFlightLink = 'https://testflight.apple.com/join/Y57zJb4q';
+
+/// Returns the share text for [username].
+String inviteShareText(String username) {
+  return 'Hold me accountable on Win the Year. '
+      'Get the beta: $testFlightLink '
+      'Then add me: @$username';
+}
+
 /// Shares a text with the system share sheet.
 typedef ShareText = Future<void> Function(String text);
 
@@ -273,11 +284,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       _toast('Choose a username first.');
       return;
     }
-    final link = inviteLinkFor(me.username);
     try {
-      await ref.read(shareTextProvider)(
-        'Hold me accountable on Win the Year: $link',
-      );
+      await ref.read(shareTextProvider)(inviteShareText(me.username));
     } catch (_) {
       if (!mounted) return;
       _toast('Could not open the share sheet.');
