@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../domain/focus/app_identifier.dart';
 import '../../../domain/focus/focus_friction.dart';
 import '../../../domain/focus/focus_policy.dart';
 import '../../../ui/app_scaffold.dart';
@@ -10,6 +11,7 @@ import '../../../ui/components/reachability_fab_cluster.dart';
 import '../../../utils/iterable_extensions.dart';
 import '../focus_policy_controller.dart';
 import '../focus_providers.dart';
+import 'allowed_apps_picker.dart';
 import '../../../app/errors.dart';
 import '../../../ui/spacing.dart';
 
@@ -103,6 +105,8 @@ class _FocusPolicyEditorScreenState
   @override
   Widget build(BuildContext context) {
     final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final engine = ref.read(restrictionEngineProvider);
     final policies = ref.watch(focusPolicyListProvider).valueOrNull ?? const [];
     _policy ??= policies.where((p) => p.id == widget.policyId).firstOrNull;
@@ -231,6 +235,15 @@ class _FocusPolicyEditorScreenState
                   ),
                 ),
               ],
+              if (isAndroid) ...[
+                const SizedBox(height: 12),
+                _AllowedAppsCard(
+                  apps: policy.allowedApps,
+                  onChanged: (apps) => setState(
+                    () => _policy = policy.copyWith(allowedApps: apps),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               _FrictionEditor(
                 friction: policy.friction,
@@ -244,7 +257,7 @@ class _FocusPolicyEditorScreenState
                   child: Text(
                     isIOS
                         ? 'iOS note: Focus blocks the apps that you choose above. This choice applies to all your policies.'
-                        : 'Android note: during a session, all apps except Win the Year and the allowed apps of the policy are blocked. Blocking uses an Accessibility Service, so it may not work on all phones.',
+                        : 'Android note: blocking uses an Accessibility Service, so it may not work on all phones.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
@@ -253,6 +266,85 @@ class _FocusPolicyEditorScreenState
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Android: shows the allowed apps of the policy and opens the picker.
+class _AllowedAppsCard extends StatelessWidget {
+  const _AllowedAppsCard({required this.apps, required this.onChanged});
+
+  final List<AppIdentifier> apps;
+  final ValueChanged<List<AppIdentifier>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final android =
+        apps.where((a) => a.platform == AppPlatform.android).toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Allowed apps', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(
+              'During a session, all apps are blocked except the apps below. '
+              'Your home screen, phone app and keyboard always stay open.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpace.s12),
+            if (android.isEmpty)
+              Text(
+                'No allowed apps yet.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
+            else
+              Wrap(
+                spacing: AppSpace.s8,
+                runSpacing: AppSpace.s8,
+                children: [
+                  for (final a in android)
+                    InputChip(
+                      label: Text(a.displayName ?? a.id),
+                      onDeleted: () => onChanged(
+                        [
+                          for (final x in apps)
+                            if (!(x.platform == a.platform && x.id == a.id)) x,
+                        ],
+                      ),
+                      deleteButtonTooltipMessage: 'Remove',
+                    ),
+                ],
+              ),
+            const SizedBox(height: AppSpace.s12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final picked =
+                      await showAllowedAppsPicker(context, initial: apps);
+                  if (picked == null) return;
+                  // Keep the entries of other platforms as they are.
+                  onChanged([
+                    for (final x in apps)
+                      if (x.platform != AppPlatform.android) x,
+                    ...picked,
+                  ]);
+                },
+                icon: const Icon(Icons.apps),
+                label: Text(
+                  android.isEmpty ? 'Choose allowed apps' : 'Change allowed apps',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

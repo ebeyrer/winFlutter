@@ -355,7 +355,7 @@ class _PermissionsStep extends ConsumerWidget {
             isIOS
                 ? 'We use Screen Time to temporarily shield distracting apps during your focus session.'
                 : isAndroid
-                    ? 'We use an Accessibility Service to find which app is open. During a session, all apps except Win the Year and your allowed apps show a blocking screen.'
+                    ? 'We use an Accessibility Service to find which app is open. During a session, all apps show a blocking screen except Win the Year, your allowed apps, the home screen, the phone app and the keyboard.'
                     : 'This platform may have limited app blocking support.',
             style: theme.textTheme.bodyMedium,
           ),

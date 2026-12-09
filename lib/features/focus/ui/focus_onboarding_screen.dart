@@ -36,7 +36,7 @@ class FocusOnboardingScreen extends ConsumerWidget {
             child: Text(
               isIOS
                   ? 'On iOS, we ask for Screen Time access. During a focus session, Screen Time blocks the apps that you choose.'
-                  : 'On Android, we use an Accessibility Service to find the app that is open. During a focus session, it blocks all apps except Win the Year and your allowed apps.',
+                  : 'On Android, we use an Accessibility Service to find the app that is open. During a focus session, it blocks all apps except Win the Year, your allowed apps, the home screen, the phone app and the keyboard.',
             ),
           ),
         ),

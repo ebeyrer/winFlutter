@@ -28,7 +28,8 @@ void main() {
 
   test('Android copy says that all other apps are blocked', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    expect(FocusBlockCopy.whatIsBlocked, contains('all apps except'));
+    expect(FocusBlockCopy.whatIsBlocked, contains('all apps are blocked except'));
+    expect(FocusBlockCopy.whatIsBlocked, contains('home screen'));
     expect(FocusBlockCopy.policySubtitle(_policy(0)), 'Blocks all other apps');
     expect(FocusBlockCopy.policySubtitle(_policy(1)),
         'Blocks all apps except 1 allowed app');

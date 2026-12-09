@@ -7,8 +7,9 @@ import '../../../domain/focus/focus_policy.dart';
 /// The behaviour is different on each platform:
 /// - iOS blocks only the apps and categories that the user picks in the
 ///   Screen Time picker. This one selection applies to all policies.
-/// - Android blocks all apps, except this app and the allowed apps of the
-///   policy.
+/// - Android blocks all apps, except this app, the allowed apps of the
+///   policy, and the apps that always stay open (home screen, phone app,
+///   keyboards and system UI).
 /// Other platforms do not block apps.
 class FocusBlockCopy {
   const FocusBlockCopy._();
@@ -26,8 +27,8 @@ class FocusBlockCopy {
           'blocked.';
     }
     if (_isAndroid) {
-      return 'During a session, all apps except Win the Year and your '
-          'allowed apps are blocked.';
+      return 'During a session, all apps are blocked except your allowed '
+          'apps, the home screen, the phone app and the keyboard.';
     }
     return 'App blocking works on your iPhone or Android phone.';
   }

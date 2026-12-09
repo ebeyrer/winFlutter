@@ -38,15 +38,15 @@ Dead code removed: `focus_action_lane.dart` (939 lines), `im_stuck_sheet.dart`, 
 | Notes | "New note" opens a draft at once, with the type of the active filter. The draft is saved when the user types. An empty note that the editor created is deleted on exit. Older notes are never deleted on exit. Pull-to-refresh replaces Refresh. |
 | Settings | "Full-width layout" and "One-hand mode" are under "Advanced". The Notes row says "Notes, inbox and projects". |
 
-### 1.2 Open issue: Android blocks all apps
+### 1.2 Android allowed apps (fixed)
 
 - iOS blocks the apps that the user picks in the Screen Time picker (`RestrictionEnginePlugin.swift:287-305`). iOS ignores `policy.allowedApps`.
-- Android blocks every app except this app and `policy.allowedApps` (`FocusAccessibilityService.kt:35-45`). No screen lets the user add allowed apps, and new policies start empty. Thus an Android session blocks all other apps, the launcher too.
-- The comments in `restriction_engine.dart:58` and `focus_policy.dart:19` say "allowlist". This is not correct for iOS.
+- Android blocks every app, except:
+  - the allowed apps of the policy. The policy editor now has an "Allowed apps" card and a picker with search and app icons (`allowed_apps_picker.dart`).
+  - the apps that always stay open: this app, system UI, the home screen, the default phone app and the enabled keyboards (`FocusApps.kt`). The Settings app is not in this list, because the user can turn off the Accessibility Service there.
+- The new native method `listLaunchableApps` gives the picker its list. The manifest has the `<queries>` entries for the launcher and home apps (Android 11+).
 
-Decide on one of these two fixes:
-1. Add an allowed-apps picker to the Android policy editor.
-2. Change Android to block a list, the same as iOS.
+Known problem: `flutter build apk` fails on this branch and on `release/testflight-build-3`. The project uses Gradle 7.6.3, AGP 7.3.0 and Kotlin 1.7.10, which are too old for Flutter 3.41. The Kotlin files compile without errors against `android.jar`, but the app is not tested on an Android device.
 
 ## 2. How voice works
 
