@@ -709,6 +709,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           );
 
         case DashboardSectionId.focus:
+          // With no Must-Wins, this card has nothing to offer, and the
+          // Must-Wins empty state already asks for one. Keep the card while
+          // a timer runs, and in customize mode so the user can move it.
+          if (mustWins.isEmpty && activeTimebox == null && !editing) {
+            return SizedBox.shrink(key: sectionKey);
+          }
           return wrap(
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,

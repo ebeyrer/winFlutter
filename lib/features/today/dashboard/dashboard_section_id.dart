@@ -29,11 +29,12 @@ enum DashboardSectionId {
   /// can merge safely by appending missing IDs in this order.
   static const List<DashboardSectionId> defaultOrder = [
     DashboardSectionId.date,
-    DashboardSectionId.focus,
-    DashboardSectionId.quickAdd,
     DashboardSectionId.mustWins,
-    DashboardSectionId.trackers,
+    DashboardSectionId.niceToDo,
+    DashboardSectionId.quickAdd,
+    DashboardSectionId.focus,
     DashboardSectionId.reflection,
+    DashboardSectionId.trackers,
   ];
 
   /// Section IDs that are no longer shown on the Today screen (hidden from layout).

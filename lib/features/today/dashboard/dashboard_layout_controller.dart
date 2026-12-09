@@ -18,11 +18,17 @@ class DashboardLayoutController extends StateNotifier<List<DashboardSectionId>> 
     // Ensure we persist a merged layout once (future-proof for newly added sections).
     // This is synchronous SharedPreferences, so it's safe to do here.
     _save(state);
+    _prefs.remove(_kLegacyOrderKeyV1);
   }
 
   final SharedPreferences _prefs;
 
-  static const String _kOrderKey = 'today_dashboard_section_order_v1';
+  static const String _kLegacyOrderKeyV1 = 'today_dashboard_section_order_v1';
+
+  /// v2 puts Must-Wins first and adds Nice-to-Do. A v1 order put Focus and
+  /// Quick add above Must-Wins, so the controller does not read it. Users
+  /// with a v1 order get the new default order one time.
+  static const String _kOrderKey = 'today_dashboard_section_order_v2';
 
   List<DashboardSectionId> get orderedSections => state;
 
@@ -57,7 +63,6 @@ class DashboardLayoutController extends StateNotifier<List<DashboardSectionId>> 
     for (final raw in stored) {
       final id = DashboardSectionId.tryParse(raw);
       if (id == null) continue;
-      if (id == DashboardSectionId.niceToDo) continue;
       if (hidden.contains(id)) continue;
       if (seen.contains(id)) continue;
       seen.add(id);

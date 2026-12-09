@@ -4,29 +4,52 @@ import 'package:win_flutter/features/today/dashboard/dashboard_layout_controller
 import 'package:win_flutter/features/today/dashboard/dashboard_section_id.dart';
 
 void main() {
-  test('a new install shows trackers after Must-Wins', () async {
+  test('a new install shows Must-Wins directly after the date', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final c = DashboardLayoutController(prefs: prefs);
     addTearDown(c.dispose);
 
-    expect(c.state, DashboardSectionId.defaultOrder);
-    expect(
-      c.state.indexOf(DashboardSectionId.trackers),
-      c.state.indexOf(DashboardSectionId.mustWins) + 1,
-    );
+    expect(c.state, const [
+      DashboardSectionId.date,
+      DashboardSectionId.mustWins,
+      DashboardSectionId.niceToDo,
+      DashboardSectionId.quickAdd,
+      DashboardSectionId.focus,
+      DashboardSectionId.reflection,
+      DashboardSectionId.trackers,
+    ]);
   });
 
-  test('a saved order without trackers gets trackers after Must-Wins',
-      () async {
+  test('a v1 order is replaced by the new default order', () async {
     SharedPreferences.setMockInitialValues({
       'today_dashboard_section_order_v1': [
+        'date',
+        'focus',
+        'quickAdd',
+        'mustWins',
+        'trackers',
+        'reflection',
+      ],
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final c = DashboardLayoutController(prefs: prefs);
+    addTearDown(c.dispose);
+
+    expect(c.state, DashboardSectionId.defaultOrder);
+    expect(prefs.getStringList('today_dashboard_section_order_v1'), isNull);
+  });
+
+  test('a saved v2 order keeps its order and gets missing sections',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'today_dashboard_section_order_v2': [
         'reflection',
         'mustWins',
         'date',
         'focus',
         'quickAdd',
-        'trackers_unknown',
+        'unknown_section',
       ],
     });
     final prefs = await SharedPreferences.getInstance();
@@ -35,15 +58,16 @@ void main() {
 
     expect(c.state, const [
       DashboardSectionId.reflection,
-      DashboardSectionId.mustWins,
       DashboardSectionId.trackers,
+      DashboardSectionId.mustWins,
+      DashboardSectionId.niceToDo,
       DashboardSectionId.date,
       DashboardSectionId.focus,
       DashboardSectionId.quickAdd,
     ]);
     expect(
-      prefs.getStringList('today_dashboard_section_order_v1'),
-      contains('trackers'),
+      prefs.getStringList('today_dashboard_section_order_v2'),
+      contains('niceToDo'),
     );
   });
 }
