@@ -55,11 +55,13 @@ void main() {
   test('share text has the day and the streak', () {
     expect(
       dayWonShareText(date: DateTime(2026, 12, 8), streak: 5),
-      'I won day 342 of 365. 5-day streak. #WinTheYear',
+      'I won day 342 of 365. 5-day streak. #WinTheYear '
+          'Join me: https://testflight.apple.com/join/Y57zJb4q',
     );
     expect(
       dayWonShareText(date: DateTime(2026, 12, 8), streak: 1),
-      'I won day 342 of 365. #WinTheYear',
+      'I won day 342 of 365. #WinTheYear '
+          'Join me: https://testflight.apple.com/join/Y57zJb4q',
     );
   });
 

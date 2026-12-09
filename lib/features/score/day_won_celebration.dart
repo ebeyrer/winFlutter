@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../app/links.dart';
 import '../../ui/spacing.dart';
 import '../onboarding/year_grid.dart' show YearGrid;
 
@@ -10,7 +11,8 @@ String dayWonShareText({required DateTime date, required int streak}) {
   final day = YearGrid.dayOfYear(date);
   final total = YearGrid.daysInYear(date.year);
   final streakText = streak > 1 ? ' $streak-day streak.' : '';
-  return 'I won day $day of $total.$streakText #WinTheYear';
+  return 'I won day $day of $total.$streakText #WinTheYear '
+      'Join me: $testFlightLink';
 }
 
 /// Shows the celebration after the last Must-Win of today is done.
