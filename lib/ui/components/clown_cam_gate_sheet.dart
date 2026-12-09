@@ -11,12 +11,14 @@ import '../spacing.dart';
 import '../../app/errors.dart';
 import '../../features/clown/clown_mask_painter.dart';
 import '../../features/clown/face_geometry.dart';
+import '../../features/clown/face_warp.dart';
 import '../../features/social/clown_photo_store.dart';
 
 /// The clown selfie that the user must take to end a focus session early.
 ///
-/// The live preview tracks the face and paints a clown mask on it. The photo
-/// gets the mask and a caption band. The sheet keeps the photo for the crew
+/// The live preview tracks the face. The user picks a filter: a clown mask on
+/// the face, or a face warp that changes the face shape (see [CameraFilter]).
+/// The photo gets the same filter and a caption band. The sheet keeps the photo for the crew
 /// upload in [ClownPhotoStore]. It does not save the photo to the camera roll.
 class ClownCamGateSheet extends StatefulWidget {
   const ClownCamGateSheet({
@@ -72,9 +74,9 @@ class ClownCamGateSheet extends StatefulWidget {
 }
 
 class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
-  /// The time between two frames that go to face detection (about 8 each
-  /// second).
-  static const Duration _frameInterval = Duration(milliseconds: 125);
+  /// The time between two frames that go to face detection (about 15 each
+  /// second). The native plugin also drops a frame while a frame runs.
+  static const Duration _frameInterval = Duration(milliseconds: 66);
 
   /// The time that the mask stays on the last face after the face is lost.
   static const Duration _faceHold = Duration(milliseconds: 500);
@@ -90,6 +92,11 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
   bool _mirror = true;
 
   FaceGeometry? _face;
+  CameraFilter _filter = CameraFilter.clown;
+
+  /// The last camera frame as an image. Only the warp filters use it.
+  ui.Image? _frame;
+  bool _frameDecoding = false;
   DateTime _faceAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastFrameAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _frameInFlight = false;
@@ -171,6 +178,7 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
   }
 
   void _onFrame(CameraImage image) {
+    if (_filter.warp != null) _decodeFrame(image);
     final now = DateTime.now();
     if (_frameInFlight || now.difference(_lastFrameAt) < _frameInterval) {
       return;
@@ -197,6 +205,43 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
     );
   }
 
+  /// Converts a BGRA camera frame to an image for the warp painter. The
+  /// sheet drops a frame while the last frame decodes.
+  void _decodeFrame(CameraImage image) {
+    if (_frameDecoding || _busy) return;
+    if (image.format.group != ImageFormatGroup.bgra8888) return;
+    if (image.planes.isEmpty) return;
+    final plane = image.planes.first;
+    _frameDecoding = true;
+    ui.decodeImageFromPixels(
+      plane.bytes,
+      image.width,
+      image.height,
+      ui.PixelFormat.bgra8888,
+      (decoded) {
+        _frameDecoding = false;
+        if (!mounted || _filter.warp == null) {
+          decoded.dispose();
+          return;
+        }
+        final old = _frame;
+        setState(() => _frame = decoded);
+        old?.dispose();
+      },
+      rowBytes: plane.bytesPerRow,
+    );
+  }
+
+  void _selectFilter(CameraFilter filter) {
+    if (filter == _filter) return;
+    final old = _frame;
+    setState(() {
+      _filter = filter;
+      if (filter.warp == null) _frame = null;
+    });
+    if (filter.warp == null) old?.dispose();
+  }
+
   Future<void> _capture(BuildContext context) async {
     final c = _controller;
     if (c == null || !c.value.isInitialized || _busy) return;
@@ -219,7 +264,8 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
       // image data, and Vision and the decoder both apply it. The mask uses
       // mirror false because the points are in the space of the still.
       final face = await _landmarks.detectInImage(bytes);
-      final png = await _renderPng(bytes, face, caption, captionStyle);
+      final png =
+          await _renderPng(bytes, face, _filter, caption, captionStyle);
       final sessionId = widget.sessionId;
       if (sessionId != null) {
         await ClownPhotoStore().savePending(sessionId, png);
@@ -242,6 +288,7 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
   Future<Uint8List> _renderPng(
     Uint8List bytes,
     FaceGeometry? face,
+    CameraFilter filter,
     String caption,
     TextStyle? captionStyle,
   ) async {
@@ -254,17 +301,21 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    canvas.drawImageRect(
+    // The still is not a mirror image, and its points are in its own space.
+    paintWarpedImage(
+      canvas,
       base,
-      Rect.fromLTWH(0, 0, base.width.toDouble(), base.height.toDouble()),
       Offset.zero & size,
-      Paint()..filterQuality = FilterQuality.medium,
+      face: face,
+      warp: filter.warp,
+      mirror: false,
     );
     ClownMaskPainter(
       face,
       mirror: false,
       caption: caption,
       captionStyle: captionStyle,
+      showMask: filter == CameraFilter.clown,
     ).paint(canvas, size);
 
     final picture = recorder.endRecording();
@@ -287,6 +338,8 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
 
   @override
   void dispose() {
+    _frame?.dispose();
+    _frame = null;
     final c = _controller;
     _controller = null;
     if (c != null) {
@@ -325,9 +378,26 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
               style: theme.textTheme.bodyMedium,
             ),
             Gap.h12,
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<CameraFilter>(
+                key: const ValueKey('clown-cam-filter-picker'),
+                showSelectedIcon: false,
+                segments: [
+                  for (final f in CameraFilter.values)
+                    ButtonSegment(value: f, label: Text(f.label)),
+                ],
+                selected: {_filter},
+                onSelectionChanged:
+                    _busy ? null : (s) => _selectFilter(s.first),
+              ),
+            ),
+            Gap.h12,
             _CameraFrame(
               controller: _controller,
               face: _face,
+              filter: _filter,
+              frame: _frame,
               mirror: _mirror,
               busy: _busy,
               error: _initError,
@@ -372,6 +442,8 @@ class _CameraFrame extends StatelessWidget {
   const _CameraFrame({
     required this.controller,
     required this.face,
+    required this.filter,
+    required this.frame,
     required this.mirror,
     required this.busy,
     required this.error,
@@ -380,6 +452,10 @@ class _CameraFrame extends StatelessWidget {
 
   final CameraController? controller;
   final FaceGeometry? face;
+  final CameraFilter filter;
+
+  /// The last camera frame. Null until the first frame of a warp filter.
+  final ui.Image? frame;
   final bool mirror;
   final bool busy;
   final Object? error;
@@ -391,6 +467,8 @@ class _CameraFrame extends StatelessWidget {
 
     final c = controller;
     final hasPreview = c != null && c.value.isInitialized;
+    final warp = filter.warp;
+    final f = frame;
 
     return AspectRatio(
       aspectRatio: 3 / 4,
@@ -402,7 +480,22 @@ class _CameraFrame extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              if (hasPreview)
+              if (hasPreview && warp != null && f != null)
+                // The warp filters paint the frames themselves. The texture
+                // of CameraPreview cannot change its shape.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: WarpedFramePainter(
+                        frame: f,
+                        face: face,
+                        warp: warp,
+                        mirror: mirror,
+                      ),
+                    ),
+                  ),
+                )
+              else if (hasPreview)
                 Positioned.fill(
                   child: Center(
                     // The child of CameraPreview has the same size as the
@@ -411,7 +504,11 @@ class _CameraFrame extends StatelessWidget {
                       c,
                       child: IgnorePointer(
                         child: CustomPaint(
-                          painter: ClownMaskPainter(face, mirror: mirror),
+                          painter: ClownMaskPainter(
+                            face,
+                            mirror: mirror,
+                            showMask: filter == CameraFilter.clown,
+                          ),
                         ),
                       ),
                     ),

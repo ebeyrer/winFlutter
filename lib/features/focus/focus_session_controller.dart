@@ -4,8 +4,6 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/errors.dart';
-
 import '../../data/focus/focus_policy_repository.dart';
 import '../../data/focus/focus_session_repository.dart';
 import '../../domain/focus/focus_friction.dart';
@@ -176,10 +174,10 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
         // ignore
       }
       // iOS refuses a session with no blocked apps. Tell the user what to do.
-      final error = e is PlatformException && e.code == 'NO_SELECTION'
-          ? StateError(kNoBlockedAppsMessage)
-          : e;
-      ref.read(focusStartErrorProvider.notifier).state = error;
+      final noApps = e is NoBlockedAppsSelectedException ||
+          (e is PlatformException && e.code == 'NO_SELECTION');
+      ref.read(focusStartErrorProvider.notifier).state =
+          noApps ? const NoBlockedAppsSelectedException() : e;
       state = const AsyncData(null);
       return false;
     }

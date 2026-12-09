@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../platform/restriction_engine/restriction_engine.dart'
+    show NoBlockedAppsSelectedException;
 import '../ui/spacing.dart';
 
 /// Generic copy that is safe to show to users in release builds.
@@ -20,8 +22,7 @@ const String kGenericErrorMessage = 'Something went wrong. Try again.';
 /// messages are developer text and show as [kGenericErrorMessage].
 /// The message when iOS has no blocked apps for a focus session.
 const String kNoBlockedAppsMessage =
-    'Choose the apps to block first. Open the focus mode, then tap '
-    '"Choose apps".';
+    'Choose the apps to block before you start a session.';
 
 const Set<String> kUserFacingStateErrorMessages = {
   kNoBlockedAppsMessage,
@@ -67,6 +68,10 @@ String friendlyError(Object error, {bool? debug}) {
   final isDebug = debug ?? kDebugMode;
 
   if (isNetworkError(error)) return kOfflineErrorMessage;
+
+  if (error is NoBlockedAppsSelectedException) {
+    return kNoBlockedAppsMessage;
+  }
 
   if (error is StateError) {
     final msg = error.message.toString().trim();
