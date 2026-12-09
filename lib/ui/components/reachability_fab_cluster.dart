@@ -29,7 +29,11 @@ class ReachabilityFabAction {
   final String? semanticLabel;
 }
 
-/// A small “thumb zone” cluster of FABs that sits above the bottom nav bar.
+/// A small “thumb zone” cluster of FABs at the bottom end of the screen.
+///
+/// The screen scaffold puts it above the bottom nav bar. Do not add the nav
+/// bar height again: the body of a screen inside the nav shell already
+/// ends above the bar.
 ///
 /// Use this on detail/editor screens so key actions are reachable on large
 /// phones without hand gymnastics.
@@ -37,18 +41,21 @@ class ReachabilityFabCluster extends StatelessWidget {
   const ReachabilityFabCluster({
     super.key,
     required this.actions,
-    this.bottomBarHeight = 0,
     this.side = ReachabilityFabSide.end,
   });
 
   /// Include exactly 0–1 primary action; any remaining actions become small FABs.
   final List<ReachabilityFabAction> actions;
 
-  /// Height of an always-visible bottom bar owned by a parent scaffold
-  /// (ex: `NavShell`’s `NavigationBar`).
-  final double bottomBarHeight;
-
   final ReachabilityFabSide side;
+
+  /// The height of the cluster: small FABs (40) with a 12 gap, then the
+  /// primary FAB (56). A scroll view uses it to keep its last item clear.
+  double get height {
+    final secondary = actions.where((a) => !a.isPrimary).length;
+    final hasPrimary = actions.any((a) => a.isPrimary);
+    return secondary * (40 + AppSpace.s12) + (hasPrimary ? 56 : -AppSpace.s12);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,16 +63,14 @@ class ReachabilityFabCluster extends StatelessWidget {
     final secondary =
         actions.where((a) => !a.isPrimary).toList(growable: false);
 
-    assert(primary.length <= 1, 'Only one primary ReachabilityFabAction allowed');
+    assert(
+      primary.length <= 1,
+      'Only one primary ReachabilityFabAction allowed',
+    );
     assert(
       primary.isEmpty || (primary.first.label?.trim().isNotEmpty == true),
       'Primary ReachabilityFabAction must have a non-empty label',
     );
-
-    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
-    // When the keyboard is up, we want this cluster to sit just above the
-    // keyboard; the bottom nav bar is effectively irrelevant then.
-    final bottomOffset = viewInsetsBottom > 0 ? 0.0 : bottomBarHeight;
 
     final alignment = switch (side) {
       ReachabilityFabSide.start => Alignment.bottomLeft,
@@ -74,28 +79,21 @@ class ReachabilityFabCluster extends StatelessWidget {
 
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: AppSpace.s16,
-          right: AppSpace.s16,
-          bottom: AppSpace.s16 + bottomOffset,
-        ),
-        child: Align(
-          alignment: alignment,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: switch (side) {
-              ReachabilityFabSide.start => CrossAxisAlignment.start,
-              ReachabilityFabSide.end => CrossAxisAlignment.end,
-            },
-            children: [
-              for (final a in secondary) ...[
-                _SmallFab(action: a),
-                Gap.h12,
-              ],
-              if (primary.isNotEmpty) _PrimaryFab(action: primary.first),
+      child: Align(
+        alignment: alignment,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: switch (side) {
+            ReachabilityFabSide.start => CrossAxisAlignment.start,
+            ReachabilityFabSide.end => CrossAxisAlignment.end,
+          },
+          children: [
+            for (final a in secondary) ...[
+              _SmallFab(action: a),
+              Gap.h12,
             ],
-          ),
+            if (primary.isNotEmpty) _PrimaryFab(action: primary.first),
+          ],
         ),
       ),
     );
@@ -151,4 +149,3 @@ class _SmallFab extends StatelessWidget {
     );
   }
 }
-

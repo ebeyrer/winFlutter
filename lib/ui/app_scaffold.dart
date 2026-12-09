@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/user_settings.dart';
+import 'components/pinned_action_bar.dart';
+import 'components/reachability_fab_cluster.dart';
 import 'spacing.dart';
 
 /// Standard page wrapper:
@@ -17,8 +19,10 @@ class AppScaffold extends ConsumerWidget {
     required this.children,
     this.body,
     this.actions,
+    this.leading,
     this.bottomNavigationBar,
     this.floatingActionButton,
+    this.bottomAction,
     this.maxWidth = 720,
   });
 
@@ -26,8 +30,17 @@ class AppScaffold extends ConsumerWidget {
   final List<Widget> children;
   final Widget? body;
   final List<Widget>? actions;
+
+  /// The app bar leading widget. Null shows the default back button.
+  final Widget? leading;
   final Widget? bottomNavigationBar;
   final Widget? floatingActionButton;
+
+  /// The primary action of the screen, pinned above the bottom edge.
+  ///
+  /// It shows without a scroll on a small phone. Do not use it together
+  /// with [bottomNavigationBar].
+  final Widget? bottomAction;
   final double maxWidth;
 
   /// The bottom padding for a scroll view below a floating action button.
@@ -73,9 +86,12 @@ class AppScaffold extends ConsumerWidget {
               left: baseHorizontalPadding + extraLeft,
               right: baseHorizontalPadding + extraRight,
               top: baseVerticalPadding,
-              bottom: floatingActionButton != null
-                  ? fabClearance
-                  : baseVerticalPadding,
+              bottom: switch (floatingActionButton) {
+                final ReachabilityFabCluster cluster =>
+                  cluster.height + kFloatingActionButtonMargin + AppSpace.s16,
+                null => baseVerticalPadding,
+                _ => fabClearance,
+              },
             ),
             children: children,
           );
@@ -87,9 +103,23 @@ class AppScaffold extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(title), actions: actions),
+      appBar: AppBar(leading: leading, title: Text(title), actions: actions),
       floatingActionButton: floatingActionButton,
-      bottomNavigationBar: bottomNavigationBar,
+      bottomNavigationBar: bottomNavigationBar ??
+          (bottomAction == null
+              ? null
+              : PinnedActionBar(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxWidth),
+                      // The pinned action fills the bar, as on the Focus setup.
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: bottomAction,
+                      ),
+                    ),
+                  ),
+                )),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -98,8 +128,10 @@ class AppScaffold extends ConsumerWidget {
             child: oneHandEnabled
                 ? LayoutBuilder(
                     builder: (context, constraints) {
-                      final maxGutter = math.max(0.0,
-                          constraints.maxWidth - baseHorizontalPadding * 2,);
+                      final maxGutter = math.max(
+                        0.0,
+                        constraints.maxWidth - baseHorizontalPadding * 2,
+                      );
                       final gutterWidth = math.min(preferredGutter, maxGutter);
                       final opposingSideIsRight = hand == OneHandModeHand.left;
 

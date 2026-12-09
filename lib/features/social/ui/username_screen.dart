@@ -44,8 +44,7 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
     super.dispose();
   }
 
-  bool get _canSave =>
-      !_saving && isValidUsername(_usernameController.text);
+  bool get _canSave => !_saving && isValidUsername(_usernameController.text);
 
   String _normalizeInviter(String raw) {
     var name = raw.trim();

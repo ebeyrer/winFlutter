@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/theme.dart';
 import '../../ui/spacing.dart';
 import '../onboarding/year_grid.dart';
 import '../score/day_score.dart';
@@ -8,7 +9,7 @@ import 'progress_stats.dart';
 /// Shows the year of [stats.today] as one cell for each day.
 ///
 /// Columns are weeks and rows are weekdays, Monday at the top.
-/// A W has the accent color. An L has the error container color.
+/// A W has the win color. An L has the loss color.
 /// Today has an outline. A past day with no result is faint.
 /// A later day is empty.
 class ResultsYearGrid extends StatelessWidget {
@@ -19,6 +20,7 @@ class ResultsYearGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final t = AppTokens.of(context);
     final year = stats.today.year;
     final day = YearGrid.dayOfYear(stats.today);
     final total = YearGrid.daysInYear(year);
@@ -36,8 +38,8 @@ class ResultsYearGrid extends StatelessWidget {
             child: CustomPaint(
               painter: _ResultsGridPainter(
                 stats: stats,
-                win: scheme.primary,
-                loss: scheme.errorContainer,
+                win: t.win,
+                loss: t.loss,
                 noResult: scheme.onSurface.withValues(alpha: 0.10),
                 future: scheme.onSurface.withValues(alpha: 0.04),
                 todayOutline: scheme.onSurface,
@@ -51,8 +53,8 @@ class ResultsYearGrid extends StatelessWidget {
             spacing: AppSpace.s16,
             runSpacing: AppSpace.s8,
             children: [
-              _LegendItem(color: scheme.primary, label: 'W'),
-              _LegendItem(color: scheme.errorContainer, label: 'L'),
+              _LegendItem(color: t.win, label: 'W'),
+              _LegendItem(color: t.loss, label: 'L'),
               _LegendItem(
                 color: scheme.onSurface.withValues(alpha: 0.10),
                 label: 'No result',

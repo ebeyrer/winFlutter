@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../app/theme.dart';
 import '../app/user_settings.dart';
 import 'components/corner_nav_bubble_bar.dart';
+import 'haptics.dart';
 import 'spacing.dart';
 
 class NavShell extends ConsumerWidget {
   const NavShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
-  static const double navBarHeight = 80;
+  static const double navBarHeight = 64;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -64,37 +66,47 @@ class NavShell extends ConsumerWidget {
           : navigationShell,
       bottomNavigationBar: oneHandEnabled
           ? null
-          : NavigationBar(
-              height: navBarHeight,
-              selectedIndex: navigationShell.currentIndex,
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.today_outlined),
-                  selectedIcon: Icon(Icons.today),
-                  label: 'Today',
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: AppTokens.of(context).hairline),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.check_circle_outline),
-                  selectedIcon: Icon(Icons.check_circle),
-                  label: 'Tasks',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.lock_outline),
-                  selectedIcon: Icon(Icons.lock),
-                  label: 'Focus',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: 'Settings',
-                ),
-              ],
-              onDestinationSelected: (index) {
-                navigationShell.goBranch(
-                  index,
-                  initialLocation: index == navigationShell.currentIndex,
-                );
-              },
+              ),
+              child: NavigationBar(
+                height: navBarHeight,
+                selectedIndex: navigationShell.currentIndex,
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.today_outlined),
+                    selectedIcon: Icon(Icons.today),
+                    label: 'Today',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.check_circle_outline),
+                    selectedIcon: Icon(Icons.check_circle),
+                    label: 'Tasks',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.lock_outline),
+                    selectedIcon: Icon(Icons.lock),
+                    label: 'Focus',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.settings_outlined),
+                    selectedIcon: Icon(Icons.settings),
+                    label: 'Settings',
+                  ),
+                ],
+                onDestinationSelected: (index) {
+                  if (index != navigationShell.currentIndex) {
+                    Haptics.selection();
+                  }
+                  navigationShell.goBranch(
+                    index,
+                    initialLocation: index == navigationShell.currentIndex,
+                  );
+                },
+              ),
             ),
     );
   }

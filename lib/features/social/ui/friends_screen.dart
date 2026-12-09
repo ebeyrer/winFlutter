@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-
 import '../../../app/env.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
@@ -316,7 +315,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         final byStreak = (streaks[b.other.userId] ?? 0)
             .compareTo(streaks[a.other.userId] ?? 0);
         if (byStreak != 0) return byStreak;
-        return a.other.label.toLowerCase().compareTo(b.other.label.toLowerCase());
+        return a.other.label
+            .toLowerCase()
+            .compareTo(b.other.label.toLowerCase());
       });
     final nothing = incoming.isEmpty && outgoing.isEmpty && friends.isEmpty;
     final searchActive =

@@ -22,6 +22,7 @@ import '../account/delete_account_sheet.dart';
 import '../account/sign_out_service.dart';
 import '../onboarding/reminder_settings_tile.dart';
 import '../score/share_results_tile.dart';
+import '../../ui/components/fit_segments.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -138,250 +139,315 @@ class SettingsScreen extends ConsumerWidget {
       children: [
         // -- Account Section --
         const SectionHeader(title: 'Account'),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Email'),
-          subtitle: Text(auth?.email ??
-              (auth?.isDemo == true ? 'demo@local' : '—'),),
+        _Group(
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Email'),
+              subtitle: Text(
+                auth?.email ?? (auth?.isDemo == true ? 'demo@local' : '—'),
+              ),
+            ),
+            if (auth?.isDemo != true && client != null) ...[
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Log out'),
+                subtitle: const Text('Sign out on this phone'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _confirmAndSignOut(
+                  context,
+                  enabled: auth?.isDemo != true,
+                  service: ref.read(signOutServiceProvider),
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Delete account',
+                  style: TextStyle(color: scheme.error),
+                ),
+                subtitle: const Text('Remove your account and all of its data'),
+                onTap: () => DeleteAccountSheet.show(context),
+              ),
+            ],
+          ],
         ),
-        if (auth?.isDemo != true && client != null) ...[
-          const Divider(),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Log out'),
-            subtitle: const Text('Sign out on this phone'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _confirmAndSignOut(
-              context,
-              enabled: auth?.isDemo != true,
-              service: ref.read(signOutServiceProvider),
-            ),
-          ),
-          const Divider(),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Delete account',
-              style: TextStyle(color: scheme.error),
-            ),
-            subtitle: const Text('Remove your account and all of its data'),
-            onTap: () => DeleteAccountSheet.show(context),
-          ),
-        ],
 
         // -- Your day --
         const SectionHeader(title: 'Your day'),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Progress'),
-          subtitle: const Text('Streaks and your W–L record'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/settings/rollups'),
-        ),
-        const Divider(),
-        const ReminderSettingsTile(),
-        const Divider(),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Trackers'),
-          subtitle: const Text('Counts you log each day, like glasses of water'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/settings/trackers'),
-        ),
-        const Divider(),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Notes'),
-          subtitle: const Text('Your notes'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/settings/notes'),
+        _Group(
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Progress'),
+              subtitle: const Text('Streaks and your W–L record'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go('/settings/rollups'),
+            ),
+            const Divider(),
+            const ReminderSettingsTile(),
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Trackers'),
+              subtitle:
+                  const Text('Counts you log each day, like glasses of water'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go('/settings/trackers'),
+            ),
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Notes'),
+              subtitle: const Text('Your notes'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go('/settings/notes'),
+            ),
+          ],
         ),
 
         // -- Friends --
         const SectionHeader(title: 'Friends'),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Friends'),
-          subtitle: const Text('Add friends and answer requests'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/social/friends'),
+        _Group(
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Friends'),
+              subtitle: const Text('Add friends and answer requests'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/social/friends'),
+            ),
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Alerts'),
+              subtitle: const Text('Quits, lost days and reactions'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/social/alerts'),
+            ),
+            const Divider(),
+            const ShareResultsTile(),
+          ],
         ),
-        const Divider(),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Alerts'),
-          subtitle: const Text('Quits, lost days and reactions'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/social/alerts'),
-        ),
-        const Divider(),
-        const ShareResultsTile(),
 
         // -- Integrations (internal tools only) --
         if (kDebugMode || isAdminAsync.valueOrNull == true) ...[
           const SectionHeader(title: 'Integrations'),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Linear'),
-            subtitle: Text(_linearStatusText(linear)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _openLinearSheet(context),
+          _Group(
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Linear'),
+                subtitle: Text(_linearStatusText(linear)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openLinearSheet(context),
+              ),
+            ],
           ),
         ],
 
         // -- Dumb Phone Mode Section --
         const SectionHeader(title: 'Focus'),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Start a 25-minute timer with each session'),
-                    value: userSettings.dumbPhoneAutoStart25mTimebox,
-          onChanged: (v) => ref
-              .read(userSettingsControllerProvider.notifier)
-              .setDumbPhoneAutoStart25mTimebox(v),
-        ),
-        const Divider(),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Clown photo to end early'),
-          subtitle: Text(
-            kIsWeb
-                ? 'Not supported on web'
-                : sessionActive
-                    ? 'You can change this after the session'
-                    : 'Take a clown selfie before you can quit',
-          ),
-          value: requireSelfieToEndEarly,
-          onChanged: (kIsWeb || sessionActive || dumbPhoneGate.isLoading)
-              ? null
-              : (v) => ref
-                  .read(dumbPhoneSessionGateControllerProvider.notifier)
-                  .setRequireSelfieToEndEarly(context, v),
+        _Group(
+          children: [
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Start a 25-minute timer with each session'),
+              value: userSettings.dumbPhoneAutoStart25mTimebox,
+              onChanged: (v) => ref
+                  .read(userSettingsControllerProvider.notifier)
+                  .setDumbPhoneAutoStart25mTimebox(v),
+            ),
+            const Divider(),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Clown photo to end early'),
+              subtitle: Text(
+                kIsWeb
+                    ? 'Not supported on web'
+                    : sessionActive
+                        ? 'You can change this after the session'
+                        : 'Take a clown selfie before you can quit',
+              ),
+              value: requireSelfieToEndEarly,
+              onChanged: (kIsWeb || sessionActive || dumbPhoneGate.isLoading)
+                  ? null
+                  : (v) => ref
+                      .read(dumbPhoneSessionGateControllerProvider.notifier)
+                      .setRequireSelfieToEndEarly(context, v),
+            ),
+          ],
         ),
 
         // -- Appearance Section --
         const SectionHeader(title: 'Appearance'),
-        Gap.h8,
-        Text(
-          'Mode',
-          style: theme.textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        Gap.h8,
-        SegmentedButton<ThemeMode>(
-          segments: const [
-            ButtonSegment(value: ThemeMode.system, label: Text('System')),
-            ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-            ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
-          ],
-          selected: {themeSettings.themeMode},
-          onSelectionChanged: (set) => ref
-              .read(themeControllerProvider.notifier)
-              .setThemeMode(set.first),
-        ),
-        Gap.h16,
-        Text(
-          'Color',
-          style: theme.textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        Gap.h8,
-        Wrap(
-          spacing: AppSpace.s8,
-          runSpacing: AppSpace.s8,
+        _Group(
           children: [
-            for (final mode in AppThemeMode.values)
-              _ThemeSwatch(
-                mode: mode,
-                selected: themeSettings.palette == mode,
-                onTap: () => ref
-                    .read(themeControllerProvider.notifier)
-                    .setPalette(mode),
+            Gap.h16,
+            Text(
+              'Mode',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurfaceVariant,
               ),
+            ),
+            Gap.h8,
+            FitSegments(child: SegmentedButton<ThemeMode>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: ThemeMode.system, label: Text('System')),
+                ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+                ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+              ],
+              selected: {themeSettings.themeMode},
+              onSelectionChanged: (set) => ref
+                  .read(themeControllerProvider.notifier)
+                  .setThemeMode(set.first),
+            ),),
+            Gap.h16,
+            Text(
+              'Color',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            Gap.h8,
+            Wrap(
+              spacing: AppSpace.s8,
+              runSpacing: AppSpace.s8,
+              children: [
+                for (final mode in AppThemeMode.values)
+                  _ThemeSwatch(
+                    mode: mode,
+                    selected: themeSettings.palette == mode,
+                    onTap: () => ref
+                        .read(themeControllerProvider.notifier)
+                        .setPalette(mode),
+                  ),
+              ],
+            ),
+            Gap.h16,
+            const Divider(),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Full-width layout'),
+              subtitle: const Text('Reduce horizontal padding'),
+              value: userSettings.disableHorizontalScreenPadding,
+              onChanged: (v) => ref
+                  .read(userSettingsControllerProvider.notifier)
+                  .setDisableHorizontalScreenPadding(v),
+            ),
+            const Divider(),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('One-hand mode'),
+              subtitle: const Text('Shift content for easier reach'),
+              value: userSettings.oneHandModeEnabled,
+              onChanged: (v) => ref
+                  .read(userSettingsControllerProvider.notifier)
+                  .setOneHandModeEnabled(v),
+            ),
+            if (userSettings.oneHandModeEnabled) ...[
+              Gap.h8,
+              FitSegments(child: SegmentedButton<OneHandModeHand>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: OneHandModeHand.left,
+                    label: Text('Left hand'),
+                  ),
+                  ButtonSegment(
+                    value: OneHandModeHand.right,
+                    label: Text('Right hand'),
+                  ),
+                ],
+                selected: {userSettings.oneHandModeHand},
+                onSelectionChanged: (set) => ref
+                    .read(userSettingsControllerProvider.notifier)
+                    .setOneHandModeHand(set.first),
+              ),),
+            ],
+            Gap.h8,
           ],
         ),
-        Gap.h16,
-        const Divider(),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Full-width layout'),
-          subtitle: const Text('Reduce horizontal padding'),
-          value: userSettings.disableHorizontalScreenPadding,
-          onChanged: (v) => ref
-              .read(userSettingsControllerProvider.notifier)
-              .setDisableHorizontalScreenPadding(v),
-        ),
-        const Divider(),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('One-hand mode'),
-          subtitle: const Text('Shift content for easier reach'),
-          value: userSettings.oneHandModeEnabled,
-          onChanged: (v) => ref
-              .read(userSettingsControllerProvider.notifier)
-              .setOneHandModeEnabled(v),
-        ),
-        if (userSettings.oneHandModeEnabled) ...[
-          Gap.h8,
-          SegmentedButton<OneHandModeHand>(
-            segments: const [
-              ButtonSegment(value: OneHandModeHand.left, label: Text('Left hand')),
-              ButtonSegment(value: OneHandModeHand.right, label: Text('Right hand')),
-            ],
-            selected: {userSettings.oneHandModeHand},
-            onSelectionChanged: (set) => ref
-                .read(userSettingsControllerProvider.notifier)
-                .setOneHandModeHand(set.first),
-          ),
-        ],
 
         // -- About --
         const SectionHeader(title: 'About'),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Send feedback'),
-          subtitle: const Text('Report a bug or ask for a feature'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go(
-            '/settings/feedback?entryPoint=${Uri.encodeComponent('settings')}',
-          ),
+        _Group(
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Send feedback'),
+              subtitle: const Text('Report a bug or ask for a feature'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go(
+                '/settings/feedback?entryPoint=${Uri.encodeComponent('settings')}',
+              ),
+            ),
+            if (env.privacyPolicyUrl.isNotEmpty) ...[
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Privacy policy'),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: () => _openExternal(context, env.privacyPolicyUrl),
+              ),
+            ],
+            if (env.termsUrl.isNotEmpty) ...[
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Terms of use'),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: () => _openExternal(context, env.termsUrl),
+              ),
+            ],
+          ],
         ),
-        if (env.privacyPolicyUrl.isNotEmpty) ...[
-          const Divider(),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Privacy policy'),
-            trailing: const Icon(Icons.open_in_new),
-            onTap: () => _openExternal(context, env.privacyPolicyUrl),
-          ),
-        ],
-        if (env.termsUrl.isNotEmpty) ...[
-          const Divider(),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Terms of use'),
-            trailing: const Icon(Icons.open_in_new),
-            onTap: () => _openExternal(context, env.termsUrl),
-          ),
-        ],
 
         // -- Admin Section (conditional) --
         if (isAdminAsync.valueOrNull == true) ...[
           const SectionHeader(title: 'Admin'),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Admin dashboard'),
-            subtitle: const Text('Users, feedback and reports'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.go('/settings/admin'),
+          _Group(
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Admin dashboard'),
+                subtitle: const Text('Users, feedback and reports'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.go('/settings/admin'),
+              ),
+            ],
           ),
         ],
 
         Gap.h24,
       ],
+    );
+  }
+}
+
+/// A group of settings rows in one card with a hairline border.
+class _Group extends StatelessWidget {
+  const _Group({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
     );
   }
 }

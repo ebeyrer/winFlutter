@@ -39,7 +39,7 @@ class InfoBanner extends StatelessWidget {
 
     final (bg, fg, icon) = switch (tone) {
       InfoBannerTone.neutral => (
-          scheme.surfaceContainerHighest,
+          scheme.surfaceContainerLowest,
           scheme.onSurface,
           Icons.info_outline,
         ),
@@ -64,6 +64,7 @@ class InfoBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(kRadiusMedium),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       padding: const EdgeInsets.all(AppSpace.s12),
       child: Row(

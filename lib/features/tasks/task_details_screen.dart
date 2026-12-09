@@ -14,7 +14,6 @@ import '../../ui/app_scaffold.dart';
 import '../../ui/components/reachability_fab_cluster.dart';
 import '../../ui/components/linear_issue_header.dart';
 import '../../ui/components/linear_description_block.dart';
-import '../../ui/nav_shell.dart';
 import '../../ui/spacing.dart';
 
 class TaskDetailsScreen extends ConsumerStatefulWidget {
@@ -440,7 +439,6 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         ),
       ],
       floatingActionButton: ReachabilityFabCluster(
-        bottomBarHeight: NavShell.navBarHeight,
         actions: [
           ReachabilityFabAction(
             icon: Icons.keyboard_arrow_up,
@@ -950,6 +948,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         ),
         if (task != null)
           SegmentedButton<TodayTaskType>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(
                   value: TodayTaskType.mustWin, label: Text('Must-Win'),),

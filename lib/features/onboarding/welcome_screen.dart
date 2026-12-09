@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../ui/components/pinned_action_bar.dart';
 import '../../ui/spacing.dart';
 import 'year_grid.dart';
 
@@ -30,71 +31,98 @@ class WelcomeScreen extends StatelessWidget {
         ).toString();
 
     return Scaffold(
-      body: SafeArea(
+      // The CTAs are pinned, so they show without a scroll on a small phone.
+      bottomNavigationBar: PinnedActionBar(
+        showHairline: false,
+        secondary: TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          onPressed: () => context.push(authPath('signin')),
+          child: const Text('I already have an account'),
+        ),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.s24,
-                AppSpace.s24,
-                AppSpace.s24,
-                AppSpace.s16,
+            constraints: const BoxConstraints(maxWidth: 432),
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Win the Year',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+              onPressed: () => context.push(authPath('signup')),
+              child: const Text('Create account'),
+            ),
+          ),
+        ),
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.s24,
+                      AppSpace.s24,
+                      AppSpace.s24,
+                      AppSpace.s16,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Win the Year',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: AppSpace.s32,
+                            bottom: AppSpace.s24,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Every day is a W or an L.',
+                                style: theme.textTheme.displaySmall?.copyWith(
+                                  height: 1.05,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                              Gap.h16,
+                              Text(
+                                'Each morning, pick the one to three Must-Wins '
+                                'that decide your day. Finish them and the day is '
+                                'a W. Quit a focus session early and your friends '
+                                'hear about it.',
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              Gap.h24,
+                              YearGrid(today: now),
+                              Gap.h8,
+                              Text(
+                                'Day $day of $total. $left left to win.',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox.shrink(),
+                      ],
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    'Every day is a W or an L.',
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      height: 1.1,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                  Gap.h16,
-                  Text(
-                    'Each morning, pick the one to three Must-Wins that decide '
-                    'your day. Finish them and the day is a W. Quit a focus '
-                    'session early and your friends hear about it.',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Gap.h24,
-                  YearGrid(today: now),
-                  Gap.h8,
-                  Text(
-                    'Day $day of $total. $left left to win.',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const Spacer(),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    onPressed: () => context.push(authPath('signup')),
-                    child: const Text('Create account'),
-                  ),
-                  Gap.h8,
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    onPressed: () => context.push(authPath('signin')),
-                    child: const Text('I already have an account'),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

@@ -20,6 +20,15 @@ class FocusOnboardingScreen extends ConsumerWidget {
 
     return AppScaffold(
       title: 'Enable Dumb Phone Mode',
+      bottomAction: FilledButton.icon(
+        onPressed: () async {
+          await engine.requestPermissions();
+          if (!context.mounted) return;
+          ref.invalidate(restrictionPermissionsProvider);
+        },
+        icon: const Icon(Icons.lock_open),
+        label: const Text('Grant required permissions'),
+      ),
       children: [
         Card(
           child: Padding(
@@ -56,16 +65,6 @@ class FocusOnboardingScreen extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: () async {
-            await engine.requestPermissions();
-            if (!context.mounted) return;
-            ref.invalidate(restrictionPermissionsProvider);
-          },
-          icon: const Icon(Icons.lock_open),
-          label: const Text('Grant required permissions'),
         ),
         const SizedBox(height: 12),
         Card(

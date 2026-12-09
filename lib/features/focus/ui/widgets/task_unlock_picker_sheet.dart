@@ -7,6 +7,7 @@ import '../../../../ui/spacing.dart';
 import '../../../today/today_controller.dart';
 import '../../../today/today_models.dart';
 import '../../../../app/errors.dart';
+import '../../../../ui/components/fit_segments.dart';
 
 class TaskUnlockPickerSheetResult {
   const TaskUnlockPickerSheetResult(this.taskIds);
@@ -232,7 +233,8 @@ class _TaskUnlockPickerSheetState extends ConsumerState<TaskUnlockPickerSheet> {
               ],
             ),
             Gap.h8,
-            SegmentedButton<TodayTaskType>(
+            FitSegments(child: SegmentedButton<TodayTaskType>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(
                   value: TodayTaskType.mustWin,
@@ -248,7 +250,7 @@ class _TaskUnlockPickerSheetState extends ConsumerState<TaskUnlockPickerSheet> {
                 if (s.isEmpty) return;
                 setState(() => _newTaskType = s.first);
               },
-            ),
+            ),),
             Gap.h16,
             Row(
               children: [
