@@ -3,6 +3,7 @@ package com.wintheyear.win_flutter
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import com.wintheyear.win_flutter.focus.FocusApps
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -35,6 +36,24 @@ class MainActivity: FlutterActivity() {
             // Opens Accessibility settings so the user can enable the service.
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             result.success(null)
+          }
+
+          "listLaunchableApps" -> {
+            // Loading labels and icons can take some time. Do it off the UI thread.
+            Thread {
+              val apps = try {
+                FocusApps.launchableApps(applicationContext)
+              } catch (t: Throwable) {
+                null
+              }
+              runOnUiThread {
+                if (apps == null) {
+                  result.error("list_failed", "Could not list the installed apps.", null)
+                } else {
+                  result.success(apps)
+                }
+              }
+            }.start()
           }
 
           "configureApps" -> {

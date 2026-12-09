@@ -26,18 +26,39 @@ function extractYmd(text: string): string | null {
   return isYmd(ymd) ? ymd : null;
 }
 
+const DATE_WORD_DAYS: Record<string, number> = { today: 0, tomorrow: 1, yesterday: -1 };
+const LEADING_DATE_RE = /^\s*(?:(?:go to|show|open|switch to)\s+)?(today|tomorrow|yesterday)(?![\w'’])[\s:,.!?]*/i;
+const NAV_ONLY_PREFIX_RE = /^\s*(?:go to|show|open|switch to)\s+/i;
+
+/**
+ * Returns the date shift of a leading date word, and the end index of the matched prefix.
+ * A date word counts only when it is the first word of the command, or the full command
+ * ("go to tomorrow"). A date word inside a title ("add task prep for tomorrow's call")
+ * does not change the date.
+ */
+export function leadingDateWord(input: string): { days: number; end: number } | null {
+  const m = LEADING_DATE_RE.exec(input);
+  if (!m) return null;
+  const rest = input.slice(m[0].length).trim();
+  // "go to tomorrow" is valid only as the full command.
+  if (NAV_ONLY_PREFIX_RE.test(input) && rest.length > 0) return null;
+  return { days: DATE_WORD_DAYS[m[1].toLowerCase()], end: m[0].length };
+}
+
 export function heuristicTranslate(transcriptRaw: string, baseDateYmd: string): AssistantResponse {
-  const transcript = clampString(transcriptRaw, 2000);
-  const lower = transcript.toLowerCase();
+  const fullTranscript = clampString(transcriptRaw, 2000);
 
   const commands: AssistantCommand[] = [];
 
-  // Date intent.
-  if (lower.includes("tomorrow")) commands.push({ kind: "date.shift", days: 1 });
-  else if (lower.includes("yesterday")) commands.push({ kind: "date.shift", days: -1 });
-  else if (lower.includes("today")) commands.push({ kind: "date.shift", days: 0 });
+  // Date intent (leading date word only).
+  const lead = leadingDateWord(fullTranscript);
+  if (lead) commands.push({ kind: "date.shift", days: lead.days });
 
-  const explicitYmd = extractYmd(lower);
+  // For commands like "tomorrow add task ...", parse the action from the remainder.
+  const transcript = lead ? fullTranscript.slice(lead.end).trim() : fullTranscript.trim();
+  const lower = transcript.toLowerCase();
+
+  const explicitYmd = extractYmd(fullTranscript.toLowerCase());
   if (explicitYmd) {
     // Prefer explicit date set over relative shift.
     for (let i = commands.length - 1; i >= 0; i--) {

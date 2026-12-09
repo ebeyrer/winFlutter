@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../domain/focus/app_identifier.dart';
 import '../../../domain/focus/focus_friction.dart';
 import '../../../domain/focus/focus_policy.dart';
 import '../../../ui/app_scaffold.dart';
@@ -10,18 +11,43 @@ import '../../../ui/components/reachability_fab_cluster.dart';
 import '../../../utils/iterable_extensions.dart';
 import '../focus_policy_controller.dart';
 import '../focus_providers.dart';
+import 'allowed_apps_picker.dart';
 import '../../../app/errors.dart';
 import '../../../ui/spacing.dart';
+
+/// Creates a default policy and opens it in the editor.
+///
+/// If [fromDashboard] is true, the editor opens directly on top of the focus
+/// dashboard, and save returns to the dashboard. The user does not see the
+/// policy list.
+Future<void> createAndOpenFocusPolicy(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool fromDashboard,
+}) async {
+  final created =
+      await ref.read(focusPolicyListProvider.notifier).createDefault();
+  if (!context.mounted) return;
+  context.go(
+    fromDashboard
+        ? '/focus/policy/${created.id}'
+        : '/focus/policies/edit/${created.id}?closeOnSave=1',
+  );
+}
 
 class FocusPolicyEditorScreen extends ConsumerStatefulWidget {
   const FocusPolicyEditorScreen({
     super.key,
     required this.policyId,
     this.closeOnSave = false,
+    this.returnTo = '/focus/policies',
   });
 
   final String policyId;
   final bool closeOnSave;
+
+  /// The route to open after the first save when [closeOnSave] is true.
+  final String returnTo;
 
   @override
   ConsumerState<FocusPolicyEditorScreen> createState() =>
@@ -60,7 +86,7 @@ class _FocusPolicyEditorScreenState
 
     if (widget.closeOnSave) {
       if (!context.mounted) return;
-      context.go('/focus/policies');
+      context.go(widget.returnTo);
     }
   }
 
@@ -79,6 +105,8 @@ class _FocusPolicyEditorScreenState
   @override
   Widget build(BuildContext context) {
     final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final engine = ref.read(restrictionEngineProvider);
     final policies = ref.watch(focusPolicyListProvider).valueOrNull ?? const [];
     _policy ??= policies.where((p) => p.id == widget.policyId).firstOrNull;
@@ -101,7 +129,7 @@ class _FocusPolicyEditorScreenState
     _name.text = _name.text.isEmpty ? policy.name : _name.text;
 
     return AppScaffold(
-      title: 'Edit Policy',
+      title: widget.closeOnSave ? 'New Policy' : 'Edit Policy',
       actions: [
         IconButton(
           tooltip: 'Save',
@@ -184,7 +212,8 @@ class _FocusPolicyEditorScreenState
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                      'Updated iOS blocked apps selection',),
+                                    'Updated iOS blocked apps selection',
+                                  ),
                                 ),
                               );
                             } catch (_) {
@@ -206,6 +235,15 @@ class _FocusPolicyEditorScreenState
                   ),
                 ),
               ],
+              if (isAndroid) ...[
+                const SizedBox(height: 12),
+                _AllowedAppsCard(
+                  apps: policy.allowedApps,
+                  onChanged: (apps) => setState(
+                    () => _policy = policy.copyWith(allowedApps: apps),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               _FrictionEditor(
                 friction: policy.friction,
@@ -218,8 +256,8 @@ class _FocusPolicyEditorScreenState
                   padding: const EdgeInsets.all(12),
                   child: Text(
                     isIOS
-                        ? 'iOS note: allowlisting is limited by Screen Time APIs. We may need to model a "blocked apps" selection in the iOS engine.'
-                        : 'Android note: enforcement uses an AccessibilityService and cannot be 100% foolproof on all OEMs.',
+                        ? 'iOS note: Focus blocks the apps that you choose above. This choice applies to all your policies.'
+                        : 'Android note: blocking uses an Accessibility Service, so it may not work on all phones.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
@@ -228,6 +266,85 @@ class _FocusPolicyEditorScreenState
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Android: shows the allowed apps of the policy and opens the picker.
+class _AllowedAppsCard extends StatelessWidget {
+  const _AllowedAppsCard({required this.apps, required this.onChanged});
+
+  final List<AppIdentifier> apps;
+  final ValueChanged<List<AppIdentifier>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final android =
+        apps.where((a) => a.platform == AppPlatform.android).toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Allowed apps', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(
+              'During a session, all apps are blocked except the apps below. '
+              'Your home screen, phone app and keyboard always stay open.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpace.s12),
+            if (android.isEmpty)
+              Text(
+                'No allowed apps yet.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
+            else
+              Wrap(
+                spacing: AppSpace.s8,
+                runSpacing: AppSpace.s8,
+                children: [
+                  for (final a in android)
+                    InputChip(
+                      label: Text(a.displayName ?? a.id),
+                      onDeleted: () => onChanged(
+                        [
+                          for (final x in apps)
+                            if (!(x.platform == a.platform && x.id == a.id)) x,
+                        ],
+                      ),
+                      deleteButtonTooltipMessage: 'Remove',
+                    ),
+                ],
+              ),
+            const SizedBox(height: AppSpace.s12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final picked =
+                      await showAllowedAppsPicker(context, initial: apps);
+                  if (picked == null) return;
+                  // Keep the entries of other platforms as they are.
+                  onChanged([
+                    for (final x in apps)
+                      if (x.platform != AppPlatform.android) x,
+                    ...picked,
+                  ]);
+                },
+                icon: const Icon(Icons.apps),
+                label: Text(
+                  android.isEmpty ? 'Choose allowed apps' : 'Change allowed apps',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -306,7 +423,8 @@ class _FrictionEditorState extends State<_FrictionEditor> {
               max: 10,
               onChanged: (v) {
                 setState(
-                    () => _f = _f.copyWith(maxEmergencyUnlocksPerSession: v),);
+                  () => _f = _f.copyWith(maxEmergencyUnlocksPerSession: v),
+                );
                 widget.onChanged(_f);
               },
             ),

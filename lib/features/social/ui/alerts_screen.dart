@@ -97,7 +97,7 @@ class _AlertList extends ConsumerWidget {
                   title: Text(alertHeaderText(a)),
                   subtitle: Text(_shortDate(a.createdAt)),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.go('/social/alerts/${a.id}'),
+                  onTap: () => context.push('/social/alerts/${a.id}'),
                 );
               },
             ),

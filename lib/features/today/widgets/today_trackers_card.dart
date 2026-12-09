@@ -11,8 +11,8 @@ import '../today_trackers_controller.dart';
 /// The trackers of the day [ymd] on the Today screen.
 ///
 /// Tap an item to add one tally. Long-press an item, or tap the minus
-/// button, to remove one tally. With no trackers, the card links to
-/// Settings > Trackers.
+/// button, to remove one tally. With no trackers, the card opens the
+/// new-tracker editor.
 class TodayTrackersCard extends ConsumerWidget {
   const TodayTrackersCard({super.key, required this.ymd});
 
@@ -20,6 +20,10 @@ class TodayTrackersCard extends ConsumerWidget {
   final String ymd;
 
   static const trackersRoute = '/settings/trackers';
+
+  /// The new-tracker editor in the Today tab. After a save, it returns
+  /// to Today.
+  static const newTrackerRoute = '/today/trackers/new';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,7 +95,7 @@ class TodayTrackersCard extends ConsumerWidget {
               ),
               Gap.h12,
               OutlinedButton(
-                onPressed: () => context.go(trackersRoute),
+                onPressed: () => context.push(newTrackerRoute),
                 child: const Text('Add a tracker'),
               ),
             ],

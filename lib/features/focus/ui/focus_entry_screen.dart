@@ -23,12 +23,12 @@ class FocusEntryScreen extends ConsumerWidget {
 
     return perms.when(
       loading: () => const AppScaffold(
-        title: 'Dumb Phone Mode',
+        title: 'Focus',
         body: Center(child: CircularProgressIndicator()),
         children: [],
       ),
       error: (e, _) => AppScaffold(
-        title: 'Dumb Phone Mode',
+        title: 'Focus',
         children: [
           ErrorState(
             title: 'Couldn’t check Screen Time access',
@@ -40,7 +40,7 @@ class FocusEntryScreen extends ConsumerWidget {
       data: (p) {
         if (!p.isSupported) {
           return AppScaffold(
-            title: 'Dumb Phone Mode',
+            title: 'Focus',
             children: [
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) ...[
                 const RemoteStartOnIPhoneCard(),

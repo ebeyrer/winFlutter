@@ -8,6 +8,7 @@ import '../features/focus/ui/focus_entry_screen.dart';
 import '../features/focus/ui/focus_history_screen.dart';
 import '../features/focus/ui/focus_policies_screen.dart';
 import '../features/focus/ui/focus_policy_editor_screen.dart';
+import '../data/notes/note.dart';
 import '../data/social/social_providers.dart';
 import '../features/rollups/rollups_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -122,7 +123,8 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       if (goingToAuth || goingToSetup) {
         final safeNext = _safeRelativeLocationFromNextParam(
-            state.uri.queryParameters['next'],);
+          state.uri.queryParameters['next'],
+        );
         return safeNext ?? '/today';
       }
 
@@ -131,9 +133,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       // send a user with a profile to the username screen.
       final path = state.matchedLocation;
       final isSocial = path == '/social' || path.startsWith('/social/');
+      // The username screen goes to the first target after the save.
       if (isSocial && path != '/social/username') {
+        final next = state.uri.toString();
         return _loadMyProfileForRouter(ref).then(
-          (profile) => profile == null ? '/social/username' : null,
+          (profile) => profile == null
+              ? Uri(
+                  path: '/social/username',
+                  queryParameters: {'next': next},
+                ).toString()
+              : null,
         );
       }
 
@@ -157,6 +166,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/social/username',
         builder: (context, state) => UsernameScreen(
           invitedBy: state.uri.queryParameters['invitedBy'],
+          next: _safeRelativeLocationFromNextParam(
+            state.uri.queryParameters['next'],
+          ),
         ),
       ),
       GoRoute(
@@ -248,6 +260,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                   initialYmd: state.uri.queryParameters['ymd'],
                 ),
                 routes: [
+                  // New tracker from the Today card. After the save, the
+                  // editor returns to Today, not to Settings.
+                  GoRoute(
+                    path: 'trackers/new',
+                    builder: (context, state) => const TrackerEditorScreen(
+                      trackerId: null,
+                      returnTo: '/today',
+                    ),
+                  ),
                   GoRoute(
                     path: 'task/:id',
                     builder: (context, state) => TaskDetailsScreen(
@@ -294,6 +315,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                         ),
                       ),
                     ],
+                  ),
+                  // Direct path from the dashboard to a new policy. Back
+                  // returns to the dashboard, not to the policy list.
+                  GoRoute(
+                    path: 'policy/:id',
+                    builder: (context, state) => FocusPolicyEditorScreen(
+                      policyId: state.pathParameters['id'] ?? '',
+                      closeOnSave: true,
+                      returnTo: '/focus',
+                    ),
                   ),
                   GoRoute(
                     path: 'history',
@@ -344,6 +375,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'notes',
                     builder: (context, state) => const NotesScreen(),
                     routes: [
+                      // A draft note. The editor saves it at the first edit.
+                      GoRoute(
+                        path: 'new',
+                        builder: (context, state) => NoteEditorScreen(
+                          noteId: '',
+                          initialType: NoteType.fromDb(
+                            state.uri.queryParameters['type'] ?? 'note',
+                          ),
+                        ),
+                      ),
                       GoRoute(
                         path: ':id',
                         builder: (context, state) => NoteEditorScreen(

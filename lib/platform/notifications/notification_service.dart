@@ -37,7 +37,7 @@ class NotificationService {
   static const String _channelId = 'focus_session';
   static const String _channelName = 'Focus sessions';
   static const String _channelDescription =
-      'Notifications when a Dumb Phone session completes.';
+      'Notifications when a Focus session completes.';
 
   static const String _morningChannelId = 'morning_reminder';
   static const String _morningChannelName = 'Morning reminder';
@@ -57,7 +57,7 @@ class NotificationService {
     // allow immediate notifications and skip scheduling.
     try {
       tzdata.initializeTimeZones();
-      final tzName = await FlutterTimezone.getLocalTimezone();
+      final tzName = (await FlutterTimezone.getLocalTimezone()).identifier;
       tz.setLocalLocation(tz.getLocation(tzName));
     } catch (_) {
       // Ignore; scheduling will be best-effort.

@@ -13,6 +13,7 @@ import '../../data/tasks/task_realtime_provider.dart';
 import '../../app/theme.dart';
 import '../../app/user_settings.dart';
 import 'all_tasks_query.dart';
+import 'task_quick_add_sheet.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/components/empty_state_card.dart';
 import '../../ui/components/error_state.dart';
@@ -89,6 +90,20 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     _groupByBuckets = prefs.getBool(_kGroupByBuckets) ?? true;
   }
 
+  /// Resets the search and the filters that hide tasks. Sort and grouping
+  /// stay as they are, because they do not hide tasks.
+  void _clearFilters() {
+    setState(() {
+      _searchController.clear();
+      _status = AllTasksStatusFilter.open;
+      _types
+        ..clear()
+        ..addAll(const {TaskType.mustWin, TaskType.niceToDo});
+      _dateScope = AllTasksDateScope.any;
+    });
+    unawaited(_saveViewPrefs());
+  }
+
   Future<void> _saveViewPrefs() async {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setString(_kDateScope, _dateScope.name);
@@ -113,6 +128,40 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
 
   void _refresh() {
     ref.read(_allTasksRefreshProvider.notifier).state++;
+  }
+
+  /// True if no search or filter hides tasks.
+  bool get _filtersAreDefault =>
+      _searchController.text.trim().isEmpty &&
+      _status == AllTasksStatusFilter.open &&
+      _types.length == TaskType.values.length &&
+      _dateScope == AllTasksDateScope.any;
+
+  /// Pull-to-refresh. Loads the first page again and waits for it.
+  Future<void> _pullToRefresh() {
+    return _resetAndLoadFirstPage(ref.read(allTasksRepositoryProvider));
+  }
+
+  /// Opens the quick-add sheet. The sheet creates the task through the
+  /// Today controller. Then this screen loads the list again.
+  Future<void> _openQuickAdd() async {
+    final created = await showTaskQuickAddSheet(context);
+    if (created == null || !mounted) return;
+    _refresh();
+    // A filter can hide the new task. If so, offer to clear the filters.
+    final hidden = !_filtersAreDefault;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          created.type == TaskType.mustWin
+              ? 'Must-Win added'
+              : 'Nice-to-Do added',
+        ),
+        action: hidden
+            ? SnackBarAction(label: 'Clear filters', onPressed: _clearFilters)
+            : null,
+      ),
+    );
   }
 
   void _onScroll() {
@@ -355,12 +404,20 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     );
 
     if (filtered.isEmpty) {
+      // If a search or filter hides tasks, offer to clear it. If the
+      // defaults are already on, there are no open tasks: offer to add one.
+      final filtersAreDefault = query.searchQuery.trim().isEmpty &&
+          query.status == AllTasksStatusFilter.open &&
+          query.types.length == TaskType.values.length &&
+          query.dateScope == AllTasksDateScope.any;
       return EmptyStateCard(
         icon: Icons.check_circle_outline,
-        title: 'Nothing matches',
-        description: 'Try a different search or filter.',
-        ctaLabel: 'Go to Today',
-        onCtaPressed: () => context.go('/today'),
+        title: filtersAreDefault ? 'No open tasks' : 'Nothing matches',
+        description: filtersAreDefault
+            ? 'Add a task to plan your next step.'
+            : 'Try a different search or filter.',
+        ctaLabel: filtersAreDefault ? 'Add a task' : 'Clear filters',
+        onCtaPressed: filtersAreDefault ? _openQuickAdd : _clearFilters,
       );
     }
 
@@ -408,8 +465,8 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
               icon: Icons.inbox_outlined,
               title: 'No active tasks',
               description: 'You’re clear right now.',
-              ctaLabel: 'Go to Today',
-              onCtaPressed: () => context.go('/today'),
+              ctaLabel: 'Add a task',
+              onCtaPressed: _openQuickAdd,
             )
           else ...[
             if (!_groupByBuckets)
@@ -629,9 +686,9 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       mainContent = EmptyStateCard(
         icon: Icons.inbox_outlined,
         title: 'No tasks yet',
-        description: 'Tasks you plan on Today show here.',
+        description: 'Tasks you add here or on Today show here.',
         ctaLabel: 'Add a task',
-        onCtaPressed: () => context.go('/today'),
+        onCtaPressed: _openQuickAdd,
       );
     } else {
       mainContent = _buildTasksBody(
@@ -649,7 +706,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       actions: [
         IconButton(
           tooltip: 'Add task',
-          onPressed: () => context.go('/today'),
+          onPressed: _openQuickAdd,
           icon: const Icon(Icons.add),
         ),
         IconButton(
@@ -659,11 +716,6 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
             _selected.clear();
           }),
           icon: Icon(_selectMode ? Icons.close : Icons.checklist),
-        ),
-        IconButton(
-          tooltip: 'Refresh',
-          onPressed: _refresh,
-          icon: const Icon(Icons.refresh),
         ),
       ],
       bottomNavigationBar: _selectMode && repo != null
@@ -689,73 +741,78 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
               ),
             )
           : null,
-      body: ListView(
-        controller: _scrollController,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: EdgeInsets.symmetric(
-          horizontal: baseHorizontalPadding,
-          vertical: AppSpace.s16,
-        ),
-        children: [
-          _FiltersCard(
-            searchController: _searchController,
-            status: _status,
-            types: _types,
-            dateScope: _dateScope,
-            sortField: _sortField,
-            sortDescending: _sortDescending,
-            groupByBuckets: _groupByBuckets,
-            selectMode: _selectMode,
-            onStatusChanged: (next) => setState(() {
-              _status = next;
-              if (_status == AllTasksStatusFilter.done) _showCompleted = true;
-              unawaited(_saveViewPrefs());
-            }),
-            onTypeToggled: (type, enabled) => setState(() {
-              enabled ? _types.add(type) : _types.remove(type);
-              unawaited(_saveViewPrefs());
-            }),
-            onDateScopeChanged: (next) => setState(() {
-              _dateScope = next;
-              unawaited(_saveViewPrefs());
-            }),
-            onSortFieldChanged: (next) => setState(() {
-              _sortField = next;
-              unawaited(_saveViewPrefs());
-            }),
-            onToggleSortDirection: () => setState(() {
-              _sortDescending = !_sortDescending;
-              unawaited(_saveViewPrefs());
-            }),
-            onGroupByBucketsChanged: (enabled) => setState(() {
-              _groupByBuckets = enabled;
-              unawaited(_saveViewPrefs());
-            }),
-            onSearchChanged: () => setState(() {}),
+      body: RefreshIndicator(
+        onRefresh: _pullToRefresh,
+        child: ListView(
+          controller: _scrollController,
+          // Always scrollable, so that pull-to-refresh works on a short list.
+          physics: const AlwaysScrollableScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.symmetric(
+            horizontal: baseHorizontalPadding,
+            vertical: AppSpace.s16,
           ),
-          Gap.h16,
-          Builder(
-            builder: (context) {
-              final zombiesAsync = ref.watch(zombieTasksProvider);
-              final zombies = zombiesAsync.valueOrNull;
-              if (zombies == null || zombies.isEmpty) {
-                return const SizedBox.shrink();
-              }
-              return Padding(
-                padding: const EdgeInsets.only(bottom: AppSpace.s16),
-                child: ZombieTaskAlertCard(
-                  zombies: zombies,
-                  onOpen: () => context.go('/tasks/cleanup'),
-                ),
-              );
-            },
-          ),
-          if (_refreshing) ...[
-            const LinearProgressIndicator(minHeight: 2),
-            Gap.h12,
+          children: [
+            _FiltersCard(
+              searchController: _searchController,
+              status: _status,
+              types: _types,
+              dateScope: _dateScope,
+              sortField: _sortField,
+              sortDescending: _sortDescending,
+              groupByBuckets: _groupByBuckets,
+              selectMode: _selectMode,
+              onStatusChanged: (next) => setState(() {
+                _status = next;
+                if (_status == AllTasksStatusFilter.done) _showCompleted = true;
+                unawaited(_saveViewPrefs());
+              }),
+              onTypeToggled: (type, enabled) => setState(() {
+                enabled ? _types.add(type) : _types.remove(type);
+                unawaited(_saveViewPrefs());
+              }),
+              onDateScopeChanged: (next) => setState(() {
+                _dateScope = next;
+                unawaited(_saveViewPrefs());
+              }),
+              onSortFieldChanged: (next) => setState(() {
+                _sortField = next;
+                unawaited(_saveViewPrefs());
+              }),
+              onToggleSortDirection: () => setState(() {
+                _sortDescending = !_sortDescending;
+                unawaited(_saveViewPrefs());
+              }),
+              onGroupByBucketsChanged: (enabled) => setState(() {
+                _groupByBuckets = enabled;
+                unawaited(_saveViewPrefs());
+              }),
+              onSearchChanged: () => setState(() {}),
+            ),
+            Gap.h16,
+            Builder(
+              builder: (context) {
+                final zombiesAsync = ref.watch(zombieTasksProvider);
+                final zombies = zombiesAsync.valueOrNull;
+                if (zombies == null || zombies.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.s16),
+                  child: ZombieTaskAlertCard(
+                    zombies: zombies,
+                    onOpen: () => context.go('/tasks/cleanup'),
+                  ),
+                );
+              },
+            ),
+            if (_refreshing) ...[
+              const LinearProgressIndicator(minHeight: 2),
+              Gap.h12,
+            ],
+            mainContent,
           ],
-          mainContent,
-        ],
+        ),
       ),
       children: const [],
     );
@@ -824,57 +881,84 @@ class _FiltersCard extends StatelessWidget {
   }
 
   /// Opens the sort options in a bottom sheet. The filter rows stay short.
+  ///
+  /// The sheet stays open after a change, so the user can set the field and
+  /// the direction in one visit. Done, a drag or a tap outside closes it.
   Future<void> _openSortSheet(BuildContext context) {
+    // The sheet keeps its own copy of the values, because this widget does
+    // not rebuild while the sheet is open.
+    var field = sortField;
+    var descending = sortDescending;
     return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (context) {
         final theme = Theme.of(context);
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.s16,
-              0,
-              AppSpace.s16,
-              AppSpace.s16,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Sort tasks', style: theme.textTheme.titleLarge),
-                Gap.h12,
-                Wrap(
-                  spacing: AppSpace.s8,
-                  runSpacing: AppSpace.s8,
-                  children: [
-                    for (final f in AllTasksSortField.values)
-                      ChoiceChip(
-                        label: Text(_sortLabel(f)),
-                        selected: f == sortField,
-                        onSelected: (_) {
-                          Haptics.selection();
-                          onSortFieldChanged(f);
-                          Navigator.of(context).pop();
-                        },
+        return StatefulBuilder(
+          builder: (context, setSheetState) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.s16,
+                0,
+                AppSpace.s16,
+                AppSpace.s16,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Sort tasks', style: theme.textTheme.titleLarge),
+                  Gap.h12,
+                  Wrap(
+                    spacing: AppSpace.s8,
+                    runSpacing: AppSpace.s8,
+                    children: [
+                      for (final f in AllTasksSortField.values)
+                        ChoiceChip(
+                          label: Text(_sortLabel(f)),
+                          selected: f == field,
+                          onSelected: (_) {
+                            if (f == field) return;
+                            Haptics.selection();
+                            onSortFieldChanged(f);
+                            setSheetState(() => field = f);
+                          },
+                        ),
+                    ],
+                  ),
+                  Gap.h16,
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: false,
+                        icon: Icon(Icons.arrow_upward),
+                        label: Text('Ascending'),
                       ),
-                  ],
-                ),
-                Gap.h16,
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Haptics.selection();
-                    onToggleSortDirection();
-                    Navigator.of(context).pop();
-                  },
-                  icon: Icon(
-                    sortDescending ? Icons.arrow_upward : Icons.arrow_downward,
+                      ButtonSegment(
+                        value: true,
+                        icon: Icon(Icons.arrow_downward),
+                        label: Text('Descending'),
+                      ),
+                    ],
+                    selected: {descending},
+                    onSelectionChanged: (s) {
+                      if (s.first == descending) return;
+                      Haptics.selection();
+                      onToggleSortDirection();
+                      setSheetState(() => descending = s.first);
+                    },
                   ),
-                  label: Text(
-                    sortDescending ? 'Sort ascending' : 'Sort descending',
+                  Gap.h16,
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Done'),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );

@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../ui/app_scaffold.dart';
 import '../focus_policy_controller.dart';
+import 'focus_block_copy.dart';
+import 'focus_policy_editor_screen.dart';
 import '../../../app/errors.dart';
 import '../../../ui/components/error_state.dart';
 import '../../../ui/spacing.dart';
@@ -16,19 +18,12 @@ class FocusPoliciesScreen extends ConsumerWidget {
     final policies = ref.watch(focusPolicyListProvider);
 
     return AppScaffold(
-      title: 'Focus Policies',
+      title: 'Focus policies',
       actions: [
         IconButton(
           tooltip: 'Create',
-          onPressed: () async {
-            final created = await ref
-                .read(focusPolicyListProvider.notifier)
-                .createDefault();
-            if (!context.mounted) return;
-            // `closeOnSave=1` makes the editor navigate back to the list after the
-            // first successful save in the "new policy" flow.
-            context.go('/focus/policies/edit/${created.id}?closeOnSave=1');
-          },
+          onPressed: () =>
+              createAndOpenFocusPolicy(context, ref, fromDashboard: false),
           icon: const Icon(Icons.add),
         ),
       ],
@@ -42,10 +37,25 @@ class FocusPoliciesScreen extends ConsumerWidget {
           ),
           data: (items) {
             if (items.isEmpty) {
-              return const Card(
+              return Card(
                 child: Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text('No policies yet. Tap + to create one.'),
+                  padding: const EdgeInsets.all(AppSpace.s16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(FocusBlockCopy.policyExplainer),
+                      const SizedBox(height: AppSpace.s12),
+                      FilledButton.icon(
+                        onPressed: () => createAndOpenFocusPolicy(
+                          context,
+                          ref,
+                          fromDashboard: false,
+                        ),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Create policy'),
+                      ),
+                    ],
+                  ),
                 ),
               );
             }
@@ -55,7 +65,7 @@ class FocusPoliciesScreen extends ConsumerWidget {
                   Card(
                     child: ListTile(
                       title: Text(p.name),
-                      subtitle: Text('${p.allowedApps.length} allowed apps'),
+                      subtitle: Text(FocusBlockCopy.policySubtitle(p)),
                       trailing: IconButton(
                         tooltip: 'Delete',
                         icon: const Icon(Icons.delete_outline),

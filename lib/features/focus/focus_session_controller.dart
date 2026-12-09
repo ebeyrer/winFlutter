@@ -151,12 +151,12 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
       state = AsyncData(session);
       _crewSessionStarted(session);
 
-      // Schedule a local notification when the dumb phone session ends.
+      // Schedule a local notification when the focus session ends.
       final notificationService = ref.read(notificationServiceProvider);
       await notificationService.scheduleFocusSessionComplete(
         notificationId: notificationIdForFocusSession(session.id),
         endsAt: session.plannedEndAt,
-        title: 'Dumb Phone session complete',
+        title: 'Focus session complete',
         body: 'Your focus session has ended. Open the app to continue.',
         route: '/focus',
       );

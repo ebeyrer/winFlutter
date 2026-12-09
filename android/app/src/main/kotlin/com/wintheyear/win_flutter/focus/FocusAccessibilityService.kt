@@ -9,6 +9,12 @@ import org.json.JSONArray
 class FocusAccessibilityService : AccessibilityService() {
   private val prefsName = "focus_engine_prefs"
 
+  // The always-open apps change rarely (new keyboard, new home app).
+  // Calculate them again after this time.
+  private val alwaysAllowedTtlMillis = 60_000L
+  private var alwaysAllowed: Set<String> = emptySet()
+  private var alwaysAllowedAt = 0L
+
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event == null) return
     if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -34,14 +40,23 @@ class FocusAccessibilityService : AccessibilityService() {
 
     val allowedRaw = prefs.getString("allowedAppsJson", "[]") ?: "[]"
     val allowed = parseAllowedPackages(allowedRaw)
-    val isAllowed = allowed.contains(pkg)
-    if (isAllowed) return
+    if (allowed.contains(pkg)) return
+    if (alwaysAllowedPackages().contains(pkg)) return
 
     val i = Intent(this, BlockingActivity::class.java).apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       putExtra("blockedPackage", pkg)
     }
     startActivity(i)
+  }
+
+  private fun alwaysAllowedPackages(): Set<String> {
+    val now = System.currentTimeMillis()
+    if (alwaysAllowed.isEmpty() || now - alwaysAllowedAt > alwaysAllowedTtlMillis) {
+      alwaysAllowed = FocusApps.alwaysAllowedPackages(applicationContext)
+      alwaysAllowedAt = now
+    }
+    return alwaysAllowed
   }
 
   override fun onInterrupt() {

@@ -15,9 +15,14 @@ class TrackerEditorScreen extends ConsumerStatefulWidget {
   const TrackerEditorScreen({
     super.key,
     required this.trackerId,
+    this.returnTo,
   });
 
   final String? trackerId;
+
+  /// The location to go to after a create if no route is below this one.
+  /// Null goes to the tracker list.
+  final String? returnTo;
 
   @override
   ConsumerState<TrackerEditorScreen> createState() =>
@@ -314,8 +319,15 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
             .read(trackersListProvider.notifier)
             .create(name: name, items: items);
         if (!context.mounted) return;
-        context.go('/settings/trackers/edit/${created.id}');
-        ScaffoldMessenger.of(context)
+        // Return the user to the previous screen (the list or Today).
+        // The root messenger shows the snackbar on that screen.
+        final messenger = ScaffoldMessenger.of(context);
+        if (context.canPop()) {
+          context.pop(created);
+        } else {
+          context.go(widget.returnTo ?? '/settings/trackers');
+        }
+        messenger
             .showSnackBar(const SnackBar(content: Text('Tracker created')));
       } else {
         await ref

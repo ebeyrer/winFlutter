@@ -23,7 +23,7 @@ class TrackersScreen extends ConsumerWidget {
       actions: [
         IconButton(
           tooltip: 'Create',
-          onPressed: () => context.go('/settings/trackers/new'),
+          onPressed: () => context.push('/settings/trackers/new'),
           icon: const Icon(Icons.add),
         ),
       ],
@@ -46,7 +46,7 @@ class TrackersScreen extends ConsumerWidget {
                 description:
                     'Track three quick-tally items (emoji + description) right from Today.',
                 ctaLabel: 'Create tracker',
-                onCtaPressed: () => context.go('/settings/trackers/new'),
+                onCtaPressed: () => context.push('/settings/trackers/new'),
               );
             }
 
@@ -93,7 +93,7 @@ class _TrackerTile extends StatelessWidget {
         title: Text(tracker.name),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.go('/settings/trackers/edit/${tracker.id}'),
+        onTap: () => context.push('/settings/trackers/edit/${tracker.id}'),
       ),
     );
   }

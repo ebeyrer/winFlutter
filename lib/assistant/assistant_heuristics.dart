@@ -36,6 +36,33 @@ String? _extractYmd(String s) {
   return match?.group(1);
 }
 
+const _dateWordDays = {'today': 0, 'tomorrow': 1, 'yesterday': -1};
+
+/// The date shift of a leading date word, and the end index of the matched
+/// prefix (with separators such as ":" or ",").
+typedef _LeadingDate = ({int days, int end});
+
+final RegExp _leadingDateRe = RegExp(
+  r'^\s*(?:(?:go to|show|open|switch to)\s+)?(today|tomorrow|yesterday)'
+  r"(?![\w'’])[\s:,.!?]*",
+  caseSensitive: false,
+);
+
+final RegExp _navOnlyPrefixRe = RegExp(
+  r'^\s*(?:go to|show|open|switch to)\s+',
+  caseSensitive: false,
+);
+
+_LeadingDate? _leadingDateWord(String input) {
+  final m = _leadingDateRe.firstMatch(input);
+  if (m == null) return null;
+  final rest = input.substring(m.end).trim();
+  // "go to tomorrow" is valid only as the full command.
+  if (_navOnlyPrefixRe.hasMatch(input) && rest.isNotEmpty) return null;
+  final word = m.group(1)!.toLowerCase();
+  return (days: _dateWordDays[word]!, end: m.end);
+}
+
 AssistantTranslation heuristicTranslate({
   required String transcript,
   required String baseDateYmd,
@@ -45,13 +72,12 @@ AssistantTranslation heuristicTranslate({
 
   final commands = <AssistantCommand>[];
 
-  // Date intent.
-  if (lower.contains('tomorrow')) {
-    commands.add(const DateShiftCommand(days: 1));
-  } else if (lower.contains('yesterday')) {
-    commands.add(const DateShiftCommand(days: -1));
-  } else if (lower.contains('today')) {
-    commands.add(const DateShiftCommand(days: 0));
+  // Date intent. A date word counts only when it is the first word of the
+  // command, or the full command ("go to tomorrow"). A date word inside a
+  // title ("add task prep for tomorrow's call") does not change the date.
+  final leadingDate = _leadingDateWord(raw);
+  if (leadingDate != null) {
+    commands.add(DateShiftCommand(days: leadingDate.days));
   }
 
   final explicitYmd = _extractYmd(lower);
@@ -61,17 +87,9 @@ AssistantTranslation heuristicTranslate({
   }
 
   String stripLeadingDateWord(String input) {
-    var s = input.trimLeft();
-    final l = s.toLowerCase();
-    for (final w in const ['tomorrow', 'yesterday', 'today']) {
-      if (l.startsWith(w)) {
-        s = s.substring(w.length).trimLeft();
-        // Optional separators: ":" or "," after the date word.
-        s = s.replaceFirst(RegExp(r'^[:\,]\s*'), '');
-        return s;
-      }
-    }
-    return s;
+    final lead = _leadingDateWord(input);
+    if (lead == null) return input.trim();
+    return input.substring(lead.end).trim();
   }
 
   // For commands like "tomorrow add task ...", parse the action from the remainder.

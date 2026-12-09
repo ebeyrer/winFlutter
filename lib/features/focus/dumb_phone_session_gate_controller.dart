@@ -78,7 +78,7 @@ class DumbPhoneSessionGateController extends AsyncNotifier<DumbPhoneSessionGateS
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Selfie verification is not supported on web.'),
+            content: Text('Photo check is not supported on web.'),
           ),
         );
       }

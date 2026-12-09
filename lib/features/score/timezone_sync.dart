@@ -9,7 +9,7 @@ import '../../data/social/social_repository.dart';
 
 /// Reads the IANA time zone of this device. Tests override it.
 final deviceTimezoneProvider = Provider<Future<String> Function()>((ref) {
-  return FlutterTimezone.getLocalTimezone;
+  return () async => (await FlutterTimezone.getLocalTimezone()).identifier;
 });
 
 final timezoneSyncProvider = Provider<TimezoneSync>((ref) {
