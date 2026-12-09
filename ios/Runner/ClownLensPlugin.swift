@@ -162,7 +162,7 @@ private struct FaceUniforms {
 private struct SphereInstance {
   /// xyz: the center in world units, w: the radius.
   var centerRadius: SIMD4<Float>
-  /// rgb: the color, w: the frizz amount (0 for a smooth ball).
+  /// rgb: the color, w: 0 for a glossy ball (the nose), 1 for a hair curl.
   var color: SIMD4<Float>
 }
 
@@ -194,6 +194,8 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
   private var topology: ClownFaceTopology?
   private var faceIndices: MTLBuffer?
   private var warp = ClownWarp()
+  /// The wig curls in face-local units. The lens makes them one time.
+  private var wig: [ClownLensMath.Curl] = []
 
   private var pendingCapture: ((Data?) -> Void)?
   private var faceFound: Bool?
@@ -338,11 +340,11 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
       return [Float(p.x), Float(p.y)]
     }
 
-    // 1. The camera image. The front camera view is a mirror image: the
-    // screen x of a camera point is flipped.
+    // 1. The camera image. With the front camera, the display transform of
+    // ARKit already gives a mirror image (like a selfie camera).
     let corners: [SIMD2<Float>] = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
     let bg = corners.map { c in
-      BgVertex(ndc: c, uv: imageUV((1 - c.x) / 2, (1 - c.y) / 2))
+      BgVertex(ndc: c, uv: imageUV((c.x + 1) / 2, (1 - c.y) / 2))
     }
     enc.setRenderPipelineState(bgPipeline)
     enc.setDepthStencilState(noDepth)
@@ -391,6 +393,7 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
     if topology == nil || topology?.meshVertexCount != vertices.count {
       let triangles = geometry.triangleIndices.map { Int($0) }
       topology = ClownFaceTopology(vertices: vertices, triangles: triangles)
+      wig = []
       if let t = topology {
         faceIndices = device.makeBuffer(
           bytes: t.indices, length: t.indices.count * MemoryLayout<UInt16>.stride)
@@ -403,7 +406,6 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
       for: .portrait, viewportSize: size, zNear: 0.001, zFar: 100)
     let viewMatrix = camera.viewMatrix(for: .portrait)
     let mvp = projection * viewMatrix * anchor.transform
-    let mirror = simd_float4x4(diagonal: [-1, 1, 1, 1])
 
     let landmarks = ClownLandmarks(vertices: vertices, topology: t)
     let jawOpen = anchor.blendShapes[.jawOpen]?.floatValue ?? 0
@@ -420,7 +422,7 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
       let ndc = SIMD2<Float>(original.x, original.y) / max(original.w, 1e-6)
       let uv = imageUV((ndc.x + 1) / 2, (1 - ndc.y) / 2)
       let q = ClownLensMath.deform(p, landmarks: landmarks, warp: warp)
-      let clip = mirror * (mvp * SIMD4<Float>(q, 1))
+      let clip = mvp * SIMD4<Float>(q, 1)
       out.append(
         FaceVertex(
           clip: clip, uv: uv, extra: [t.edgeWeight[i], t.hole[i]], local: SIMD4<Float>(q, 1)))
@@ -454,31 +456,28 @@ final class ClownLensRenderer: NSObject, MTKViewDelegate, ARSessionDelegate {
     spheres.append(
       SphereInstance(
         centerRadius: SIMD4<Float>(world(nose), noseRadius), color: [0.88, 0.03, 0.05, 0]))
-    for (anchorIndex, sign) in [(t.templeA, Float(-1)), (t.templeB, Float(1))] {
-      let base = vertices[anchorIndex]
-      for puff in ClownLensMath.sidePuffs {
-        let offset = SIMD3<Float>(puff.offset.x * sign, puff.offset.y, puff.offset.z)
-        spheres.append(
-          SphereInstance(
-            centerRadius: SIMD4<Float>(world(base + offset), puff.radius),
-            color: SIMD4<Float>(puff.color, 1)))
-      }
+    if wig.isEmpty {
+      wig = ClownLensMath.wigCurls(
+        temple: vertices[t.templeA], temple: vertices[t.templeB], top: vertices[t.top])
     }
-    for puff in ClownLensMath.topPuffs {
+    for curl in wig {
       spheres.append(
         SphereInstance(
-          centerRadius: SIMD4<Float>(world(vertices[t.top] + puff.offset), puff.radius),
-          color: SIMD4<Float>(puff.color, 1)))
+          centerRadius: SIMD4<Float>(world(curl.center), curl.radius),
+          color: SIMD4<Float>(curl.color, 1)))
     }
 
     var sphereUniforms = SphereUniforms(
-      viewProjection: mirror * projection * viewMatrix, view: viewMatrix,
+      viewProjection: projection * viewMatrix, view: viewMatrix,
       params: [brightness, 0, 0, 0])
     enc.setRenderPipelineState(spherePipeline)
     enc.setDepthStencilState(depth)
     enc.setVertexBuffer(sphereVertices, offset: 0, index: 0)
-    enc.setVertexBytes(
-      spheres, length: spheres.count * MemoryLayout<SphereInstance>.stride, index: 1)
+    guard
+      let instances = device.makeBuffer(
+        bytes: spheres, length: spheres.count * MemoryLayout<SphereInstance>.stride)
+    else { return }
+    enc.setVertexBuffer(instances, offset: 0, index: 1)
     enc.setVertexBytes(&sphereUniforms, length: MemoryLayout<SphereUniforms>.stride, index: 2)
     enc.setFragmentBytes(&sphereUniforms, length: MemoryLayout<SphereUniforms>.stride, index: 2)
     enc.drawIndexedPrimitives(
@@ -680,7 +679,6 @@ enum ClownLensShaders {
       float3 normal;
       float3 color;
       float frizz;
-      float3 unit;
     };
 
     vertex SphereOut sphereVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
@@ -695,24 +693,21 @@ enum ClownLensShaders {
       o.normal = (u.view * float4(n, 0.0)).xyz;
       o.color = s.color.rgb;
       o.frizz = s.color.a;
-      o.unit = n;
       return o;
     }
 
     fragment float4 sphereFragment(SphereOut in [[stage_in]],
                                    constant SphereUniforms& u [[buffer(2)]]) {
       float3 n = normalize(in.normal);
-      // Frizzy hair: a bumpy normal.
-      float3 k = in.unit * 55.0;
-      float3 bump = float3(sin(k.y + 3.0 * k.z), sin(k.z + 2.0 * k.x), sin(k.x + 2.5 * k.y));
-      n = normalize(n + 0.35 * in.frizz * bump);
       float3 l = normalize(float3(-0.35, 0.6, 0.75));
-      float diffuse = max(dot(n, l), 0.0);
+      // Wrap light for the hair, so the curls look soft.
+      float wrap = mix(0.0, 0.45, in.frizz);
+      float diffuse = saturate((dot(n, l) + wrap) / (1.0 + wrap));
       float3 h = normalize(l + float3(0.0, 0.0, 1.0));
-      float shine = mix(60.0, 12.0, in.frizz);
-      float spec = pow(max(dot(n, h), 0.0), shine) * mix(0.75, 0.18, in.frizz);
-      float rim = pow(1.0 - saturate(n.z), 2.0) * 0.12;
-      float3 c = in.color * (0.32 + 0.78 * diffuse) * u.params.x + spec + rim;
+      float shine = mix(70.0, 18.0, in.frizz);
+      float spec = pow(max(dot(n, h), 0.0), shine) * mix(0.8, 0.12, in.frizz);
+      float rim = pow(1.0 - saturate(n.z), 2.0) * mix(0.12, 0.05, in.frizz);
+      float3 c = in.color * (0.30 + 0.80 * diffuse) * u.params.x + spec + rim;
       return float4(saturate(c), 1.0);
     }
     """

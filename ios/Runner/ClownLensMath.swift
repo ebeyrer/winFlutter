@@ -234,34 +234,64 @@ enum ClownLensMath {
     return q
   }
 
-  /// One sphere of the wig: an offset from an anchor vertex (meters, face
-  /// local), a radius and a color.
-  struct Puff {
-    let offset: SIMD3<Float>
+  /// One curl of the wig, in face-local units.
+  struct Curl {
+    let center: SIMD3<Float>
     let radius: Float
+    /// The color, with the shadow of the cloud already in it.
     let color: SIMD3<Float>
   }
 
-  static let orange = SIMD3<Float>(1.0, 0.42, 0.04)
-  static let deepOrange = SIMD3<Float>(0.93, 0.24, 0.04)
-  static let lightOrange = SIMD3<Float>(1.0, 0.58, 0.1)
-
-  /// The side puffs of the wig. The x value points away from the face. The
-  /// caller multiplies x by the side sign.
-  static let sidePuffs: [Puff] = [
-    Puff(offset: [0.012, 0.014, -0.018], radius: 0.027, color: orange),
-    Puff(offset: [0.026, -0.010, -0.028], radius: 0.029, color: deepOrange),
-    Puff(offset: [0.008, 0.040, -0.022], radius: 0.023, color: lightOrange),
-    Puff(offset: [0.030, 0.026, -0.038], radius: 0.027, color: orange),
-    Puff(offset: [0.018, -0.038, -0.032], radius: 0.025, color: lightOrange),
-    Puff(offset: [0.038, 0.004, -0.050], radius: 0.028, color: deepOrange),
-    Puff(offset: [0.004, -0.022, -0.014], radius: 0.020, color: orange),
+  static let wigColors: [SIMD3<Float>] = [
+    [1.0, 0.42, 0.04], [0.93, 0.26, 0.04], [1.0, 0.56, 0.10], [0.98, 0.34, 0.06],
   ]
 
-  /// The small tuft at the top of the head (a bald clown with a tuft).
-  static let topPuffs: [Puff] = [
-    Puff(offset: [0.000, 0.014, -0.012], radius: 0.013, color: orange),
-    Puff(offset: [-0.013, 0.020, -0.016], radius: 0.011, color: lightOrange),
-    Puff(offset: [0.013, 0.022, -0.014], radius: 0.011, color: deepOrange),
-  ]
+  /// Builds a curly clown wig: a dense cloud of small curls over each ear and
+  /// a small tuft on top. The curls near the middle of a cloud are darker, so
+  /// the cloud looks soft and deep.
+  ///
+  /// The output does not change from one call to the next (a fixed seed).
+  static func wigCurls(temple a: SIMD3<Float>, temple b: SIMD3<Float>, top: SIMD3<Float>)
+    -> [Curl]
+  {
+    var seed: UInt64 = 0x5EED_C10E
+    func random() -> Float {
+      seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+      return Float(seed >> 40) / Float(1 << 24)
+    }
+
+    var curls: [Curl] = []
+    func cloud(center: SIMD3<Float>, radii: SIMD3<Float>, count: Int, keep: (SIMD3<Float>) -> Bool) {
+      var made = 0
+      var tries = 0
+      while made < count && tries < count * 20 {
+        tries += 1
+        let d = SIMD3<Float>(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1)
+        let len = simd_length(d)
+        guard len > 0.05, len <= 1 else { continue }
+        // Push most curls to the outside of the cloud, so it looks full.
+        let r = 0.55 + 0.45 * pow(random(), 0.5)
+        let unit = d / len
+        let p = center + unit * radii * r
+        guard keep(p) else { continue }
+        let shadow = 0.45 + 0.55 * r
+        let base = wigColors[Int(random() * Float(wigColors.count)) % wigColors.count]
+        curls.append(Curl(center: p, radius: 0.0065 + 0.0045 * random(), color: base * shadow))
+        made += 1
+      }
+    }
+
+    for t in [a, b] {
+      let side: Float = t.x < 0 ? -1 : 1
+      let center = t + SIMD3<Float>(side * 0.030, -0.012, -0.040)
+      cloud(center: center, radii: [0.038, 0.055, 0.050], count: 170) { p in
+        // Keep the curls off the face.
+        side * (p.x - t.x) > -0.004
+      }
+    }
+    cloud(center: top + SIMD3<Float>(0, 0.016, -0.018), radii: [0.026, 0.016, 0.020], count: 45) {
+      _ in true
+    }
+    return curls
+  }
 }
