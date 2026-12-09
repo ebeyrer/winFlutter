@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/spacing.dart';
+import '../../../ui/components/root_close_button.dart';
 
 /// The screen where the user claims a username.
 ///
@@ -128,7 +129,10 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Choose a username')),
+      appBar: AppBar(
+        leading: rootCloseButton(context),
+        title: const Text('Choose a username'),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.s16),

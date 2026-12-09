@@ -6,6 +6,7 @@ import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import 'alert_detail_screen.dart';
 import '../../../ui/spacing.dart';
+import '../../../ui/components/root_close_button.dart';
 
 /// The list of alerts, in two tabs: mine and from my friends.
 class AlertsScreen extends ConsumerWidget {
@@ -54,6 +55,7 @@ class AlertsScreen extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
+          leading: rootCloseButton(context),
           title: const Text('Alerts'),
           bottom: const TabBar(
             tabs: [Tab(text: 'Mine'), Tab(text: 'Friends')],

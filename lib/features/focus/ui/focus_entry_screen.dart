@@ -24,7 +24,8 @@ class FocusEntryScreen extends ConsumerWidget {
     return perms.when(
       loading: () => const AppScaffold(
         title: 'Dumb Phone Mode',
-        children: [Center(child: CircularProgressIndicator())],
+        body: Center(child: CircularProgressIndicator()),
+        children: [],
       ),
       error: (e, _) => AppScaffold(
         title: 'Dumb Phone Mode',
