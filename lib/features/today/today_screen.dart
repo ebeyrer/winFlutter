@@ -26,7 +26,17 @@ import '../../ui/components/section_header.dart';
 import '../../ui/components/task_details_sheet.dart';
 import '../../ui/haptics.dart';
 import '../../ui/spacing.dart';
+import '../../domain/focus/focus_policy.dart';
+import '../../domain/focus/focus_session.dart';
+import '../../platform/restriction_engine/restriction_engine.dart'
+    show NoBlockedAppsSelectedException;
+import '../focus/dumb_phone_session_gate_controller.dart';
+import '../focus/focus_policy_controller.dart';
+import '../focus/focus_session_controller.dart';
 import '../focus/focus_ticker_provider.dart';
+import '../focus/task_unlock/active_session_task_unlock_controller.dart';
+import '../focus/ui/choose_blocked_apps_dialog.dart';
+import '../focus/ui/focus_block_copy.dart';
 import '../../app/theme.dart'
     show AppTokens, kMotionCurve, kMotionShort, sharedPreferencesProvider;
 import '../score/day_score.dart' show DayState;
@@ -40,7 +50,6 @@ import 'reflection_field_sync.dart';
 import 'today_controller.dart';
 import 'today_models.dart';
 import 'today_date_label.dart';
-import 'today_timebox_controller.dart';
 import 'widgets/starter_step_editor_sheet.dart';
 import 'widgets/today_trackers_card.dart';
 
@@ -72,8 +81,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   Future<List<TodayTask>>? _rolloverYesterdayIncompleteFuture;
   bool _rolloverInFlight = false;
 
-  /// True while the screen checks for a timer that the Focus tab asked for.
-  bool _autoStartInFlight = false;
+  /// True while a focus session start from this screen is in progress.
+  bool _sessionStartInFlight = false;
   final _quickAddController = TextEditingController();
   final _quickAddFocus = FocusNode();
   var _quickAddType = TodayTaskType.mustWin;
@@ -498,7 +507,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
     final today = ref.watch(todayControllerProvider(ymd));
     final controller = ref.read(todayControllerProvider(ymd).notifier);
-    final activeTimebox = ref.watch(todayTimeboxControllerProvider(ymd));
+    final activeSessionAsync = ref.watch(activeFocusSessionProvider);
+    final activeSession = activeSessionAsync.valueOrNull;
+    final hasActiveSession = activeSession != null && activeSession.isActive;
     final env = ref.watch(envProvider);
     final supabaseState = ref.watch(supabaseProvider);
     final assistantClient = AssistantClient(
@@ -537,44 +548,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           break;
         }
       }
-    }
-
-    TodayTask? timeboxTask;
-    if (activeTimebox?.taskId != null) {
-      for (final t in today.tasks) {
-        if (t.id == activeTimebox!.taskId) {
-          timeboxTask = t;
-          break;
-        }
-      }
-    }
-    // Show the timer each time it runs. Before, the card showed only during
-    // an app-blocking session, so a timer from this card stayed hidden.
-    final showActiveTimer = activeTimebox != null;
-
-    // The Focus tab can ask for a 25-minute timer when a session starts.
-    // Start it when this card has a task for it and no timer runs. The
-    // request stays in prefs until a start uses it, so a check is cheap.
-    if (today.focusModeEnabled &&
-        focusTask != null &&
-        activeTimebox == null &&
-        !_autoStartInFlight) {
-      _autoStartInFlight = true;
-      final taskId = focusTask.id;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        bool started = false;
-        try {
-          started = await ref
-              .read(todayTimeboxControllerProvider(ymd).notifier)
-              .maybeConsumePendingAutoStart25m(focusTaskId: taskId);
-        } finally {
-          _autoStartInFlight = false;
-        }
-        if (!mounted || !started) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('25-minute timer started')),
-        );
-      });
     }
 
     final dashboardOrder = ref.watch(dashboardLayoutControllerProvider);
@@ -712,8 +685,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         case DashboardSectionId.focus:
           // With no Must-Wins, this card has nothing to offer, and the
           // Must-Wins empty state already asks for one. Keep the card while
-          // a timer runs, and in customize mode so the user can move it.
-          if (mustWins.isEmpty && activeTimebox == null && !editing) {
+          // a focus session runs, and in customize mode so the user can
+          // move it.
+          if (mustWins.isEmpty && !hasActiveSession && !editing) {
             return SizedBox.shrink(key: sectionKey);
           }
           return wrap(
@@ -740,12 +714,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     ],
                   ),
                 ),
-                // Active timer (when running)
-                if (showActiveTimer) ...[
-                  _ActiveFocusTimerCard(
-                    ymd: ymd,
-                    timer: activeTimebox,
-                    taskTitle: timeboxTask?.title,
+                // The app-blocking focus session (when one runs). This is
+                // the same session as the Focus tab, not a separate timer.
+                if (hasActiveSession) ...[
+                  _ActiveFocusSessionCard(
+                    session: activeSession,
+                    taskTitle: focusTask?.title,
                   ),
                   Gap.h12,
                 ],
@@ -823,27 +797,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       );
                       if (saved == true && context.mounted) return;
                     },
-                    onStartTimeboxMinutes: (minutes) async {
-                      final task = focusTask;
-                      if (task == null) return;
-                      final timeboxController = ref.read(
-                        todayTimeboxControllerProvider(ymd).notifier,
-                      );
-                      final ok = await timeboxController.startFocus(
-                        taskId: task.id,
-                        minutes: minutes,
-                      );
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            ok
-                                ? 'Timer started ($minutes min)'
-                                : 'Timer already running',
-                          ),
-                        ),
-                      );
-                    },
+                    onStartSessionMinutes: hasActiveSession ||
+                            activeSessionAsync.isLoading
+                        ? null
+                        : (minutes) => _startFocusSession(context, minutes),
                     onImStuck: focusTask == null
                         ? null
                         : () {
@@ -1657,6 +1614,89 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     }
   }
 
+  /// Starts the app-blocking focus session (the same one as the Focus tab)
+  /// for [minutes], with the first block list and its default friction.
+  Future<void> _startFocusSession(BuildContext context, int minutes) async {
+    if (_sessionStartInFlight) return;
+    _sessionStartInFlight = true;
+    try {
+      final messenger = ScaffoldMessenger.of(context);
+      final List<FocusPolicy> policies;
+      try {
+        policies = await ref.read(focusPolicyListProvider.future);
+      } catch (_) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not load your block list.')),
+        );
+        return;
+      }
+      if (!context.mounted) return;
+      if (policies.isEmpty) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Choose which apps to block on the Focus tab first.'),
+          ),
+        );
+        context.go('/focus');
+        return;
+      }
+      final policy = policies.first;
+      final endsAt = DateTime.now().add(Duration(minutes: minutes));
+
+      final ok = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text('Start a $minutes-minute focus session?'),
+              content: Text(
+                '${FocusBlockCopy.whatIsBlocked} Block list: ${policy.name}. '
+                'The block stays on until ${DateFormat.jm().format(endsAt)}. '
+                'To end early, use the Focus tab.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  child: const Text('Start'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+      if (!ok || !context.mounted) return;
+
+      final started = await ref
+          .read(dumbPhoneSessionGateControllerProvider.notifier)
+          .startSession(
+            context: context,
+            policyId: policy.id,
+            duration: Duration(minutes: minutes),
+          );
+      if (!context.mounted) return;
+      if (!started) {
+        final error = ref.read(focusStartErrorProvider);
+        if (error is NoBlockedAppsSelectedException) {
+          await showChooseBlockedAppsDialog(context, ref);
+        } else {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Could not start the focus session.')),
+          );
+        }
+        return;
+      }
+      // A session from here has no task-unlock rule, like a Focus tab
+      // session with the "0" preset.
+      await ref.read(activeSessionTaskUnlockControllerProvider.notifier).clear();
+      messenger.showSnackBar(
+        SnackBar(content: Text('Focus session started ($minutes min)')),
+      );
+    } finally {
+      _sessionStartInFlight = false;
+    }
+  }
+
   Future<String?> _pickFocusTask(
     BuildContext context,
     List<TodayTask> mustWins,
@@ -2350,7 +2390,7 @@ class _FocusActionLane extends ConsumerWidget {
     required this.onSwitchTask,
     required this.onExitFocus,
     required this.onEditStarterStep,
-    required this.onStartTimeboxMinutes,
+    required this.onStartSessionMinutes,
     required this.onImStuck,
   });
 
@@ -2363,7 +2403,8 @@ class _FocusActionLane extends ConsumerWidget {
   final Future<void> Function() onExitFocus;
   final Future<void> Function(String taskId, String taskTitle)
       onEditStarterStep;
-  final void Function(int minutes) onStartTimeboxMinutes;
+  /// Starts the app-blocking focus session. Null while one runs.
+  final void Function(int minutes)? onStartSessionMinutes;
   final VoidCallback? onImStuck;
 
   @override
@@ -2476,39 +2517,41 @@ class _FocusActionLane extends ConsumerWidget {
           ),
         ),
         Gap.h12,
-        // Action lane: one row of timer presets, then one row of
-        // secondary actions. Equal widths keep both rows even on all
-        // screen sizes (no 1 + 4 + 2 + 1 wrap).
-        Text(
-          'Start a timer (minutes)',
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+        // Action lane: one row of focus-session lengths (hidden while a
+        // session runs, since the card above shows it), then one row of
+        // secondary actions. Equal widths keep both rows even.
+        if (onStartSessionMinutes != null) ...[
+          Text(
+            'Start a focus session (minutes, blocks apps)',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
-        Gap.h8,
-        Row(
-          children: [
-            for (final (i, m) in const [2, 10, 15, 25, 45].indexed) ...[
-              if (i > 0) Gap.w8,
-              Expanded(
-                // The 2-minute starter is the lowest-effort way to begin,
-                // so it is the primary button.
-                child: i == 0
-                    ? FilledButton(
-                        style: _kTimerPresetStyle,
-                        onPressed: () => onStartTimeboxMinutes(m),
-                        child: Text('$m'),
-                      )
-                    : OutlinedButton(
-                        style: _kTimerPresetStyle,
-                        onPressed: () => onStartTimeboxMinutes(m),
-                        child: Text('$m'),
-                      ),
-              ),
+          Gap.h8,
+          Row(
+            children: [
+              for (final (i, m) in const [15, 25, 45, 60].indexed) ...[
+                if (i > 0) Gap.w8,
+                Expanded(
+                  // 25 minutes is the usual session, so it is the primary
+                  // button.
+                  child: m == 25
+                      ? FilledButton(
+                          style: _kTimerPresetStyle,
+                          onPressed: () => onStartSessionMinutes!(m),
+                          child: Text('$m'),
+                        )
+                      : OutlinedButton(
+                          style: _kTimerPresetStyle,
+                          onPressed: () => onStartSessionMinutes!(m),
+                          child: Text('$m'),
+                        ),
+                ),
+              ],
             ],
-          ],
-        ),
-        Gap.h8,
+          ),
+          Gap.h8,
+        ],
         Row(
           children: [
             Expanded(
@@ -2577,53 +2620,50 @@ class _FocusLaneAction extends StatelessWidget {
   }
 }
 
-class _ActiveFocusTimerCard extends ConsumerStatefulWidget {
-  const _ActiveFocusTimerCard({
-    required this.ymd,
-    required this.timer,
+/// Shows the running app-blocking focus session: time left, the task, and
+/// a link to the Focus tab, where the session can end early (with its
+/// friction rules).
+class _ActiveFocusSessionCard extends ConsumerStatefulWidget {
+  const _ActiveFocusSessionCard({
+    required this.session,
     this.taskTitle,
   });
 
-  final String ymd;
-  final ActiveTodayTimer timer;
+  final FocusSession session;
   final String? taskTitle;
 
   @override
-  ConsumerState<_ActiveFocusTimerCard> createState() =>
-      _ActiveFocusTimerCardState();
+  ConsumerState<_ActiveFocusSessionCard> createState() =>
+      _ActiveFocusSessionCardState();
 }
 
-class _ActiveFocusTimerCardState extends ConsumerState<_ActiveFocusTimerCard> {
-  int? _didScheduleReconcileForStartedAtMs;
+class _ActiveFocusSessionCardState
+    extends ConsumerState<_ActiveFocusSessionCard> {
+  String? _didReconcileForSessionId;
 
   @override
   Widget build(BuildContext context) {
+    final session = widget.session;
     final now = ref.watch(nowTickerProvider).valueOrNull ?? DateTime.now();
-    final remainingRaw = widget.timer.endsAt.difference(now);
+    final remainingRaw = session.plannedEndAt.difference(now);
     final remaining = remainingRaw.isNegative ? Duration.zero : remainingRaw;
-    final totalSeconds = widget.timer.durationMinutes * 60;
-    final elapsedSeconds = now.difference(widget.timer.startedAt).inSeconds;
+    final totalSeconds =
+        session.plannedEndAt.difference(session.startedAt).inSeconds;
+    final elapsedSeconds = now.difference(session.startedAt).inSeconds;
     final progress = totalSeconds > 0
         ? (elapsedSeconds / totalSeconds).clamp(0.0, 1.0)
         : 0.0;
 
-    if (remaining == Duration.zero &&
-        _didScheduleReconcileForStartedAtMs != widget.timer.startedAtMs) {
-      _didScheduleReconcileForStartedAtMs = widget.timer.startedAtMs;
+    // End the session when its time is up, as the Focus tab does.
+    if (remaining == Duration.zero && _didReconcileForSessionId != session.id) {
+      _didReconcileForSessionId = session.id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref
-            .read(todayTimeboxControllerProvider(widget.ymd).notifier)
-            .reconcileExpiredNow();
+        ref.read(activeFocusSessionProvider.notifier).reconcileIfExpired();
       });
     }
 
-    final timeboxController =
-        ref.read(todayTimeboxControllerProvider(widget.ymd).notifier);
-    final isBreak = widget.timer.kind == TodayTimerKind.break_;
-
     final theme = Theme.of(context);
     final title = (widget.taskTitle ?? '').trim();
-    final mmss = _formatMmss(remaining);
 
     return Container(
       width: double.infinity,
@@ -2638,21 +2678,18 @@ class _ActiveFocusTimerCardState extends ConsumerState<_ActiveFocusTimerCard> {
         children: [
           Row(
             children: [
-              Icon(
-                isBreak ? Icons.coffee_outlined : Icons.timer,
-                color: theme.colorScheme.primary,
-              ),
+              Icon(Icons.lock_outline, color: theme.colorScheme.primary),
               Gap.w8,
               Expanded(
                 child: Text(
-                  isBreak ? 'Break' : 'Timer',
+                  'Focus session',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               Text(
-                '${widget.timer.durationMinutes} min',
+                'Apps blocked',
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -2660,7 +2697,7 @@ class _ActiveFocusTimerCardState extends ConsumerState<_ActiveFocusTimerCard> {
           Gap.h8,
           Center(
             child: Text(
-              mmss,
+              _formatRemaining(remaining),
               style: theme.textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -2680,26 +2717,19 @@ class _ActiveFocusTimerCardState extends ConsumerState<_ActiveFocusTimerCard> {
           Gap.h8,
           LinearProgressIndicator(value: progress),
           Gap.h8,
-          Text(
-            'Ends at ${DateFormat.jm().format(widget.timer.endsAt)}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          Gap.h12,
-          Wrap(
-            spacing: AppSpace.s8,
-            runSpacing: AppSpace.s8,
+          Row(
             children: [
-              OutlinedButton.icon(
-                onPressed: () => timeboxController.addMinutes(5),
-                icon: const Icon(Icons.add),
-                label: const Text('5 min'),
+              Expanded(
+                child: Text(
+                  'Ends at ${DateFormat.jm().format(session.plannedEndAt)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
-              OutlinedButton.icon(
-                onPressed: () => timeboxController.endEarly(),
-                icon: const Icon(Icons.stop),
-                label: const Text('Stop'),
+              TextButton(
+                onPressed: () => context.go('/focus'),
+                child: const Text('Open Focus'),
               ),
             ],
           ),
@@ -2708,10 +2738,13 @@ class _ActiveFocusTimerCardState extends ConsumerState<_ActiveFocusTimerCard> {
     );
   }
 
-  static String _formatMmss(Duration d) {
-    final total = d.inSeconds.clamp(0, 24 * 60 * 60);
-    final m = total ~/ 60;
+  static String _formatRemaining(Duration d) {
+    final total = d.inSeconds.clamp(0, 48 * 60 * 60);
+    final h = total ~/ 3600;
+    final m = (total % 3600) ~/ 60;
     final s = total % 60;
-    return '$m:${s.toString().padLeft(2, '0')}';
+    final ss = s.toString().padLeft(2, '0');
+    if (h > 0) return '$h:${m.toString().padLeft(2, '0')}:$ss';
+    return '$m:$ss';
   }
 }
