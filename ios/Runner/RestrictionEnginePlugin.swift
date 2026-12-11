@@ -1,4 +1,8 @@
 import Flutter
+import WidgetKit
+#if canImport(ActivityKit)
+import ActivityKit
+#endif
 import UIKit
 
 // Screen Time frameworks are iOS 16+. We compile-guard to keep older targets building.
@@ -170,6 +174,7 @@ extension RestrictionEnginePlugin: FlutterPlugin {
 
     if !isSessionActive && topTaskTitle == nil && sessionEndsAtMillis == nil {
       ShieldTaskData.clear()
+      FocusSessionSurfaces.update(endsAt: nil, taskTitle: nil)
       result(nil)
       return
     }
@@ -180,6 +185,14 @@ extension RestrictionEnginePlugin: FlutterPlugin {
       isSessionActive: isSessionActive
     )
     data.save()
+
+    let endsAt = sessionEndsAtMillis.map {
+      Date(timeIntervalSince1970: TimeInterval($0) / 1000)
+    }
+    FocusSessionSurfaces.update(
+      endsAt: isSessionActive ? endsAt : nil,
+      taskTitle: topTaskTitle
+    )
     result(nil)
   }
 
@@ -321,3 +334,63 @@ extension RestrictionEnginePlugin: FlutterPlugin {
 }
 
 
+
+// MARK: - Home screen widget and Live Activity
+
+/// Keeps the focus-session widget and Live Activity in step with the
+/// session. The shield sync above is the one place that hears about every
+/// start and end, so it calls this.
+enum FocusSessionSurfaces {
+  static func update(endsAt: Date?, taskTitle: String?) {
+    WidgetCenter.shared.reloadAllTimelines()
+#if canImport(ActivityKit)
+    if #available(iOS 16.2, *) {
+      Task { await updateLiveActivity(endsAt: endsAt, taskTitle: taskTitle) }
+    }
+#endif
+  }
+
+#if canImport(ActivityKit)
+  @available(iOS 16.2, *)
+  private static func updateLiveActivity(endsAt: Date?, taskTitle: String?) async {
+    let running = Activity<FocusSessionAttributes>.activities
+
+    guard let endsAt, endsAt > Date() else {
+      for activity in running {
+        await activity.end(nil, dismissalPolicy: .immediate)
+      }
+      return
+    }
+
+    if let current = running.first {
+      // Same session (for example, a new top task): keep its start time.
+      let state = FocusSessionAttributes.ContentState(
+        startedAt: current.content.state.startedAt,
+        endsAt: endsAt,
+        taskTitle: taskTitle
+      )
+      await current.update(ActivityContent(state: state, staleDate: endsAt))
+      for extra in running.dropFirst() {
+        await extra.end(nil, dismissalPolicy: .immediate)
+      }
+      return
+    }
+
+    guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+    let state = FocusSessionAttributes.ContentState(
+      startedAt: Date(),
+      endsAt: endsAt,
+      taskTitle: taskTitle
+    )
+    do {
+      _ = try Activity.request(
+        attributes: FocusSessionAttributes(),
+        content: ActivityContent(state: state, staleDate: endsAt),
+        pushType: nil
+      )
+    } catch {
+      // Live Activities are optional. The session runs without one.
+    }
+  }
+#endif
+}

@@ -13,7 +13,6 @@ import '../../../domain/focus/focus_session.dart';
 import '../../../domain/focus/focus_policy.dart';
 import '../../../domain/focus/focus_friction.dart';
 import '../../../app/theme.dart';
-import '../../../app/user_settings.dart';
 import '../../../platform/restriction_engine/restriction_engine.dart'
     show NoBlockedAppsSelectedException;
 import '../../../ui/app_scaffold.dart';
@@ -21,7 +20,6 @@ import '../../../ui/spacing.dart';
 import '../../../ui/components/w_drop_celebration_overlay.dart';
 import '../../today/today_controller.dart';
 import '../../today/today_models.dart';
-import '../../today/today_timebox_controller.dart';
 import '../dumb_phone_session_gate_controller.dart';
 import '../focus_policy_controller.dart';
 import 'focus_policy_editor_screen.dart';
@@ -568,7 +566,6 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
   Widget build(BuildContext context) {
     final policies = widget.policies;
     final startState = ref.watch(activeFocusSessionProvider);
-    final settings = ref.watch(userSettingsControllerProvider);
     final gateAsync = ref.watch(dumbPhoneSessionGateControllerProvider);
     final gate = gateAsync.valueOrNull;
     final requireSelfieToEndEarly = gate?.requireSelfieToEndEarly == true;
@@ -765,18 +762,9 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
         ],
         const CrewRow(),
         Gap.h8,
-        // These two settings were in Settings before. They write the same
-        // stored values as before.
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          title: const Text('Start a 25-minute timer'),
-          subtitle: const Text('Starts a timer on Today with each session'),
-          value: settings.dumbPhoneAutoStart25mTimebox,
-          onChanged: (v) => ref
-              .read(userSettingsControllerProvider.notifier)
-              .setDumbPhoneAutoStart25mTimebox(v),
-        ),
+        // This setting was in Settings before. It writes the same stored
+        // value as before. (Today shows this session itself, so there is
+        // no separate 25-minute timer to start any more.)
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
           dense: true,
@@ -895,11 +883,6 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                         await ref
                             .read(todayControllerProvider(ymd).notifier)
                             .enableFocusModeAndSelectDefaultTask();
-                        if (settings.dumbPhoneAutoStart25mTimebox) {
-                          await ref
-                              .read(todayTimeboxControllerProvider(ymd).notifier)
-                              .queuePendingAutoStart25m();
-                        }
                         if (!context.mounted) return;
                         context.go('/today?ymd=$ymd');
                       },

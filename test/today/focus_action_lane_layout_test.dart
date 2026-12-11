@@ -9,7 +9,7 @@ import 'package:win_flutter/app/theme.dart';
 import 'package:win_flutter/features/today/today_models.dart';
 
 /// The focus lane on Today must keep its buttons in even rows: one row of
-/// timer presets and one row of three secondary actions. Before this, the
+/// focus-session lengths and one row of three secondary actions. Before this, the
 /// buttons wrapped as 1 + 4 + 2 + 1 on a small phone.
 void main() {
   for (final textScale in const [1.0, 1.3]) {
@@ -71,9 +71,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      // All five timer presets sit on one row.
+      // All four focus-session lengths sit on one row.
       final presetYs = <double>{
-        for (final m in const ['2', '10', '15', '25', '45'])
+        for (final m in const ['15', '25', '45', '60'])
           tester.getCenter(find.text(m).last).dy,
       };
       expect(presetYs, hasLength(1));
