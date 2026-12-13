@@ -1,0 +1,33 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import { expiredPhotoBatches, PHOTO_BUCKET } from "./plan.ts";
+
+Deno.test("the bucket is clown-photos", () => {
+  assertEquals(PHOTO_BUCKET, "clown-photos");
+});
+
+Deno.test("rows with no path are skipped", () => {
+  assertEquals(
+    expiredPhotoBatches([{ id: "a", photo_path: null }, { id: "b", photo_path: "" }]),
+    [],
+  );
+});
+
+Deno.test("one batch for a few rows; a shared path is removed once", () => {
+  assertEquals(
+    expiredPhotoBatches([
+      { id: "a", photo_path: "u/s1.png" },
+      { id: "b", photo_path: "u/s2.png" },
+      { id: "c", photo_path: "u/s1.png" },
+    ]),
+    [{ alertIds: ["a", "b", "c"], paths: ["u/s1.png", "u/s2.png"] }],
+  );
+});
+
+Deno.test("batches split at the size", () => {
+  const rows = [1, 2, 3, 4, 5].map((n) => ({ id: `a${n}`, photo_path: `u/s${n}.png` }));
+  assertEquals(expiredPhotoBatches(rows, 2), [
+    { alertIds: ["a1", "a2"], paths: ["u/s1.png", "u/s2.png"] },
+    { alertIds: ["a3", "a4"], paths: ["u/s3.png", "u/s4.png"] },
+    { alertIds: ["a5"], paths: ["u/s5.png"] },
+  ]);
+});

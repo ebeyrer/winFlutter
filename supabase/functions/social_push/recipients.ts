@@ -7,6 +7,8 @@ export type DeviceRow = {
   id: string;
   user_id: string;
   push_token: string;
+  /// R1: 'development', 'production' or null (unknown).
+  apns_environment?: string | null;
   last_seen_at?: string | null;
   updated_at?: string | null;
   created_at?: string | null;
@@ -71,4 +73,18 @@ export function currentDevices(
     result.push(d);
   }
   return result;
+}
+
+/// R14 level 3: the crew plus all accepted friends of the owner, with no
+/// duplicates and no owner. Levels 1 and 2 go to the crew only.
+export function escalationRecipients(
+  level: number,
+  ownerId: string,
+  crewIds: string[],
+  friendIds: string[],
+): string[] {
+  const ids = new Set<string>(crewIds);
+  if (level >= 3) { for (const f of friendIds) ids.add(f); }
+  ids.delete(ownerId);
+  return [...ids];
 }

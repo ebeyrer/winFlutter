@@ -42,8 +42,17 @@ Use the version the CLI printed (e.g. `20260112`). If it lists several, run `rep
    - Download the `.p8` file once (you can’t download it again).
    - Note: **Key ID**, **Team ID**, and your app’s **Bundle ID** (e.g. `com.yourcompany.winFlutter`).
 
-2. For a **development** build (run from Xcode): use the **sandbox** APNs environment (`APNS_USE_SANDBOX=true`).  
-   For a **TestFlight** or **App Store** build: use **production** (`APNS_USE_SANDBOX=false`). Apple signs these builds with the production APNs environment, so their device tokens do not work with sandbox.
+2. APNs has two environments. The build decides which one its device token belongs to:
+
+   | Build | APNs environment |
+   |-------|------------------|
+   | Run from Xcode (debug, development signing) | **sandbox** (`development`) |
+   | **TestFlight** | **production** |
+   | **App Store** | **production** |
+
+   TestFlight builds are signed for distribution, so their tokens work only with production. A sandbox setting breaks every TestFlight push with `BadDeviceToken`.
+
+   Since crew v2 (`docs/CREW_V2_SPEC.md`, rule R1) each `user_devices` row can store its own environment (`apns_environment`). The app sends it with the token. When it is set, the push uses it. When it is not set, the functions use `APNS_USE_SANDBOX` (default: production), and on `BadDeviceToken` they try the other host once and store the environment that worked. Thus one project serves Xcode builds and TestFlight builds at the same time.
 
 ## 3. Supabase Edge Function secrets
 
@@ -57,16 +66,17 @@ The `remote_focus_push` Edge Function needs these **secrets** (Supabase Dashboar
 | `APNS_KEY_ID` | APNs key ID (from the key you created) |
 | `APNS_PRIVATE_KEY_P8` | **Full contents** of the `.p8` file (including `-----BEGIN PRIVATE KEY-----` / `-----END PRIVATE KEY-----`) |
 | `APNS_BUNDLE_ID` | Your iOS app bundle ID (used as APNs topic) |
-| `APNS_USE_SANDBOX` | `true` for development, `false` for production |
+| `APNS_USE_SANDBOX` | Optional. Leave it unset (or `false`) for TestFlight and App Store. Set `true` only for a project that serves Xcode builds only. A device row with `apns_environment` ignores it. |
 
-Example (CLI):
+Example (CLI), for TestFlight and App Store builds:
 
 ```bash
 supabase secrets set APNS_TEAM_ID=XXXXXXXXXX
 supabase secrets set APNS_KEY_ID=YYYYYYYYYY
 supabase secrets set APNS_PRIVATE_KEY_P8="$(cat AuthKey_XXXXX.p8)"
 supabase secrets set APNS_BUNDLE_ID=com.yourcompany.winFlutter
-supabase secrets set APNS_USE_SANDBOX=true
+# Do not set APNS_USE_SANDBOX=true for TestFlight: TestFlight uses production.
+supabase secrets unset APNS_USE_SANDBOX
 ```
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are often already set; if not, add them the same way.
@@ -78,7 +88,7 @@ The trigger that runs when a `remote_focus_commands` row is inserted calls the E
 - **Name:** `SUPABASE_URL` → value: your project URL
 - **Name:** `SUPABASE_SERVICE_ROLE_KEY` → value: your service role key
 
-If these are not in Vault, the trigger does nothing (inserts still succeed; no push is sent).
+If these are not in Vault, the trigger sends nothing (inserts still succeed; no push is sent). The social push triggers raise a `WARNING` in the database log in that case. Check the setup with `select public.social_push_config_status();` (see `docs/SOCIAL_PUSH_SETUP.md`).
 
 ### Step 1: Get the two values
 
@@ -154,6 +164,8 @@ After that, when you insert a row into `remote_focus_commands`, the trigger will
 
 ## 6. Social accountability setup
 
+> Crew v2: the current checklist for the social pushes is `docs/SOCIAL_PUSH_SETUP.md`. This section stays for the history of the v1 setup.
+
 The social feature (friends, crews, quit alerts, reactions, invite links) needs its own setup.
 It reuses the APNs secrets and the Vault secrets from sections 3 and 4.
 The feature sends visible pushes. It does not use silent pushes.
@@ -216,7 +228,7 @@ You must set only the Vault copies (section 6.3) and the `APNS_*` secrets below:
 | `APNS_KEY_ID` | APNs key ID |
 | `APNS_PRIVATE_KEY_P8` | Full contents of the `.p8` file |
 | `APNS_BUNDLE_ID` | iOS bundle ID. It is the APNs topic. |
-| `APNS_USE_SANDBOX` | `true` for development, `false` for production |
+| `APNS_USE_SANDBOX` | Optional. Unset or `false` = production (TestFlight, App Store). See section 2. |
 
 These are the same `APNS_*` secrets as in section 3. Edge Function secrets are shared by all functions in the project.
 If the secrets from section 3 exist, do nothing. If not, set them with `supabase secrets set` as in section 3.

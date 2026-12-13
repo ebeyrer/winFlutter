@@ -1,5 +1,10 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { acceptedFriendIds, currentDevices, withoutBlocked } from "./recipients.ts";
+import {
+  acceptedFriendIds,
+  currentDevices,
+  escalationRecipients,
+  withoutBlocked,
+} from "./recipients.ts";
 
 const OWNER = "owner";
 
@@ -54,8 +59,20 @@ Deno.test("currentDevices keeps a token when the other user's row is older", () 
 });
 
 Deno.test("currentDevices uses updated_at when last_seen_at is null", () => {
-  const old = { id: "d1", user_id: "a", push_token: "t1", last_seen_at: null, updated_at: "2026-12-01T00:00:00Z" };
-  const newer = { id: "d2", user_id: "b", push_token: "t1", last_seen_at: null, updated_at: "2026-12-03T00:00:00Z" };
+  const old = {
+    id: "d1",
+    user_id: "a",
+    push_token: "t1",
+    last_seen_at: null,
+    updated_at: "2026-12-01T00:00:00Z",
+  };
+  const newer = {
+    id: "d2",
+    user_id: "b",
+    push_token: "t1",
+    last_seen_at: null,
+    updated_at: "2026-12-03T00:00:00Z",
+  };
   assertEquals(currentDevices([old], [old, newer]), []);
 });
 
@@ -110,4 +127,13 @@ Deno.test("lost day recipients: friends minus a block in either direction", () =
     ]),
     ["b"],
   );
+});
+
+Deno.test("R14: levels 1 and 2 go to the crew only", () => {
+  assertEquals(escalationRecipients(1, OWNER, ["b", "c"], ["d"]), ["b", "c"]);
+  assertEquals(escalationRecipients(2, OWNER, ["b", "c"], ["d"]), ["b", "c"]);
+});
+
+Deno.test("R14: level 3 adds all accepted friends, no duplicates, no owner", () => {
+  assertEquals(escalationRecipients(3, OWNER, ["b", "c"], ["c", "d", OWNER]), ["b", "c", "d"]);
 });
