@@ -6,6 +6,8 @@ import '../app/admin.dart';
 import '../features/today/today_controller.dart';
 import '../features/today/today_models.dart';
 import '../platform/dock_badge/dock_badge_controller.dart';
+import '../features/social/ui/crew_screen.dart';
+import 'app_tabs.dart';
 import '../platform/shortcuts/app_shortcuts.dart';
 import 'components/active_timers_display.dart';
 import 'components/command_palette.dart';
@@ -99,7 +101,8 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
               : 'Failed to add task',
         ),
         action: success
-            ? SnackBarAction(label: 'View', onPressed: () => _navigateTo(0))
+            ? SnackBarAction(
+                label: 'View', onPressed: () => _navigateToTab(AppTab.today),)
             : null,
       ),
     );
@@ -114,7 +117,8 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
       SnackBar(
         content: Text(success ? 'Habit added: "$name"' : 'Failed to add habit'),
         action: success
-            ? SnackBarAction(label: 'View', onPressed: () => _navigateTo(0))
+            ? SnackBarAction(
+                label: 'View', onPressed: () => _navigateToTab(AppTab.today),)
             : null,
       ),
     );
@@ -127,15 +131,15 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
     final controller = ref.read(todayControllerProvider(ymd).notifier);
     final state = ref.read(todayControllerProvider(ymd));
     final existing = state.reflection.trim();
-    final newReflection =
-        existing.isEmpty ? text : '$existing\n\n$text';
+    final newReflection = existing.isEmpty ? text : '$existing\n\n$text';
     await controller.setReflection(newReflection);
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Note added to reflection'),
-        action: SnackBarAction(label: 'View', onPressed: () => _navigateTo(0)),
+        action: SnackBarAction(
+            label: 'View', onPressed: () => _navigateToTab(AppTab.today),),
       ),
     );
   }
@@ -145,7 +149,7 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
     final minutes = int.tryParse(durationText.trim()) ?? 25;
 
     // Navigate to Focus screen first.
-    _navigateTo(2);
+    _navigateToTab(AppTab.focus);
 
     // Show instruction - actual focus start requires policy selection.
     if (!mounted) return;
@@ -164,7 +168,12 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
     return '$y-$m-$d';
   }
 
+  void _navigateToTab(AppTab tab) => _navigateTo(tab.branchIndex);
+
   void _navigateTo(int index) {
+    if (index >= 0 && AppTab.at(index) == AppTab.crew) {
+      CrewScreen.onOpened(ref);
+    }
     widget.navigationShell.goBranch(
       index,
       initialLocation: index == widget.navigationShell.currentIndex,
@@ -181,35 +190,21 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
     final isAdminAsync = ref.watch(isAdminProvider);
 
     // Define navigation items matching the mobile NavShell.
+    // The tab order comes from appTabOrder (lib/ui/app_tabs.dart).
+    const shortcuts = {
+      AppTab.today: '⌘1',
+      AppTab.focus: '⌘2',
+      AppTab.settings: '⌘,',
+    };
     final destinations = <_NavItem>[
-      const _NavItem(
-        icon: Icons.today_outlined,
-        selectedIcon: Icons.today,
-        label: 'Today',
-        shortcut: '⌘1',
-        routeIndex: 0,
-      ),
-      const _NavItem(
-        icon: Icons.check_circle_outline,
-        selectedIcon: Icons.check_circle,
-        label: 'Tasks',
-        shortcut: null,
-        routeIndex: 1,
-      ),
-      const _NavItem(
-        icon: Icons.lock_outline,
-        selectedIcon: Icons.lock,
-        label: 'Focus',
-        shortcut: '⌘2',
-        routeIndex: 2,
-      ),
-      const _NavItem(
-        icon: Icons.settings_outlined,
-        selectedIcon: Icons.settings,
-        label: 'Settings',
-        shortcut: '⌘,',
-        routeIndex: 3,
-      ),
+      for (final tab in appTabOrder)
+        _NavItem(
+          icon: tab.icon,
+          selectedIcon: tab.selectedIcon,
+          label: tab.label,
+          shortcut: shortcuts[tab],
+          routeIndex: tab.branchIndex,
+        ),
     ];
 
     // Add admin dashboard if user is admin
@@ -220,7 +215,8 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
           selectedIcon: Icons.admin_panel_settings,
           label: 'Admin',
           shortcut: null,
-          routeIndex: 4,
+          // Not a branch: the admin item goes to /settings/admin.
+          routeIndex: -1,
           isAdmin: true,
         ),
       );
@@ -239,16 +235,16 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
             onInvoke: (_) => _openQuickCapture(),
           ),
           GoToTodayIntent: CallbackAction<GoToTodayIntent>(
-            onInvoke: (_) => _navigateTo(0),
+            onInvoke: (_) => _navigateToTab(AppTab.today),
           ),
           GoToFocusIntent: CallbackAction<GoToFocusIntent>(
-            onInvoke: (_) => _navigateTo(2),
+            onInvoke: (_) => _navigateToTab(AppTab.focus),
           ),
           GoToTasksIntent: CallbackAction<GoToTasksIntent>(
-            onInvoke: (_) => _navigateTo(1),
+            onInvoke: (_) => _navigateToTab(AppTab.tasks),
           ),
           GoToSettingsIntent: CallbackAction<GoToSettingsIntent>(
-            onInvoke: (_) => _navigateTo(3),
+            onInvoke: (_) => _navigateToTab(AppTab.settings),
           ),
         },
         child: Focus(
@@ -318,13 +314,16 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
                             itemBuilder: (context, index) {
                               final item = destinations[index];
                               // Check if this item is selected by comparing route index or path
-                              final currentPath = GoRouterState.of(context).uri.path;
+                              final currentPath =
+                                  GoRouterState.of(context).uri.path;
                               final isSelected = item.isAdmin == true
                                   ? currentPath.startsWith('/settings/admin')
-                                  : item.routeIndex == widget.navigationShell.currentIndex;
+                                  : item.routeIndex ==
+                                      widget.navigationShell.currentIndex;
 
                               return _SidebarNavItem(
-                                icon: isSelected ? item.selectedIcon : item.icon,
+                                icon:
+                                    isSelected ? item.selectedIcon : item.icon,
                                 label: item.label,
                                 shortcut: item.shortcut,
                                 isSelected: isSelected,

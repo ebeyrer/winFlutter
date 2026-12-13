@@ -10,12 +10,13 @@ import '../../../app/env.dart';
 import '../../../app/links.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
-import '../../../platform/push/push_notification_service.dart';
+import '../../../data/social/social_repository.dart';
 import '../../../ui/app_scaffold.dart';
 import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
 import '../../score/score_providers.dart';
 import '../contacts_reader.dart';
+import 'notification_primer.dart';
 import 'user_profile_sheet.dart';
 
 /// Returns the invite link for [username].
@@ -52,17 +53,78 @@ const String _noMatchText = 'No contacts use Win the Year yet.';
 const String _deniedText = 'Allow Contacts access in Settings to find friends.';
 
 /// The friends screen: search, requests, sent requests and friends.
-class FriendsScreen extends ConsumerStatefulWidget {
+class FriendsScreen extends StatelessWidget {
   const FriendsScreen({super.key, this.addUsername});
 
   /// The username that the route `/add/:username` passes in.
   final String? addUsername;
 
   @override
-  ConsumerState<FriendsScreen> createState() => _FriendsScreenState();
+  Widget build(BuildContext context) {
+    // After the onboarding, this screen is the only route (context.go), so it
+    // has no back button and no tab bar. "Done" pops if it can, else it
+    // goes to Today.
+    final isRoot = !Navigator.of(context).canPop();
+    final showDone = isRoot && GoRouter.maybeOf(context) != null;
+
+    return AppScaffold(
+      title: 'Friends',
+      actions: [
+        if (showDone)
+          TextButton(
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/today');
+              }
+            },
+            child: const Text('Done'),
+          ),
+      ],
+      children: [FriendsPanel(addUsername: addUsername)],
+    );
+  }
 }
 
-class _FriendsScreenState extends ConsumerState<FriendsScreen> {
+/// The parts of [FriendsPanel].
+enum FriendsPanelPart {
+  /// Everything: search, requests, sent, friends, contacts, invite.
+  all,
+
+  /// Only the incoming requests (the Crew tab shows them near the top).
+  requests,
+
+  /// Everything but the incoming requests.
+  friends,
+}
+
+/// The friends UI without a page around it. The Friends screen and the
+/// Crew tab use it.
+class FriendsPanel extends ConsumerStatefulWidget {
+  const FriendsPanel({
+    super.key,
+    this.addUsername,
+    this.part = FriendsPanelPart.all,
+    this.showInvite = true,
+    this.showEmptyText = true,
+  });
+
+  /// The username that the route `/add/:username` passes in.
+  final String? addUsername;
+  final FriendsPanelPart part;
+
+  /// False hides the "Share invite link" button (a page shows its own).
+  final bool showInvite;
+
+  /// False hides the "No friends yet" text (a page shows its own).
+  final bool showEmptyText;
+
+  @override
+  ConsumerState<FriendsPanel> createState() => _FriendsPanelState();
+}
+
+class _FriendsPanelState extends ConsumerState<FriendsPanel> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _debounce;
   int _searchToken = 0;
@@ -162,25 +224,19 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     // Capture the container first. The screen can close during the await.
     final container = ProviderScope.containerOf(context);
     String message;
+    var ok = false;
     try {
       await action();
       message = done;
-      if (askPushPermission) {
-        // A failure here must not break the action.
-        try {
-          unawaited(
-            container
-                .read(pushNotificationServiceProvider)
-                .requestAlertPermission(),
-          );
-        } catch (_) {}
-      }
+      ok = true;
     } catch (e) {
       message = socialErrorMessage(e);
     }
     container.invalidate(friendEdgesProvider);
     if (!mounted) return;
     _toast(message);
+    // R2: ask for push in context, with the primer first.
+    if (ok && askPushPermission) primeNotifications(context);
   }
 
   /// Finds the contacts that use the app. An exception never leaves it.
@@ -272,6 +328,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       return;
     }
     setState(() => _requestedIds.add(profile.userId));
+    primeNotifications(context);
   }
 
   Future<void> _share() async {
@@ -328,27 +385,21 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     final searchActive =
         _searchController.text.trim().length >= _minSearchLength;
 
-    // After the onboarding, this screen is the only route (context.go), so it
-    // has no back button and no tab bar. "Done" pops if it can, else it
-    // goes to Today.
-    final isRoot = !Navigator.of(context).canPop();
-    final showDone = isRoot && GoRouter.maybeOf(context) != null;
+    final part = widget.part;
+    if (part == FriendsPanelPart.requests) {
+      if (incoming.isEmpty) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(title: 'Requests'),
+          for (final e in incoming) _requestTile(repo, e),
+        ],
+      );
+    }
+    final showRequests = part == FriendsPanelPart.all;
 
-    return AppScaffold(
-      title: 'Friends',
-      actions: [
-        if (showDone)
-          TextButton(
-            onPressed: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/today');
-              }
-            },
-            child: const Text('Done'),
-          ),
-      ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
           key: const Key('friend_search_field'),
@@ -387,39 +438,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                 onTap: () => UserProfileSheet.show(context, p),
               ),
         ],
-        if (incoming.isNotEmpty) ...[
+        if (showRequests && incoming.isNotEmpty) ...[
           const SectionHeader(title: 'Requests'),
-          for (final e in incoming)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(e.other.label),
-              subtitle: Text('@${e.other.username}'),
-              onTap: () => UserProfileSheet.show(context, e.other),
-              trailing: Wrap(
-                spacing: AppSpace.s8,
-                children: [
-                  TextButton(
-                    onPressed: repo == null
-                        ? null
-                        : () => _run(
-                              () => repo.respond(e.id, accept: false),
-                              'Request declined.',
-                            ),
-                    child: const Text('Decline'),
-                  ),
-                  FilledButton(
-                    onPressed: repo == null
-                        ? null
-                        : () => _run(
-                              () => repo.respond(e.id, accept: true),
-                              'Request accepted.',
-                              askPushPermission: true,
-                            ),
-                    child: const Text('Accept'),
-                  ),
-                ],
-              ),
-            ),
+          for (final e in incoming) _requestTile(repo, e),
         ],
         if (outgoing.isNotEmpty) ...[
           const SectionHeader(title: 'Sent'),
@@ -453,7 +474,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
               onTap: () => UserProfileSheet.show(context, e.other),
             ),
         ],
-        if (nothing && !searchActive && !edgesAsync.isLoading)
+        if (widget.showEmptyText &&
+            nothing &&
+            !searchActive &&
+            !edgesAsync.isLoading)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
             child: Text(
@@ -491,13 +515,48 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                     child: const Text('Add'),
                   ),
           ),
-        Gap.h8,
-        OutlinedButton.icon(
-          onPressed: repo == null ? null : _share,
-          icon: const Icon(Icons.ios_share),
-          label: const Text('Share invite link'),
-        ),
+        if (widget.showInvite) ...[
+          Gap.h8,
+          OutlinedButton.icon(
+            onPressed: repo == null ? null : _share,
+            icon: const Icon(Icons.ios_share),
+            label: const Text('Share invite link'),
+          ),
+        ],
       ],
+    );
+  }
+
+  Widget _requestTile(SocialRepository? repo, FriendEdge e) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(e.other.label),
+      subtitle: Text('@${e.other.username}'),
+      onTap: () => UserProfileSheet.show(context, e.other),
+      trailing: Wrap(
+        spacing: AppSpace.s8,
+        children: [
+          TextButton(
+            onPressed: repo == null
+                ? null
+                : () => _run(
+                      () => repo.respond(e.id, accept: false),
+                      'Request declined.',
+                    ),
+            child: const Text('Decline'),
+          ),
+          FilledButton(
+            onPressed: repo == null
+                ? null
+                : () => _run(
+                      () => repo.respond(e.id, accept: true),
+                      'Request accepted.',
+                      askPushPermission: true,
+                    ),
+            child: const Text('Accept'),
+          ),
+        ],
+      ),
     );
   }
 }
