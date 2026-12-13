@@ -23,6 +23,8 @@ String alertHeaderText(QuitAlert alert) {
       final done = alert.mustWinsDone ?? 0;
       final noun = total == 1 ? 'Must-Win' : 'Must-Wins';
       return '$name lost the day: $done of $total $noun done.';
+    case AlertKind.interrupted:
+      return "$name's session was interrupted (the app closed).";
   }
 }
 

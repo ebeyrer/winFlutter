@@ -59,7 +59,10 @@ class FriendEdge {
 enum AlertKind {
   earlyExit('early_exit'),
   wentDark('went_dark'),
-  lostDay('lost_day');
+  lostDay('lost_day'),
+
+  /// A crash or a lost session (R15). Feed only, no push.
+  interrupted('interrupted');
 
   const AlertKind(this.wire);
 
@@ -112,12 +115,26 @@ class QuitAlert {
     this.mustWinsTotal,
     this.mustWinsDone,
     this.photoPath,
+    this.escalationLevel = 1,
+    this.photoExpiresAt,
   });
 
   final String id;
 
   /// Null for a lost-day alert.
   final String? sessionId;
+
+  /// 1-3: the number of early exits of the owner in 7 days, capped (R14).
+  final int escalationLevel;
+
+  /// The clown photo expires at this time (R18). Null if no photo.
+  final DateTime? photoExpiresAt;
+
+  /// True if the alert had a photo that the server already deleted.
+  bool photoExpiredAt(DateTime now) =>
+      photoPath == null &&
+      photoExpiresAt != null &&
+      !now.isBefore(photoExpiresAt!);
   final Profile owner;
   final AlertKind kind;
 
@@ -154,6 +171,10 @@ class QuitAlert {
       mustWinsTotal: json['must_wins_total'] as int?,
       mustWinsDone: json['must_wins_done'] as int?,
       photoPath: json['photo_path'] as String?,
+      escalationLevel: (json['escalation_level'] as num?)?.toInt() ?? 1,
+      photoExpiresAt: json['photo_expires_at'] == null
+          ? null
+          : DateTime.parse(json['photo_expires_at'] as String),
     );
   }
 }
@@ -241,6 +262,296 @@ class Reaction {
       reactor: reactor,
       key: ReactionKey.fromWire(json['reaction_key'] as String),
       createdAt: DateTime.parse(json['created_at'] as String),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Crew v2 (docs/CREW_V2_SPEC.md)
+// ---------------------------------------------------------------------------
+
+/// How a crew session ended. The wire value goes to `end_crew_session`.
+enum CrewEndReason {
+  completed('completed'),
+  earlyExit('early_exit'),
+
+  /// The crew approved an emergency exit (R17). No alert, no streak reset.
+  approvedExit('approved_exit'),
+
+  /// A crash or a lost local session (R15).
+  interrupted('interrupted');
+
+  const CrewEndReason(this.wire);
+
+  final String wire;
+}
+
+/// An optional money stake of a crew session (R11). The app never moves money.
+class CrewStake {
+  const CrewStake({
+    required this.amountCents,
+    required this.charity,
+    required this.refereeId,
+  });
+
+  final int amountCents;
+  final String charity;
+  final String refereeId;
+
+  static const int minCents = 100;
+  static const int maxCents = 10000;
+
+  bool get isValid =>
+      amountCents >= minCents &&
+      amountCents <= maxCents &&
+      charity.trim().isNotEmpty &&
+      charity.trim().length <= 80 &&
+      refereeId.isNotEmpty;
+}
+
+enum ExitRequestKind {
+  talkDown('talk_down'),
+  emergency('emergency');
+
+  const ExitRequestKind(this.wire);
+
+  final String wire;
+
+  static ExitRequestKind fromWire(String v) =>
+      ExitRequestKind.values.firstWhere((k) => k.wire == v,
+          orElse: () => throw ArgumentError('Unknown exit kind: $v'));
+}
+
+enum ExitRequestStatus {
+  pending('pending'),
+  withdrawn('withdrawn'),
+  approved('approved'),
+  expired('expired'),
+  used('used');
+
+  const ExitRequestStatus(this.wire);
+
+  final String wire;
+
+  static ExitRequestStatus fromWire(String v) =>
+      ExitRequestStatus.values.firstWhere((k) => k.wire == v,
+          orElse: () => throw ArgumentError('Unknown exit status: $v'));
+}
+
+enum ExitResponseKind {
+  stay('stay'),
+  release('release');
+
+  const ExitResponseKind(this.wire);
+
+  final String wire;
+
+  static ExitResponseKind fromWire(String v) =>
+      ExitResponseKind.values.firstWhere((k) => k.wire == v,
+          orElse: () => throw ArgumentError('Unknown exit response: $v'));
+}
+
+class ExitResponse {
+  const ExitResponse({
+    required this.member,
+    required this.response,
+    required this.createdAt,
+  });
+
+  final Profile member;
+  final ExitResponseKind response;
+  final DateTime createdAt;
+}
+
+/// An exit request (talk-them-down R8 or emergency R17) with its answers.
+class ExitRequest {
+  const ExitRequest({
+    required this.id,
+    required this.kind,
+    required this.status,
+    required this.expiresAt,
+    this.responses = const [],
+  });
+
+  final String id;
+  final ExitRequestKind kind;
+  final ExitRequestStatus status;
+  final DateTime expiresAt;
+  final List<ExitResponse> responses;
+
+  int get stayCount =>
+      responses.where((r) => r.response == ExitResponseKind.stay).length;
+  int get releaseCount =>
+      responses.where((r) => r.response == ExitResponseKind.release).length;
+
+  /// Parses the json of `request_exit` (a row) or `exit_request_status`.
+  factory ExitRequest.fromJson(Map<String, dynamic> json) {
+    final raw = (json['responses'] as List?) ?? const [];
+    return ExitRequest(
+      id: json['id'] as String,
+      kind: ExitRequestKind.fromWire(json['kind'] as String),
+      status: ExitRequestStatus.fromWire(json['status'] as String),
+      expiresAt: DateTime.parse(json['expires_at'] as String),
+      responses: [
+        for (final r in raw.cast<Map<String, dynamic>>())
+          ExitResponse(
+            member: Profile(
+              userId: r['member_id'] as String,
+              username: r['username'] as String,
+              displayName: r['display_name'] as String?,
+              discoverableByEmail: true,
+            ),
+            response: ExitResponseKind.fromWire(r['response'] as String),
+            createdAt: DateTime.parse(r['created_at'] as String),
+          ),
+      ],
+    );
+  }
+}
+
+/// The shared streak of me and one friend (R9).
+class CrewStreak {
+  const CrewStreak({
+    required this.friend,
+    required this.current,
+    required this.best,
+    this.brokenAt,
+    this.brokenById,
+  });
+
+  final Profile friend;
+  final int current;
+  final int best;
+  final DateTime? brokenAt;
+  final String? brokenById;
+
+  factory CrewStreak.fromJson(Map<String, dynamic> json) {
+    final broken = json['broken_at'] as String?;
+    return CrewStreak(
+      friend: Profile(
+        userId: json['friend_id'] as String,
+        username: json['username'] as String,
+        displayName: json['display_name'] as String?,
+        discoverableByEmail: true,
+      ),
+      current: (json['current'] as num?)?.toInt() ?? 0,
+      best: (json['best'] as num?)?.toInt() ?? 0,
+      brokenAt: broken == null ? null : DateTime.parse(broken),
+      brokenById: json['broken_by'] as String?,
+    );
+  }
+}
+
+/// An open crew session of a friend where I am a crew member.
+class CrewActivity {
+  const CrewActivity({
+    required this.sessionId,
+    required this.owner,
+    required this.startedAt,
+    required this.plannedEndAt,
+    this.taskTitle,
+    this.paused = false,
+  });
+
+  final String sessionId;
+  final Profile owner;
+  final DateTime startedAt;
+  final DateTime plannedEndAt;
+  final String? taskTitle;
+  final bool paused;
+
+  factory CrewActivity.fromJson(Map<String, dynamic> json) {
+    return CrewActivity(
+      sessionId: json['session_id'] as String,
+      owner: Profile(
+        userId: json['owner_id'] as String,
+        username: json['username'] as String,
+        displayName: json['display_name'] as String?,
+        discoverableByEmail: true,
+      ),
+      startedAt: DateTime.parse(json['started_at'] as String),
+      plannedEndAt: DateTime.parse(json['planned_end_at'] as String),
+      taskTitle: json['task_title'] as String?,
+      paused: (json['paused'] as bool?) ?? false,
+    );
+  }
+}
+
+enum StakeStatus {
+  owed('owed'),
+  paidClaimed('paid_claimed'),
+  confirmed('confirmed'),
+  forgiven('forgiven');
+
+  const StakeStatus(this.wire);
+
+  final String wire;
+
+  static StakeStatus fromWire(String v) =>
+      StakeStatus.values.firstWhere((k) => k.wire == v,
+          orElse: () => throw ArgumentError('Unknown stake status: $v'));
+}
+
+class StakePledge {
+  const StakePledge({
+    required this.id,
+    required this.ownerId,
+    required this.refereeId,
+    required this.amountCents,
+    required this.charity,
+    required this.status,
+    required this.createdAt,
+    this.ownerUsername,
+    this.refereeUsername,
+  });
+
+  final String id;
+  final String ownerId;
+  final String refereeId;
+  final int amountCents;
+  final String charity;
+  final StakeStatus status;
+  final DateTime createdAt;
+  final String? ownerUsername;
+  final String? refereeUsername;
+
+  factory StakePledge.fromJson(Map<String, dynamic> json) {
+    return StakePledge(
+      id: json['id'] as String,
+      ownerId: json['owner_id'] as String,
+      refereeId: json['referee_id'] as String,
+      amountCents: (json['amount_cents'] as num).toInt(),
+      charity: json['charity'] as String,
+      status: StakeStatus.fromWire(json['status'] as String),
+      createdAt: DateTime.parse(json['created_at'] as String),
+      ownerUsername: json['owner_username'] as String?,
+      refereeUsername: json['referee_username'] as String?,
+    );
+  }
+}
+
+/// The counts behind the badge of the Crew tab (R6).
+class SocialBadgeCounts {
+  const SocialBadgeCounts({
+    this.incomingRequests = 0,
+    this.unseenAlerts = 0,
+    this.openExitRequests = 0,
+  });
+
+  static const SocialBadgeCounts zero = SocialBadgeCounts();
+
+  final int incomingRequests;
+  final int unseenAlerts;
+  final int openExitRequests;
+
+  int get total => incomingRequests + unseenAlerts + openExitRequests;
+
+  factory SocialBadgeCounts.fromJson(Map<String, dynamic> json) {
+    int n(String k) => (json[k] as num?)?.toInt() ?? 0;
+    return SocialBadgeCounts(
+      incomingRequests: n('incoming_requests'),
+      unseenAlerts: n('unseen_alerts'),
+      openExitRequests: n('open_exit_requests'),
     );
   }
 }

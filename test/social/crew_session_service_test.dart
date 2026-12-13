@@ -689,6 +689,7 @@ class _RejectingRepository extends FakeSocialRepository {
     String sessionId, {
     required bool completed,
     DateTime? endedAt,
+    CrewEndReason? reason,
   }) {
     throw const PostgrestException(message: 'session_not_found', code: 'P0002');
   }
@@ -702,6 +703,7 @@ class _FailingEndRepository extends FakeSocialRepository {
     String sessionId, {
     required bool completed,
     DateTime? endedAt,
+    CrewEndReason? reason,
   }) {
     final e = endError;
     if (e != null) throw e;
@@ -728,6 +730,7 @@ class _StartErrorRepository extends FakeSocialRepository {
     required List<String> memberIds,
     String? taskTitle,
     required bool hideTaskName,
+    CrewStake? stake,
   }) {
     startAttempts++;
     if (startAttempts <= failures) throw error;
@@ -784,6 +787,7 @@ class _MemberCheckRepository extends FakeSocialRepository {
     required List<String> memberIds,
     String? taskTitle,
     required bool hideTaskName,
+    CrewStake? stake,
   }) {
     startAttempts++;
     if (alwaysReject || !memberIds.every(_allowed.contains)) {

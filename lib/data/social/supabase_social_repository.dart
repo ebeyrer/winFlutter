@@ -202,6 +202,7 @@ class SupabaseSocialRepository implements SocialRepository {
     required List<String> memberIds,
     String? taskTitle,
     required bool hideTaskName,
+    CrewStake? stake,
   }) async {
     await _client.rpc<dynamic>(
       'start_crew_session',
@@ -213,6 +214,11 @@ class SupabaseSocialRepository implements SocialRepository {
         'p_hide_task_name': hideTaskName,
         // The server corrects the device clock with this value.
         'p_client_now': DateTime.now().toUtc().toIso8601String(),
+        if (stake != null && stake.isValid) ...{
+          'p_stake_cents': stake.amountCents,
+          'p_stake_charity': stake.charity.trim(),
+          'p_stake_referee': stake.refereeId,
+        },
       },
     );
   }
@@ -230,12 +236,15 @@ class SupabaseSocialRepository implements SocialRepository {
     String sessionId, {
     required bool completed,
     DateTime? endedAt,
+    CrewEndReason? reason,
   }) async {
     await _client.rpc<dynamic>(
       'end_crew_session',
       params: {
         'p_session_id': sessionId,
-        'p_reason': completed ? 'completed' : 'early_exit',
+        'p_reason': (reason ??
+                (completed ? CrewEndReason.completed : CrewEndReason.earlyExit))
+            .wire,
         if (endedAt != null) ...{
           'p_ended_at': endedAt.toUtc().toIso8601String(),
           // The server corrects the device clock with this value.
@@ -257,7 +266,8 @@ class SupabaseSocialRepository implements SocialRepository {
 
   static const _alertColumns =
       'id,session_id,owner_id,kind,minutes_left,minutes_in,task_title,created_at,'
-      'day,must_wins_total,must_wins_done,photo_path';
+      'day,must_wins_total,must_wins_done,photo_path,escalation_level,'
+      'photo_expires_at';
 
   @override
   Future<List<QuitAlert>> alerts() async {
@@ -401,5 +411,136 @@ class SupabaseSocialRepository implements SocialRepository {
         .eq('user_id', uid)
         .eq('date', '$y-$m-$d');
     return _rows(data).map(DayLedgerEntry.fromJson).toList();
+  }
+
+  // -------------------------------------------------------------------------
+  // Crew v2 (docs/CREW_V2_SPEC.md)
+  // -------------------------------------------------------------------------
+
+  Map<String, dynamic> _one(dynamic data) {
+    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is List && data.isNotEmpty && data.first is Map) {
+      return Map<String, dynamic>.from(data.first as Map);
+    }
+    throw StateError('Unexpected RPC result: $data');
+  }
+
+  @override
+  Future<ExitRequest> requestExit(
+    String sessionId,
+    ExitRequestKind kind, {
+    String? reason,
+  }) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('request_exit', params: {
+      'p_session_id': sessionId,
+      'p_kind': kind.wire,
+      'p_reason': (reason == null || reason.trim().isEmpty) ? null : reason.trim(),
+    });
+    return ExitRequest.fromJson(_one(data));
+  }
+
+  @override
+  Future<ExitRequest> respondExitRequest(
+    String requestId,
+    ExitResponseKind response,
+  ) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('respond_exit_request', params: {
+      'p_request_id': requestId,
+      'p_response': response.wire,
+    });
+    return ExitRequest.fromJson(_one(data));
+  }
+
+  @override
+  Future<void> withdrawExitRequest(String requestId) async {
+    _requireUserId();
+    await _client.rpc<dynamic>('withdraw_exit_request',
+        params: {'p_request_id': requestId});
+  }
+
+  @override
+  Future<ExitRequest?> exitRequestStatus(String requestId) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('exit_request_status',
+        params: {'p_request_id': requestId});
+    if (data == null) return null;
+    return ExitRequest.fromJson(_one(data));
+  }
+
+  @override
+  Future<int> emergencyExitsLeft() async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('emergency_exits_left');
+    return (data as num?)?.toInt() ?? 0;
+  }
+
+  @override
+  Future<void> pauseCrewSession(String sessionId) async {
+    _requireUserId();
+    await _client.rpc<dynamic>('pause_crew_session',
+        params: {'p_session_id': sessionId});
+  }
+
+  @override
+  Future<void> resumeCrewSession(String sessionId) async {
+    _requireUserId();
+    await _client.rpc<dynamic>('resume_crew_session',
+        params: {'p_session_id': sessionId});
+  }
+
+  @override
+  Future<List<CrewStreak>> crewStreaks() async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('my_crew_streaks');
+    return [for (final r in _rows(data)) CrewStreak.fromJson(r)];
+  }
+
+  @override
+  Future<List<CrewActivity>> crewActivity() async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('crew_activity');
+    return [for (final r in _rows(data)) CrewActivity.fromJson(r)];
+  }
+
+  @override
+  Future<List<StakePledge>> stakePledges() async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('my_stake_pledges');
+    return [for (final r in _rows(data)) StakePledge.fromJson(r)];
+  }
+
+  @override
+  Future<void> markStakePaid(String pledgeId) async {
+    _requireUserId();
+    await _client.rpc<dynamic>('mark_stake_paid', params: {'p_pledge_id': pledgeId});
+  }
+
+  @override
+  Future<void> confirmStakePaid(String pledgeId) async {
+    _requireUserId();
+    await _client
+        .rpc<dynamic>('confirm_stake_paid', params: {'p_pledge_id': pledgeId});
+  }
+
+  @override
+  Future<void> forgiveStake(String pledgeId) async {
+    _requireUserId();
+    await _client.rpc<dynamic>('forgive_stake', params: {'p_pledge_id': pledgeId});
+  }
+
+  @override
+  Future<SocialBadgeCounts> badgeCounts() async {
+    if (_userIdOrNull == null) return SocialBadgeCounts.zero;
+    final data = await _client.rpc<dynamic>('social_badge_counts');
+    if (data == null) return SocialBadgeCounts.zero;
+    return SocialBadgeCounts.fromJson(_one(data));
+  }
+
+  @override
+  Future<void> markAlertsSeen() async {
+    _requireUserId();
+    await _client.rpc<dynamic>('mark_alerts_seen');
   }
 }

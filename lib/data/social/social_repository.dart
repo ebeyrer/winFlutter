@@ -32,15 +32,20 @@ abstract interface class SocialRepository {
     required List<String> memberIds,
     String? taskTitle,
     required bool hideTaskName,
+    CrewStake? stake,
   });
   Future<void> heartbeat(String sessionId);
 
   /// Ends the crew session. [endedAt] is the time of the end on this device.
   /// If it is null, the server uses the time when it gets the call.
+  ///
+  /// [reason] overrides [completed] when it is set (crew v2 reasons
+  /// `approved_exit` and `interrupted`).
   Future<void> endCrewSession(
     String sessionId, {
     required bool completed,
     DateTime? endedAt,
+    CrewEndReason? reason,
   });
 
   /// Returns the alerts where I am owner or crew member, newest first.
@@ -78,4 +83,50 @@ abstract interface class SocialRepository {
   /// Returns my ledger rows of [date] (a local date). These are the
   /// Must-Wins that left that day before the server settled it.
   Future<List<DayLedgerEntry>> myDayTaskLedger({required DateTime date});
+
+  // -------------------------------------------------------------------------
+  // Crew v2 (docs/CREW_V2_SPEC.md)
+  // -------------------------------------------------------------------------
+
+  /// Asks the crew to let me end the session (R8 talk-down, R17 emergency).
+  Future<ExitRequest> requestExit(
+    String sessionId,
+    ExitRequestKind kind, {
+    String? reason,
+  });
+
+  /// A crew member answers an exit request.
+  Future<ExitRequest> respondExitRequest(
+    String requestId,
+    ExitResponseKind response,
+  );
+
+  /// The owner withdraws the request (the owner stays).
+  Future<void> withdrawExitRequest(String requestId);
+
+  /// The request with its answers. The owner and the crew can read it.
+  Future<ExitRequest?> exitRequestStatus(String requestId);
+
+  /// The number of emergency exits that I can still use in 30 days (R17).
+  Future<int> emergencyExitsLeft();
+
+  /// Pauses the crew session for a phone call (R16).
+  Future<void> pauseCrewSession(String sessionId);
+  Future<void> resumeCrewSession(String sessionId);
+
+  /// My shared streaks with my friends (R9).
+  Future<List<CrewStreak>> crewStreaks();
+
+  /// Open sessions of friends where I am a crew member.
+  Future<List<CrewActivity>> crewActivity();
+
+  /// Pledges where I am the owner or the referee (R11).
+  Future<List<StakePledge>> stakePledges();
+  Future<void> markStakePaid(String pledgeId);
+  Future<void> confirmStakePaid(String pledgeId);
+  Future<void> forgiveStake(String pledgeId);
+
+  /// The counts for the Crew tab badge (R6).
+  Future<SocialBadgeCounts> badgeCounts();
+  Future<void> markAlertsSeen();
 }
