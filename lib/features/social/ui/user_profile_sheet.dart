@@ -7,8 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
-import '../../../platform/push/push_notification_service.dart';
 import '../../../ui/spacing.dart';
+import 'notification_primer.dart';
 
 /// The fixed reasons for a report. The user cannot type a free text.
 const List<String> reportReasons = [
@@ -63,16 +63,9 @@ class UserProfileSheet extends ConsumerWidget {
     try {
       await action();
       message = done;
-      if (askPushPermission) {
-        // A failure here must not break the action.
-        try {
-          unawaited(
-            container
-                .read(pushNotificationServiceProvider)
-                .requestAlertPermission(),
-          );
-        } catch (_) {}
-      }
+      // R2: ask for push in context. The primer opens on the root navigator,
+      // so it stays when this sheet closes.
+      if (askPushPermission && context.mounted) primeNotifications(context);
     } catch (e) {
       message = socialErrorMessage(e);
     }
@@ -170,6 +163,7 @@ class UserProfileSheet extends ConsumerWidget {
                   ref,
                   () => repo.sendRequest(profile.userId),
                   'Request sent.',
+                  askPushPermission: true,
                 ),
         child: const Text('Add friend'),
       );
