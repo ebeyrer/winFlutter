@@ -223,6 +223,7 @@ class CrewSessionService {
             memberIds: c.memberIds,
             taskTitle: title,
             hideTaskName: c.hideTaskName,
+            stake: c.stake,
           );
 
       var confirmed = true;
@@ -260,11 +261,9 @@ class CrewSessionService {
               for (final edge in edges)
                 if (edge.status == FriendStatus.accepted) edge.other.userId,
             };
-            choice = CrewChoice(
-              memberIds: List.unmodifiable(
-                choice.memberIds.where(friends.contains),
-              ),
-              hideTaskName: choice.hideTaskName,
+            // withMembers drops the stake if its referee left the crew.
+            choice = choice.withMembers(
+              List.unmodifiable(choice.memberIds.where(friends.contains)),
             );
             await prefs.save(choice);
             if (choice.memberIds.isEmpty) return;

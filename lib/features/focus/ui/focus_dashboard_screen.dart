@@ -760,7 +760,16 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
             ),
           ),
         ],
-        const CrewRow(),
+        CrewRow(
+          onStartSolo: startDisabled || selected == null
+              ? null
+              : () => _start(
+                    selected: selected,
+                    presetFriction: presetFriction,
+                    requiredUnlockCount: requiredUnlockCount,
+                    solo: true,
+                  ),
+        ),
         Gap.h8,
         // This setting was in Settings before. It writes the same stored
         // value as before. (Today shows this session itself, so there is
@@ -774,7 +783,10 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                 ? 'Not supported on web'
                 : sessionActive
                     ? 'You can change this after the session'
-                    : 'Take a clown photo before you can quit',
+                    : gate?.requireSelfieExplicit == null
+                        ? 'Take a clown photo before you can quit. '
+                            'On by default when you focus with a crew.'
+                        : 'Take a clown photo before you can quit',
           ),
           value: !kIsWeb && requireSelfieToEndEarly,
           onChanged: (kIsWeb || sessionActive || gateAsync.isLoading)
@@ -796,96 +808,11 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                               ref,
                               fromDashboard: true,
                             )
-                    : () async {
-                        final now = DateTime.now();
-                        final policy = selected;
-                        if (policy == null) return;
-                        final ymd = DateFormat('yyyy-MM-dd').format(now);
-
-                        final computedEndsAt = _mode == _StartSessionMode.duration
-                            ? now.add(Duration(minutes: _minutes.toInt()))
-                            : _endAtForToday(now: now)!;
-                        final computedDuration = _mode == _StartSessionMode.duration
-                            ? Duration(minutes: _minutes.toInt())
-                            : computedEndsAt.difference(now);
-
-                        final ok = await _confirmStart(
-                          context: context,
-                          policy: policy,
-                          endsAt: computedEndsAt,
-                          duration: computedDuration,
-                          friction: presetFriction,
-                          requiredUnlockTaskCount: requiredUnlockCount,
-                          requireSelfieToEndEarly: requireSelfieToEndEarly,
-                        );
-                        if (!ok) return;
-                        if (!context.mounted) return;
-
-                        List<String> unlockTaskIds = const [];
-                        if (requiredUnlockCount > 0) {
-                          final picked = await TaskUnlockPickerSheet.show(
-                            context,
-                            ymd: ymd,
-                            requiredCount: requiredUnlockCount,
-                            initialSelectedTaskIds: const [],
-                          );
-                          if (picked == null) return;
-                          unlockTaskIds = picked.taskIds;
-                        }
-
-                        final gateController = ref.read(
-                          dumbPhoneSessionGateControllerProvider.notifier,
-                        );
-
-                        if (!context.mounted) return;
-                        final started = await gateController.startSession(
-                          context: context,
-                          policyId: policy.id,
-                          duration: _mode == _StartSessionMode.duration
-                              ? Duration(minutes: _minutes.toInt())
-                              : null,
-                          endsAt: _mode == _StartSessionMode.endAt
-                              ? computedEndsAt
-                              : null,
-                          frictionOverride: presetFriction,
-                        );
-                        if (!started) {
-                          final error = ref.read(focusStartErrorProvider);
-                          if (error is NoBlockedAppsSelectedException &&
-                              context.mounted) {
-                            await showChooseBlockedAppsDialog(context, ref);
-                          }
-                          return;
-                        }
-                        if (!context.mounted) return;
-
-                        final session =
-                            ref.read(activeFocusSessionProvider).valueOrNull;
-                        if (session != null && session.isActive) {
-                          final unlockController = ref.read(
-                            activeSessionTaskUnlockControllerProvider.notifier,
-                          );
-                          if (requiredUnlockCount > 0) {
-                            if (!context.mounted) return;
-                            await unlockController.safeSetForActiveSession(
-                              context: context,
-                              session: session,
-                              ymd: ymd,
-                              requiredCount: requiredUnlockCount,
-                              requiredTaskIds: unlockTaskIds,
-                            );
-                          } else {
-                            await unlockController.clear();
-                          }
-                        }
-
-                        if (!context.mounted) return;
-                        await ref
-                            .read(todayControllerProvider(ymd).notifier)
-                            .enableFocusModeAndSelectDefaultTask();
-                        if (!context.mounted) return;
-                        context.go('/today?ymd=$ymd');
-                      },
+                    : () => _start(
+                          selected: selected,
+                          presetFriction: presetFriction,
+                          requiredUnlockCount: requiredUnlockCount,
+                        ),
                 icon: const Icon(Icons.play_arrow, size: 18),
                 label: Text(
                   policies.isEmpty ? 'Create a policy' : 'Start session',
@@ -896,6 +823,111 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
         ),
       ],
     );
+  }
+
+  /// Starts the session. With [solo], the session has no crew (R13).
+  Future<void> _start({
+    required FocusPolicy? selected,
+    required FocusFrictionSettings presetFriction,
+    required int requiredUnlockCount,
+    bool solo = false,
+  }) async {
+    final now = DateTime.now();
+    final policy = selected;
+    if (policy == null) return;
+    // R3: the photo check default follows the crew. "Start solo" has none.
+    final gate = ref.read(dumbPhoneSessionGateControllerProvider).valueOrNull;
+    final requireSelfieToEndEarly = gate == null
+        ? false
+        : effectiveRequireSelfie(
+            explicit: gate.requireSelfieExplicit,
+            hasCrew: !solo && gate.hasCrew,
+          );
+    final ymd = DateFormat('yyyy-MM-dd').format(now);
+
+    final computedEndsAt = _mode == _StartSessionMode.duration
+        ? now.add(Duration(minutes: _minutes.toInt()))
+        : _endAtForToday(now: now)!;
+    final computedDuration = _mode == _StartSessionMode.duration
+        ? Duration(minutes: _minutes.toInt())
+        : computedEndsAt.difference(now);
+
+    final ok = await _confirmStart(
+      context: context,
+      policy: policy,
+      endsAt: computedEndsAt,
+      duration: computedDuration,
+      friction: presetFriction,
+      requiredUnlockTaskCount: requiredUnlockCount,
+      requireSelfieToEndEarly: requireSelfieToEndEarly,
+    );
+    if (!ok) return;
+    if (!mounted) return;
+
+    List<String> unlockTaskIds = const [];
+    if (requiredUnlockCount > 0) {
+      final picked = await TaskUnlockPickerSheet.show(
+        context,
+        ymd: ymd,
+        requiredCount: requiredUnlockCount,
+        initialSelectedTaskIds: const [],
+      );
+      if (picked == null) return;
+      unlockTaskIds = picked.taskIds;
+    }
+
+    final gateController = ref.read(
+      dumbPhoneSessionGateControllerProvider.notifier,
+    );
+
+    if (!mounted) return;
+    final started = await gateController.startSession(
+      context: context,
+      policyId: policy.id,
+      duration: _mode == _StartSessionMode.duration
+          ? Duration(minutes: _minutes.toInt())
+          : null,
+      endsAt: _mode == _StartSessionMode.endAt
+          ? computedEndsAt
+          : null,
+      frictionOverride: presetFriction,
+    );
+    if (!started) {
+      final error = ref.read(focusStartErrorProvider);
+      if (error is NoBlockedAppsSelectedException &&
+          mounted) {
+        await showChooseBlockedAppsDialog(context, ref);
+      }
+      return;
+    }
+    if (!mounted) return;
+
+    final session =
+        ref.read(activeFocusSessionProvider).valueOrNull;
+    if (session != null && session.isActive) {
+      final unlockController = ref.read(
+        activeSessionTaskUnlockControllerProvider.notifier,
+      );
+      if (requiredUnlockCount > 0) {
+        if (!mounted) return;
+        await unlockController.safeSetForActiveSession(
+          context: context,
+          session: session,
+          ymd: ymd,
+          requiredCount: requiredUnlockCount,
+          requiredTaskIds: unlockTaskIds,
+        );
+      } else {
+        await unlockController.clear();
+      }
+    }
+
+    if (!mounted) return;
+    await ref
+        .read(todayControllerProvider(ymd).notifier)
+        .enableFocusModeAndSelectDefaultTask();
+    if (!mounted) return;
+    context.go('/today?ymd=$ymd');
   }
 
   static Future<bool> _confirmStart({
