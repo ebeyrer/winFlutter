@@ -136,6 +136,18 @@ class _MyCardBody extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final link = inviteLinkFor(me.username).toString();
     final name = (me.displayName ?? '').trim();
+    final copy = OutlinedButton.icon(
+      key: const Key('my_card_copy'),
+      onPressed: () => _copy(context, ref),
+      icon: const Icon(Icons.copy, size: 18),
+      label: const Text('Copy'),
+    );
+    final share = FilledButton.icon(
+      key: const Key('my_card_share'),
+      onPressed: () => _share(context, ref),
+      icon: const Icon(Icons.ios_share, size: 18),
+      label: const Text('Share'),
+    );
 
     return Card(
       key: const Key('my_card'),
@@ -210,27 +222,19 @@ class _MyCardBody extends ConsumerWidget {
               ],
             ),
             Gap.h12,
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('my_card_copy'),
-                    onPressed: () => _copy(context, ref),
-                    icon: const Icon(Icons.copy, size: 18),
-                    label: const Text('Copy'),
-                  ),
-                ),
-                Gap.w8,
-                Expanded(
-                  child: FilledButton.icon(
-                    key: const Key('my_card_share'),
-                    onPressed: () => _share(context, ref),
-                    icon: const Icon(Icons.ios_share, size: 18),
-                    label: const Text('Share'),
-                  ),
-                ),
-              ],
-            ),
+            // With a large text size, the buttons stack so the labels fit.
+            if (MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
+              copy,
+              Gap.h8,
+              share,
+            ] else
+              Row(
+                children: [
+                  Expanded(child: copy),
+                  Gap.w8,
+                  Expanded(child: share),
+                ],
+              ),
           ],
         ),
       ),

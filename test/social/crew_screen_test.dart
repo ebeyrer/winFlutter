@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/app/theme.dart' show sharedPreferencesProvider;
-import 'package:win_flutter/data/social/social_models.dart';
 import 'package:win_flutter/data/social/social_providers.dart';
 import 'package:win_flutter/features/social/social_badge.dart';
 import 'package:win_flutter/features/social/ui/crew_screen.dart';
@@ -13,119 +12,8 @@ import 'package:win_flutter/features/social/ui/friends_screen.dart'
     show shareTextProvider;
 import 'package:win_flutter/features/social/ui/my_card.dart';
 
+import 'crew_fixtures.dart';
 import 'fake_social_repository.dart';
-
-Profile _p(String id, String name) => Profile(
-      userId: id,
-      username: id,
-      displayName: name,
-      discoverableByEmail: true,
-    );
-
-final _me = _p('me', 'Evan');
-final _sam = _p('sam', 'Sam');
-final _ana = _p('ana', 'Ana');
-final _jo = _p('jo', 'Jo');
-final _now = DateTime(2026, 12, 13, 10);
-
-FriendEdge _edge(Profile p, FriendStatus s, {bool incoming = false}) =>
-    FriendEdge(id: 'f-${p.userId}', other: p, status: s, incoming: incoming);
-
-FakeSocialRepository fullRepo() {
-  final repo = FakeSocialRepository(
-    me: _me,
-    edges: [
-      _edge(_sam, FriendStatus.accepted),
-      _edge(_ana, FriendStatus.accepted),
-      _edge(_jo, FriendStatus.pending, incoming: true),
-    ],
-    alertList: [
-      QuitAlert(
-        id: 'a1',
-        sessionId: 's1',
-        owner: _sam,
-        kind: AlertKind.earlyExit,
-        minutesLeft: 12,
-        minutesIn: 13,
-        taskTitle: 'Deck',
-        createdAt: _now.subtract(const Duration(minutes: 5)),
-        escalationLevel: 2,
-      ),
-      QuitAlert(
-        id: 'a2',
-        sessionId: 's2',
-        owner: _ana,
-        kind: AlertKind.earlyExit,
-        minutesLeft: 3,
-        minutesIn: 40,
-        taskTitle: null,
-        createdAt: _now.subtract(const Duration(hours: 30)),
-        escalationLevel: 3,
-        photoExpiresAt: _now.subtract(const Duration(hours: 6)),
-      ),
-      QuitAlert(
-        id: 'a3',
-        sessionId: 's3',
-        owner: _me,
-        kind: AlertKind.interrupted,
-        minutesLeft: null,
-        minutesIn: 10,
-        taskTitle: null,
-        createdAt: _now.subtract(const Duration(hours: 2)),
-      ),
-    ],
-  );
-  repo.activityList = [
-    CrewActivity(
-      sessionId: 'x1',
-      owner: _sam,
-      startedAt: _now.subtract(const Duration(minutes: 10)),
-      plannedEndAt: _now.add(const Duration(minutes: 15, seconds: 5)),
-      taskTitle: 'Write the essay',
-    ),
-    CrewActivity(
-      sessionId: 'x2',
-      owner: _ana,
-      startedAt: _now.subtract(const Duration(minutes: 10)),
-      plannedEndAt: _now.add(const Duration(minutes: 40)),
-      paused: true,
-    ),
-  ];
-  repo.streakList = [
-    CrewStreak(friend: _sam, current: 5, best: 9),
-    CrewStreak(
-      friend: _ana,
-      current: 0,
-      best: 4,
-      brokenAt: _now.subtract(const Duration(days: 1)),
-      brokenById: 'ana',
-    ),
-  ];
-  repo.pledgeList = [
-    StakePledge(
-      id: 'p1',
-      ownerId: 'me',
-      refereeId: 'sam',
-      amountCents: 1000,
-      charity: 'Red Cross',
-      status: StakeStatus.owed,
-      createdAt: _now,
-      refereeUsername: 'sam',
-    ),
-    StakePledge(
-      id: 'p2',
-      ownerId: 'ana',
-      refereeId: 'me',
-      amountCents: 500,
-      charity: 'UNICEF',
-      status: StakeStatus.paidClaimed,
-      createdAt: _now,
-      ownerUsername: 'ana',
-    ),
-  ];
-  repo.badges = const SocialBadgeCounts(incomingRequests: 1, unseenAlerts: 2);
-  return repo;
-}
 
 Future<ProviderContainer> pump(
   WidgetTester tester,
@@ -145,7 +33,7 @@ Future<ProviderContainer> pump(
       socialUserIdProvider.overrideWithValue('me'),
       socialRepositoryProvider.overrideWithValue(repo),
       socialBadgePollIntervalProvider.overrideWithValue(null),
-      crewClockProvider.overrideWithValue(() => _now),
+      crewClockProvider.overrideWithValue(() => crewNow),
       shareTextProvider.overrideWithValue((t) async => shared?.add(t)),
       copyTextProvider.overrideWithValue((t) async => copied?.add(t)),
     ],
@@ -183,7 +71,8 @@ void main() {
       }
     });
 
-    testWidgets('focusing_now_shows_task_countdown_and_paused', (tester) async {
+    testWidgets('focusingcrewNow_shows_task_countdown_and_paused',
+        (tester) async {
       await pump(tester, fullRepo());
       expect(find.text('Write the essay'), findsOneWidget);
       expect(find.text('15:05 left'), findsOneWidget);
@@ -206,7 +95,8 @@ void main() {
 
     testWidgets('streaks_show_fire_best_and_broken_by', (tester) async {
       await pump(tester, fullRepo());
-      expect(find.text('🔥 5'), findsOneWidget);
+      expect(find.byKey(const Key('crew_streak_count_sam')), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
       expect(find.text('Best 9'), findsOneWidget);
       expect(find.text('Best 4 · broken by @ana'), findsOneWidget);
     });
@@ -247,9 +137,10 @@ void main() {
 
     testWidgets('no_friends_shows_invite_empty_state', (tester) async {
       final shared = <String>[];
-      await pump(tester, FakeSocialRepository(me: _me), shared: shared);
+      await pump(tester, FakeSocialRepository(me: crewMe), shared: shared);
       expect(find.byKey(const Key('crew_empty_state')), findsOneWidget);
-      expect(find.text('Share invite link'), findsNothing);
+      // The hero has the only share button; the panel hides its own.
+      expect(find.text('Share invite link'), findsOneWidget);
       await tester.tap(find.byKey(const Key('crew_invite_share')));
       await tester.pumpAndSettle();
       expect(shared.single, contains('@me'));
@@ -280,7 +171,7 @@ void main() {
       final copied = <String>[];
       await pump(
         tester,
-        FakeSocialRepository(me: _me),
+        FakeSocialRepository(me: crewMe),
         child: const MyCard(),
         shared: shared,
         copied: copied,
@@ -307,7 +198,7 @@ void main() {
     testWidgets('settings_tile_shows_username', (tester) async {
       await pump(
         tester,
-        FakeSocialRepository(me: _me),
+        FakeSocialRepository(me: crewMe),
         child: const MyCardSettingsTile(),
       );
       expect(find.text('Evan'), findsOneWidget);

@@ -149,13 +149,15 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         _AlertsSection(myId: me.userId),
         _StreaksSection(myId: me.userId),
         _StakesSection(myId: me.userId),
-        if (noFriends)
+        if (noFriends) ...[
+          const SectionHeader(title: 'Add friends'),
           const FriendsPanel(
             part: FriendsPanelPart.friends,
             showInvite: false,
             showEmptyText: false,
-          )
-        else ...[
+          ),
+        ] else ...[
+          const SectionHeader(title: 'Add friends'),
           const FriendsPanel(part: FriendsPanelPart.friends),
         ],
       ],
@@ -270,7 +272,7 @@ class _InviteFirst extends ConsumerWidget {
                     }
                   },
             icon: const Icon(Icons.ios_share, size: 18),
-            label: const Text('Invite your first crew member'),
+            label: const Text('Share invite link'),
           ),
           Gap.h8,
           Text(
@@ -344,32 +346,56 @@ class _ActivityTileState extends ConsumerState<_ActivityTile> {
     final now = ref.watch(crewClockProvider)();
     final left = a.plannedEndAt.difference(now);
     final title = a.taskTitle?.trim();
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CrewAvatar(profile: a.owner),
-      title: Text(a.owner.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        title == null || title.isEmpty ? 'Focusing' : title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
+    // A Row, not a ListTile: the countdown and the chip can grow with a
+    // large text size.
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
+      child: Row(
         children: [
-          Text(
-            countdownText(left),
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
-              fontWeight: FontWeight.w700,
+          CrewAvatar(profile: a.owner),
+          Gap.w16,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  a.owner.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge,
+                ),
+                Text(
+                  title == null || title.isEmpty ? 'Focusing' : title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
-          if (a.paused)
-            _Chip(
-              text: 'paused',
-              color: scheme.tertiaryContainer,
-              textColor: scheme.onTertiaryContainer,
-            ),
+          Gap.w8,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                countdownText(left),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (a.paused) ...[
+                Gap.h4,
+                _Chip(
+                  text: 'paused',
+                  color: scheme.tertiaryContainer,
+                  textColor: scheme.onTertiaryContainer,
+                ),
+              ],
+            ],
+          ),
         ],
       ),
     );
@@ -552,12 +578,27 @@ class _StreaksSection extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(_streakSubtitle(s, myId, now)),
-            trailing: Text(
-              '🔥 ${s.current}',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: s.current > 0 ? null : scheme.onSurfaceVariant,
-              ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.local_fire_department,
+                  size: 22,
+                  semanticLabel: 'streak',
+                  color: s.current > 0
+                      ? const Color(0xFFF2711C)
+                      : scheme.onSurfaceVariant,
+                ),
+                Gap.w4,
+                Text(
+                  '${s.current}',
+                  key: Key('crew_streak_count_${s.friend.userId}'),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: s.current > 0 ? null : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
       ],

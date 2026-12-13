@@ -268,6 +268,26 @@ class _SoloRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final add = hasFriends
+        ? OutlinedButton.icon(
+            key: const Key('crew_row_add_crew'),
+            onPressed: onAddCrew,
+            icon: const Icon(Icons.group_add_outlined, size: 18),
+            label: const Text('Add crew'),
+          )
+        : OutlinedButton.icon(
+            key: const Key('crew_row_invite'),
+            onPressed: onInvite,
+            icon: const Icon(Icons.ios_share, size: 18),
+            label: const Text('Invite a friend'),
+          );
+    final solo = onStartSolo == null
+        ? null
+        : FilledButton.tonal(
+            key: const Key('crew_row_start_solo'),
+            onPressed: onStartSolo,
+            child: const Text('Start solo'),
+          );
     return Container(
       key: const Key('crew_row_solo'),
       margin: const EdgeInsets.symmetric(vertical: AppSpace.s8),
@@ -294,35 +314,17 @@ class _SoloRow extends StatelessWidget {
             ],
           ),
           Gap.h12,
-          Row(
-            children: [
-              Expanded(
-                child: hasFriends
-                    ? OutlinedButton.icon(
-                        key: const Key('crew_row_add_crew'),
-                        onPressed: onAddCrew,
-                        icon: const Icon(Icons.group_add_outlined, size: 18),
-                        label: const Text('Add crew'),
-                      )
-                    : OutlinedButton.icon(
-                        key: const Key('crew_row_invite'),
-                        onPressed: onInvite,
-                        icon: const Icon(Icons.ios_share, size: 18),
-                        label: const Text('Invite a friend'),
-                      ),
-              ),
-              if (onStartSolo != null) ...[
-                Gap.w8,
-                Expanded(
-                  child: FilledButton.tonal(
-                    key: const Key('crew_row_start_solo'),
-                    onPressed: onStartSolo,
-                    child: const Text('Start solo'),
-                  ),
-                ),
+          // With a large text size, the buttons stack so the labels fit.
+          if (MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
+            add,
+            if (solo != null) ...[Gap.h8, solo],
+          ] else
+            Row(
+              children: [
+                Expanded(child: add),
+                if (solo != null) ...[Gap.w8, Expanded(child: solo)],
               ],
-            ],
-          ),
+            ),
         ],
       ),
     );
@@ -341,6 +343,8 @@ class CrewPickerSheet extends ConsumerStatefulWidget {
   static Future<CrewChoice?> show(BuildContext context) {
     return showModalBottomSheet<CrewChoice>(
       context: context,
+      // Above the tab bar, so the stake form has room.
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => const CrewPickerSheet(),

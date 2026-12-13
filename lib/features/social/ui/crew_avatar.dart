@@ -35,7 +35,12 @@ class CrewAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _palette[profile.userId.hashCode.abs() % _palette.length];
+    // A stable hash of the code units, so one friend keeps one color.
+    var h = 0;
+    for (final c in profile.userId.codeUnits) {
+      h = (h * 31 + c) & 0x7fffffff;
+    }
+    final color = _palette[h % _palette.length];
     return Semantics(
       label: profile.label,
       child: CircleAvatar(
