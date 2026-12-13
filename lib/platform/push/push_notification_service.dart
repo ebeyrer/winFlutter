@@ -203,6 +203,29 @@ class PushNotificationService {
     return null;
   }
 
+  /// Deletes the row of this device for the signed-in user (sign-out).
+  ///
+  /// Call it before the auth session goes away (RLS: own rows only). Then the
+  /// next user of this phone does not get the pushes of this user. It never
+  /// throws.
+  Future<void> unregisterDeviceToken() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    final supabaseState = _ref.read(supabaseProvider);
+    if (!supabaseState.isInitialized) return;
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final token = (await _safeInvoke<String>('getToken'))?.trim();
+    if (uid == null || token == null || token.isEmpty) return;
+    try {
+      await Supabase.instance.client
+          .from('user_devices')
+          .delete()
+          .eq('user_id', uid)
+          .eq('push_token', token);
+    } catch (_) {
+      // Best effort. The server also drops a token that APNs rejects.
+    }
+  }
+
   Future<void> _upsertDeviceToken(String token) async {
     // Only when Supabase is configured + user is signed in.
     final supabaseState = _ref.read(supabaseProvider);

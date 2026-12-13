@@ -12,6 +12,7 @@ import '../crew_call_pause.dart';
 import '../focus_session_controller.dart';
 import 'crew_exit_widgets.dart';
 import 'emergency_exit_sheet.dart';
+import 'session_ended_sheet.dart';
 import 'talk_down_sheet.dart';
 
 /// What the "end early" flow does after the crew step.
@@ -26,6 +27,14 @@ enum CrewEndGate {
   /// The crew excused the user and the session ended (approved exit).
   ended,
 }
+
+/// An end by hand with less than this left counts as completed (F15): no
+/// talk-down, no photo check, no alert.
+const Duration completedGrace = Duration(seconds: 60);
+
+/// True if an end of [session] at [now] counts as completed.
+bool endsAsCompleted(FocusSession session, DateTime now) =>
+    session.effectivePlannedEndAt(now).difference(now) < completedGrace;
 
 /// The crew of the focus session [sessionId], or null with no crew session.
 ///
@@ -65,16 +74,19 @@ Future<List<Profile>?> activeCrewProfiles(
 Future<CrewEndGate> runCrewEndGate(
   BuildContext context,
   WidgetRef ref,
-  FocusSession session,
-) async {
+  FocusSession session, {
+  List<Profile>? crew,
+  bool crewLoaded = false,
+}) async {
   final repo = ref.read(socialRepositoryProvider);
   if (repo == null) return CrewEndGate.proceed;
-  List<Profile>? crew;
-  try {
-    crew = await activeCrewProfiles(ref, session.id)
-        .timeout(const Duration(seconds: 5));
-  } catch (_) {
-    return CrewEndGate.proceed;
+  if (!crewLoaded) {
+    try {
+      crew = await activeCrewProfiles(ref, session.id)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      return CrewEndGate.proceed;
+    }
   }
   if (crew == null) return CrewEndGate.proceed;
   if (!context.mounted) return CrewEndGate.cancel;
@@ -120,6 +132,9 @@ Future<bool> runEmergencyExit(
   );
   if (!approved) return false;
   await controller.endSession(reason: FocusSessionEndReason.approvedExit);
+  if (context.mounted) {
+    await showSessionEndedSheet(context, kind: SessionEndedKind.excused);
+  }
   return true;
 }
 

@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/auth.dart';
 import '../../../app/supabase.dart';
+import '../../../data/social/social_models.dart';
 import '../../../domain/focus/focus_session.dart';
 import '../../../domain/focus/focus_policy.dart';
 import '../../../domain/focus/focus_friction.dart';
@@ -29,6 +30,7 @@ import '../w_celebration_decider.dart';
 import '../task_unlock/active_session_task_unlock_controller.dart';
 import 'choose_blocked_apps_dialog.dart';
 import 'crew_end_flow.dart';
+import 'session_ended_sheet.dart';
 import 'focus_block_copy.dart';
 import 'widgets/hold_to_confirm_button.dart';
 import 'widgets/task_unlock_picker_sheet.dart';
@@ -482,9 +484,35 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                 final gateController =
                     ref.read(dumbPhoneSessionGateControllerProvider.notifier);
 
+                final activeController =
+                    ref.read(activeFocusSessionProvider.notifier);
+
+                // F15: with less than 60 s left the session is done. End it
+                // as completed: no talk-down, no photo check, no alert.
+                if (endsAsCompleted(session, DateTime.now())) {
+                  await activeController.endSession(
+                    reason: FocusSessionEndReason.completed,
+                  );
+                  return;
+                }
+
                 // Crew v2 (R8, R17): the crew gets a chance to talk the user
                 // down first. With no crew (or offline) this goes straight on.
-                final crewGate = await runCrewEndGate(context, ref, session);
+                List<Profile>? crew;
+                try {
+                  crew = await activeCrewProfiles(ref, session.id)
+                      .timeout(const Duration(seconds: 5));
+                } catch (_) {
+                  crew = null;
+                }
+                if (!context.mounted) return;
+                final crewGate = await runCrewEndGate(
+                  context,
+                  ref,
+                  session,
+                  crew: crew,
+                  crewLoaded: true,
+                );
                 if (crewGate != CrewEndGate.proceed) return;
 
                 // Apply the configured "unlock delay" as a baseline.
@@ -531,7 +559,16 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                 final stillActive =
                     ref.read(activeFocusSessionProvider).valueOrNull?.isActive ==
                         true;
-                if (!stillActive) {}
+                // F24: say what happened.
+                if (!stillActive) {
+                  await showSessionEndedSheet(
+                    context,
+                    kind: crew != null
+                        ? SessionEndedKind.earlyWithCrew
+                        : SessionEndedKind.solo,
+                    crew: crew ?? const [],
+                  );
+                }
               },
         ),
         Gap.h8,

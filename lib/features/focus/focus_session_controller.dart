@@ -74,7 +74,52 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
   @override
   Future<FocusSession?> build() async {
     final active = await _sessions.getActiveSession();
+    if (active != null &&
+        active.isActive &&
+        !active.isPaused &&
+        !DateTime.now().isBefore(active.plannedEndAt)) {
+      // The session ended while the app was closed. It ends at its planned
+      // end, not now: a 25 min session must not count as 205 min.
+      await _closeExpired(active);
+      return null;
+    }
     return active;
+  }
+
+  /// Ends [active] as completed at its planned end, with no state change
+  /// (build uses it). Each platform step is best effort.
+  Future<void> _closeExpired(FocusSession active) async {
+    _crewSessionEnded(active, FocusSessionEndReason.completed);
+    try {
+      await ref
+          .read(notificationServiceProvider)
+          .cancel(notificationIdForFocusSession(active.id));
+    } catch (_) {}
+    try {
+      await _engine.endSession();
+      await _engine.syncShieldConfig(
+        topTaskTitle: null,
+        sessionEndsAt: null,
+        isSessionActive: false,
+      );
+    } catch (_) {}
+    await _sessions.clearActiveSession();
+    await _sessions.appendToHistory(
+      FocusSession(
+        id: active.id,
+        policyId: active.policyId,
+        startedAt: active.startedAt,
+        plannedEndAt: active.plannedEndAt,
+        status: FocusSessionStatus.ended,
+        friction: active.friction,
+        endedAt: active.plannedEndAt,
+        endReason: FocusSessionEndReason.completed,
+        emergencyUnlocksUsed: active.emergencyUnlocksUsed,
+        pauseCount: active.pauseCount,
+      ),
+    );
+    // Not during build: the history reloads after it.
+    unawaited(Future.microtask(() => ref.invalidate(focusSessionHistoryProvider)));
   }
 
   Future<void> reconcileIfExpired() async {
@@ -89,7 +134,11 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
       return;
     }
     if (now.isBefore(active.plannedEndAt)) return;
-    await endSession(reason: FocusSessionEndReason.completed);
+    // The end time is the planned end, also when the app sees it late.
+    await endSession(
+      reason: FocusSessionEndReason.completed,
+      endedAt: active.plannedEndAt,
+    );
   }
 
   /// Pauses the session for a phone call (crew v2 R16).
@@ -268,7 +317,15 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     }
   }
 
-  Future<void> endSession({required FocusSessionEndReason reason}) async {
+  /// The crew end of the last ended session, or null. Sign-out awaits it,
+  /// so that the crew call is not lost when the token goes away.
+  Future<void>? lastCrewEnd;
+
+  /// Ends the session. [endedAt] defaults to now.
+  Future<void> endSession({
+    required FocusSessionEndReason reason,
+    DateTime? endedAt,
+  }) async {
     final active = state.valueOrNull;
     if (active == null) {
       // A crew session can still be active (for example, after a crash).
@@ -320,7 +377,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
         plannedEndAt: active.effectivePlannedEndAt(DateTime.now()),
         status: FocusSessionStatus.ended,
         friction: active.friction,
-        endedAt: DateTime.now(),
+        endedAt: endedAt ?? DateTime.now(),
         endReason: reason,
         emergencyUnlocksUsed: active.emergencyUnlocksUsed,
       );
@@ -391,9 +448,10 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     if (_crewEndedSessionId == session.id) return;
     _crewEndedSessionId = session.id;
     try {
-      unawaited(
-        ref.read(crewSessionServiceProvider).onSessionEnded(session, reason),
-      );
+      final end =
+          ref.read(crewSessionServiceProvider).onSessionEnded(session, reason);
+      lastCrewEnd = end;
+      unawaited(end);
     } catch (_) {
       // Ignore. The crew session is optional.
     }

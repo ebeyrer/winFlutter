@@ -21,6 +21,9 @@ import 'package:win_flutter/features/focus/focus_providers.dart';
 import 'package:win_flutter/features/focus/focus_session_controller.dart';
 import 'package:win_flutter/features/focus/ui/crew_end_flow.dart';
 import 'package:win_flutter/features/focus/ui/crew_exit_widgets.dart';
+import 'package:win_flutter/features/focus/ui/session_ended_sheet.dart';
+import 'package:win_flutter/features/account/sign_out_service.dart'
+    show endActiveFocusSession;
 import 'package:win_flutter/features/social/clown_photo_store.dart';
 import 'package:win_flutter/features/social/crew_preferences.dart';
 import 'package:win_flutter/features/social/crew_session_service.dart';
@@ -166,7 +169,10 @@ void main() {
 
       await tester.tap(find.byKey(const Key('emergency_end')));
       await tester.pumpAndSettle();
-      await tester.pump();
+      // F24: a short result says what happened.
+      expect(find.text('Your crew excused you.'), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
 
       expect(ended, isTrue);
       expect(repo.calls, contains('end:${s.id}:approved'));
@@ -279,6 +285,107 @@ void main() {
       await tester.tap(find.text('go'));
       await tester.pumpAndSettle();
       expect(gate, CrewEndGate.proceed);
+    });
+  });
+
+  group('UX fixes', () {
+    test('F15: under 60 s left counts as completed', () {
+      final now = DateTime(2026, 12, 13, 10);
+      FocusSession at(Duration left, {Duration? pausedFor}) => FocusSession(
+            id: 's',
+            policyId: 'p',
+            startedAt: now.subtract(const Duration(minutes: 25)),
+            plannedEndAt: now.add(left),
+            status: FocusSessionStatus.active,
+            emergencyUnlocksUsed: 0,
+            pausedAt: pausedFor == null ? null : now.subtract(pausedFor),
+          );
+      expect(endsAsCompleted(at(const Duration(seconds: 59)), now), isTrue);
+      expect(endsAsCompleted(at(Duration.zero), now), isTrue);
+      expect(endsAsCompleted(at(const Duration(seconds: 61)), now), isFalse);
+      // A running pause moves the end.
+      expect(
+        endsAsCompleted(
+          at(
+            const Duration(seconds: 30),
+            pausedFor: const Duration(minutes: 2),
+          ),
+          now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('F24: the result line names the crew', () {
+      const sam = Profile(
+        userId: 'u3',
+        username: 'sam',
+        displayName: 'Sam',
+        discoverableByEmail: true,
+      );
+      expect(
+        sessionEndedText(SessionEndedKind.earlyWithCrew, const [_alex, sam]),
+        'Session ended early. Your crew (Alex, Sam) was told.',
+      );
+      expect(
+        sessionEndedText(SessionEndedKind.earlyWithCrew, const []),
+        'Session ended early. Your crew was told.',
+      );
+      expect(
+        sessionEndedText(SessionEndedKind.excused, const []),
+        'Your crew excused you.',
+      );
+      expect(
+        sessionEndedText(SessionEndedKind.solo, const []),
+        'Session ended.',
+      );
+    });
+
+    test(
+        'F7: a session that ended while the app was closed ends at its '
+        'planned end', () async {
+      await setUpContainer();
+      final start = DateTime.now().subtract(const Duration(minutes: 205));
+      sessions.active = FocusSession(
+        id: 'old',
+        policyId: 'p1',
+        startedAt: start,
+        plannedEndAt: start.add(const Duration(minutes: 25)),
+        status: FocusSessionStatus.active,
+        emergencyUnlocksUsed: 0,
+      );
+
+      expect(await container.read(activeFocusSessionProvider.future), isNull);
+      final ended = sessions.history.single;
+      expect(ended.endReason, FocusSessionEndReason.completed);
+      expect(ended.endedAt, start.add(const Duration(minutes: 25)));
+      expect(ended.endedAt!.difference(ended.startedAt).inMinutes, 25);
+      expect(sessions.active, isNull);
+    });
+
+    test('F7: reconcile ends at the planned end, not now', () async {
+      await setUpContainer();
+      final s = await startCrewSession(crew: false);
+      final past = s.copyWith(
+        plannedEndAt: DateTime.now().subtract(const Duration(minutes: 3)),
+      );
+      sessions.active = past;
+      // Load it without the build check (as if it expired while open).
+      container.read(activeFocusSessionProvider.notifier).state =
+          AsyncData(past);
+      await container
+          .read(activeFocusSessionProvider.notifier)
+          .reconcileIfExpired();
+      expect(sessions.history.single.endedAt, past.plannedEndAt);
+    });
+
+    test('F5: sign-out waits for the crew end call', () async {
+      await setUpContainer(repository: _SlowEndRepository());
+      final s = await startCrewSession();
+
+      await endActiveFocusSession(container);
+
+      expect(repo.calls, contains('end:${s.id}:early'));
     });
   });
 
@@ -592,4 +699,23 @@ class _MemPhotoStore extends ClownPhotoStore {
 
   @override
   Future<void> deleteAll() async => _bytes.clear();
+}
+
+/// The crew end takes a moment (a slow network).
+class _SlowEndRepository extends FakeSocialRepository {
+  @override
+  Future<void> endCrewSession(
+    String sessionId, {
+    required bool completed,
+    DateTime? endedAt,
+    CrewEndReason? reason,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    return super.endCrewSession(
+      sessionId,
+      completed: completed,
+      endedAt: endedAt,
+      reason: reason,
+    );
+  }
 }

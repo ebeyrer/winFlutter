@@ -16,6 +16,7 @@ import 'package:win_flutter/domain/focus/focus_session.dart';
 import 'package:win_flutter/features/focus/focus_providers.dart';
 import 'package:win_flutter/features/focus/restriction_permissions_provider.dart';
 import 'package:win_flutter/features/focus/ui/emergency_exit_sheet.dart';
+import 'package:win_flutter/features/focus/ui/session_ended_sheet.dart';
 import 'package:win_flutter/features/focus/ui/talk_down_sheet.dart';
 import 'package:win_flutter/features/social/crew_preferences.dart';
 import 'package:win_flutter/features/social/crew_session_service.dart';
@@ -278,6 +279,20 @@ void main() {
         await goTo(tester, '/focus');
         await scrollToEnd(tester);
         await shot(tester, 'end_flow/$tag-session-crew-tools');
+      });
+
+      await run(tester, 'ended', () async {
+        await pumpApp(tester, null);
+        await goTo(tester, '/focus');
+        showSessionEndedSheet(
+          appContext(tester),
+          kind: SessionEndedKind.earlyWithCrew,
+          crew: [_alex, _sam],
+        ).ignore();
+        await settle(tester);
+        await shot(tester, 'end_flow/$tag-session-ended-early');
+        await tester.tap(find.text('OK'));
+        await settle(tester);
       });
 
       await run(tester, 'exit-request', () async {
