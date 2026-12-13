@@ -378,6 +378,9 @@ class ExitRequest {
     required this.status,
     required this.expiresAt,
     this.responses = const [],
+    this.sessionId,
+    this.ownerId,
+    this.reason,
   });
 
   final String id;
@@ -385,6 +388,15 @@ class ExitRequest {
   final ExitRequestStatus status;
   final DateTime expiresAt;
   final List<ExitResponse> responses;
+
+  /// The crew session, if the json has it (the `exit_requests` row has it).
+  final String? sessionId;
+
+  /// The user who wants out, if the json has it.
+  final String? ownerId;
+
+  /// The reason of an emergency request, or null.
+  final String? reason;
 
   int get stayCount =>
       responses.where((r) => r.response == ExitResponseKind.stay).length;
@@ -399,6 +411,9 @@ class ExitRequest {
       kind: ExitRequestKind.fromWire(json['kind'] as String),
       status: ExitRequestStatus.fromWire(json['status'] as String),
       expiresAt: DateTime.parse(json['expires_at'] as String),
+      sessionId: json['session_id'] as String?,
+      ownerId: json['owner_id'] as String?,
+      reason: json['reason'] as String?,
       responses: [
         for (final r in raw.cast<Map<String, dynamic>>())
           ExitResponse(

@@ -24,6 +24,7 @@ import '../onboarding/reminder_settings_tile.dart';
 import '../score/share_results_tile.dart';
 import '../social/ui/my_card.dart';
 import '../../ui/components/fit_segments.dart';
+import '../social/crew_session_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -74,6 +75,7 @@ class SettingsScreen extends ConsumerWidget {
     BuildContext context, {
     required bool enabled,
     required SignOutService? service,
+    bool crewActive = false,
   }) async {
     if (!enabled || service == null) return;
 
@@ -81,9 +83,14 @@ class SettingsScreen extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Log out?'),
-        content: const Text(
-          "You'll be signed out on this device. Data that is only on this "
-          'device, such as your habits, will be removed.',
+        content: Text(
+          crewActive
+              // Crew v2 (F5): the crew sees the end of the session.
+              ? 'Signing out ends your focus session and your crew will see '
+                  "it as a quit. You'll be signed out on this device, and data "
+                  'that is only on this device will be removed.'
+              : "You'll be signed out on this device. Data that is only on "
+                  'this device, such as your habits, will be removed.',
         ),
         actions: [
           TextButton(
@@ -415,6 +422,9 @@ class SettingsScreen extends ConsumerWidget {
                   context,
                   enabled: auth?.isDemo != true,
                   service: ref.read(signOutServiceProvider),
+                  crewActive:
+                      ref.read(crewSessionServiceProvider).activeSessionId !=
+                          null,
                 ),
               ),
             ],

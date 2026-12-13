@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/auth.dart';
 import '../../../app/supabase.dart';
+import '../../../data/social/social_models.dart';
 import '../../../domain/focus/focus_session.dart';
 import '../../../domain/focus/focus_policy.dart';
 import '../../../domain/focus/focus_friction.dart';
@@ -28,6 +29,8 @@ import '../focus_ticker_provider.dart';
 import '../w_celebration_decider.dart';
 import '../task_unlock/active_session_task_unlock_controller.dart';
 import 'choose_blocked_apps_dialog.dart';
+import 'crew_end_flow.dart';
+import 'session_ended_sheet.dart';
 import 'focus_block_copy.dart';
 import 'widgets/hold_to_confirm_button.dart';
 import 'widgets/task_unlock_picker_sheet.dart';
@@ -223,6 +226,9 @@ class _ActiveSessionCard extends ConsumerStatefulWidget {
 class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
   String? _didScheduleReconcileForSessionId;
 
+  /// The call pause (session id + start) whose auto-resume is scheduled.
+  String? _didScheduleResumeForPause;
+
   @override
   void didUpdateWidget(covariant _ActiveSessionCard oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -255,9 +261,12 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
     }
 
     final now = ref.watch(nowTickerProvider).valueOrNull ?? DateTime.now();
-    final remaining = session.plannedEndAt.difference(now);
+    // A call pause (crew v2 R16) freezes the countdown and moves the end.
+    final paused = session.isPaused;
+    final plannedEndAt = session.effectivePlannedEndAt(now);
+    final remaining = plannedEndAt.difference(now);
     final mmss = _formatRemaining(remaining);
-    final totalDuration = session.plannedEndAt.difference(session.startedAt);
+    final totalDuration = plannedEndAt.difference(session.startedAt);
     final elapsed = now.difference(session.startedAt);
     final progress = totalDuration.inSeconds > 0
         ? (elapsed.inSeconds / totalDuration.inSeconds).clamp(0.0, 1.0)
@@ -304,7 +313,19 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
 
     // Ensure we auto-complete once the timer elapses.
     // IMPORTANT: Do not modify providers during build; defer to after the frame.
-    if (remaining <= Duration.zero &&
+    // A call pause ends on its own after FocusSession.maxPause.
+    final pauseKey = '${session.id}:${session.pausedAt?.toIso8601String()}';
+    if (paused &&
+        session.pauseElapsed(now) >= FocusSession.maxPause &&
+        _didScheduleResumeForPause != pauseKey) {
+      _didScheduleResumeForPause = pauseKey;
+      final activeController = ref.read(activeFocusSessionProvider.notifier);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        activeController.reconcileIfExpired();
+      });
+    }
+    if (!paused &&
+        remaining <= Duration.zero &&
         _didScheduleReconcileForSessionId != session.id) {
       _didScheduleReconcileForSessionId = session.id;
       final activeController = ref.read(activeFocusSessionProvider.notifier);
@@ -324,7 +345,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
             Gap.w8,
             Expanded(
               child: Text(
-                'Session Active',
+                paused ? 'Session Paused' : 'Session Active',
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -367,7 +388,8 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
         Gap.h4,
         Center(
           child: Text(
-            'remaining',
+            paused ? 'Paused' : 'remaining',
+            key: const Key('focus_remaining_label'),
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -386,7 +408,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
               ),
             ),
             Text(
-              'Ends ${DateFormat.jm().format(session.plannedEndAt)}',
+              'Ends ${DateFormat.jm().format(plannedEndAt)}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -462,6 +484,37 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                 final gateController =
                     ref.read(dumbPhoneSessionGateControllerProvider.notifier);
 
+                final activeController =
+                    ref.read(activeFocusSessionProvider.notifier);
+
+                // F15: with less than 60 s left the session is done. End it
+                // as completed: no talk-down, no photo check, no alert.
+                if (endsAsCompleted(session, DateTime.now())) {
+                  await activeController.endSession(
+                    reason: FocusSessionEndReason.completed,
+                  );
+                  return;
+                }
+
+                // Crew v2 (R8, R17): the crew gets a chance to talk the user
+                // down first. With no crew (or offline) this goes straight on.
+                List<Profile>? crew;
+                try {
+                  crew = await activeCrewProfiles(ref, session.id)
+                      .timeout(const Duration(seconds: 5));
+                } catch (_) {
+                  crew = null;
+                }
+                if (!context.mounted) return;
+                final crewGate = await runCrewEndGate(
+                  context,
+                  ref,
+                  session,
+                  crew: crew,
+                  crewLoaded: true,
+                );
+                if (crewGate != CrewEndGate.proceed) return;
+
                 // Apply the configured "unlock delay" as a baseline.
                 // (Android also enforces this delay on the native blocking screen.)
                 if (effectiveFriction.unlockDelaySeconds > 0) {
@@ -506,7 +559,16 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                 final stillActive =
                     ref.read(activeFocusSessionProvider).valueOrNull?.isActive ==
                         true;
-                if (!stillActive) {}
+                // F24: say what happened.
+                if (!stillActive) {
+                  await showSessionEndedSheet(
+                    context,
+                    kind: crew != null
+                        ? SessionEndedKind.earlyWithCrew
+                        : SessionEndedKind.solo,
+                    crew: crew ?? const [],
+                  );
+                }
               },
         ),
         Gap.h8,
@@ -519,6 +581,11 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
+        ),
+        CrewSessionTools(
+          session: session,
+          now: now,
+          enabled: !widget.isEnding,
         ),
       ],
     );

@@ -55,6 +55,8 @@ FocusSessionStats computeStats(List<FocusSession> sessions) {
         endedEarly++;
         break;
       case FocusSessionEndReason.emergencyException:
+      case FocusSessionEndReason.approvedExit:
+        // An approved exit (the crew excused the user) is not a failure.
         emergencyEnds++;
         break;
       case FocusSessionEndReason.engineFailure:

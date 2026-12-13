@@ -108,6 +108,7 @@ class FocusHistoryScreen extends ConsumerWidget {
       FocusSessionEndReason.userEarlyExit => 'Ended early',
       FocusSessionEndReason.emergencyException => 'Emergency',
       FocusSessionEndReason.engineFailure => 'Blocking failed',
+      FocusSessionEndReason.approvedExit => 'Excused by crew',
       null => '—',
     };
   }
@@ -128,6 +129,10 @@ class FocusHistoryScreen extends ConsumerWidget {
           scheme.error,
         ),
       FocusSessionEndReason.engineFailure => (Icons.error, scheme.error),
+      FocusSessionEndReason.approvedExit => (
+          Icons.volunteer_activism,
+          scheme.secondary,
+        ),
       null => (Icons.help_outline, scheme.onSurfaceVariant),
     };
     return Icon(icon, color: color);

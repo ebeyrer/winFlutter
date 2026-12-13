@@ -62,10 +62,12 @@ class LocalUserDataCleaner {
     required FlutterSecureStorage secureStorage,
     required ClownPhotoStore photoStore,
     Future<void> Function()? releaseRestrictions,
+    Future<void> Function()? cancelFocusNotifications,
   })  : _prefs = prefs,
         _secureStorage = secureStorage,
         _photoStore = photoStore,
-        _releaseRestrictions = releaseRestrictions;
+        _releaseRestrictions = releaseRestrictions,
+        _cancelFocusNotifications = cancelFocusNotifications;
 
   final SharedPreferences _prefs;
   final FlutterSecureStorage _secureStorage;
@@ -78,6 +80,12 @@ class LocalUserDataCleaner {
   /// clear must remove them.
   final Future<void> Function()? _releaseRestrictions;
 
+  /// Cancels the "focus session complete" notification of the stored
+  /// session. [clear] starts it before it removes the keys: its synchronous
+  /// part must read the stored session (the session store reads
+  /// SharedPreferences synchronously).
+  final Future<void> Function()? _cancelFocusNotifications;
+
   /// Deletes each SharedPreferences key that is not a device setting, the
   /// Linear API key and the clown photo folder. Then it removes the app
   /// shields of a focus session.
@@ -86,6 +94,15 @@ class LocalUserDataCleaner {
   /// Thus a read after the call starts does not see the old data.
   /// A failed step does not stop the other steps.
   Future<void> clear() async {
+    final cancel = _cancelFocusNotifications;
+    final Future<void>? cancelling = cancel == null
+        ? null
+        : Future.sync(cancel).then<void>(
+            (_) {},
+            onError: (Object e) {
+              debugPrint('Local data clear: focus notifications failed: $e');
+            },
+          );
     final removals = [
       for (final key in _prefs.getKeys().toList())
         if (!isDeviceSettingKey(key)) _prefs.remove(key),
@@ -103,6 +120,9 @@ class LocalUserDataCleaner {
       );
     });
     await _guard('clown photos', _photoStore.deleteAll);
+    if (cancelling != null) {
+      await _guard('focus notifications', () => cancelling);
+    }
   }
 
   static Future<void> _guard(String step, Future<void> Function() body) async {
@@ -122,7 +142,9 @@ class SignOutService {
     required LocalUserDataCleaner cleaner,
     required void Function() resetUserState,
     Future<void> Function()? endFocusSession,
+    Future<void> Function()? unregisterDevice,
   })  : _signOut = signOut,
+        _unregisterDevice = unregisterDevice,
         _isSignedIn = isSignedIn,
         _cleaner = cleaner,
         _resetUserState = resetUserState,
@@ -135,6 +157,11 @@ class SignOutService {
 
   /// Ends the active focus session of the user (if there is one).
   final Future<void> Function()? _endFocusSession;
+
+  /// Deletes the push token row of this device for the user, while the user
+  /// is still signed in. Else the next user of this phone gets the pushes of
+  /// this user.
+  final Future<void> Function()? _unregisterDevice;
 
   /// Ends the focus session, signs out, then clears the local data and the
   /// user state.
@@ -152,6 +179,12 @@ class SignOutService {
     if (endFocus != null) {
       await LocalUserDataCleaner._guard('focus session end', () {
         return endFocus().timeout(const Duration(seconds: 5));
+      });
+    }
+    final unregister = _unregisterDevice;
+    if (unregister != null) {
+      await LocalUserDataCleaner._guard('device token delete', () {
+        return unregister().timeout(const Duration(seconds: 5));
       });
     }
     Object? error;
@@ -281,6 +314,20 @@ final localUserDataCleanerProvider = Provider<LocalUserDataCleaner>((ref) {
     secureStorage: ref.watch(linearSecureStorageProvider),
     photoStore: ref.watch(clownPhotoStoreProvider),
     releaseRestrictions: () => releaseFocusRestrictions(engine),
+    cancelFocusNotifications: () async {
+      // The memory state first, then the store (read before the clear).
+      final known = ref.read(activeFocusSessionProvider).valueOrNull?.id;
+      final stored =
+          ref.read(focusSessionRepositoryProvider).getActiveSession();
+      final notifications = ref.read(notificationServiceProvider);
+      final ids = {
+        if (known != null) known,
+        (await stored)?.id,
+      }.whereType<String>();
+      for (final id in ids) {
+        await notifications.cancel(notificationIdForFocusSession(id));
+      }
+    },
   );
 });
 
@@ -318,6 +365,8 @@ final signOutServiceProvider = Provider<SignOutService?>((ref) {
     cleaner: ref.watch(localUserDataCleanerProvider),
     resetUserState: () => resetUserProviders(container),
     endFocusSession: () => endActiveFocusSession(container),
+    unregisterDevice: () =>
+        container.read(pushNotificationServiceProvider).unregisterDeviceToken(),
   );
 });
 
@@ -329,8 +378,18 @@ final signOutServiceProvider = Provider<SignOutService?>((ref) {
 Future<void> endActiveFocusSession(ProviderContainer container) async {
   final active = await container.read(activeFocusSessionProvider.future);
   if (active == null) return;
-  await container
-      .read(activeFocusSessionProvider.notifier).endSession(reason: FocusSessionEndReason.userEarlyExit);
+  final controller = container.read(activeFocusSessionProvider.notifier);
+  await controller.endSession(reason: FocusSessionEndReason.userEarlyExit);
+  // Wait for the crew end call while the token is still valid. Offline, the
+  // service queues it; a slow network gets a few seconds.
+  final crewEnd = controller.lastCrewEnd;
+  if (crewEnd != null) {
+    try {
+      await crewEnd.timeout(const Duration(seconds: 4));
+    } catch (_) {
+      // Sign-out goes on.
+    }
+  }
 }
 
 final userChangeGuardProvider = Provider<UserChangeGuard>((ref) {

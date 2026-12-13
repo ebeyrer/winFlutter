@@ -301,24 +301,40 @@ class CrewSessionService {
 
   Future<void> onSessionEnded(FocusSession s, FocusSessionEndReason r) async {
     if (_startingId == s.id) await _starting;
-    await _end(s.id, completed: r == FocusSessionEndReason.completed);
+    await _end(s.id, reason: crewEndReasonFor(r));
+  }
+
+  /// Maps the end of a focus session to the end of its crew session.
+  ///
+  /// Only a user choice to quit is an early exit. A blocking failure is not
+  /// the fault of the user: the server counts it as an interruption (R15).
+  static CrewEndReason crewEndReasonFor(FocusSessionEndReason r) {
+    return switch (r) {
+      FocusSessionEndReason.completed => CrewEndReason.completed,
+      FocusSessionEndReason.userEarlyExit => CrewEndReason.earlyExit,
+      FocusSessionEndReason.emergencyException => CrewEndReason.earlyExit,
+      FocusSessionEndReason.engineFailure => CrewEndReason.interrupted,
+      FocusSessionEndReason.approvedExit => CrewEndReason.approvedExit,
+    };
   }
 
   /// Ends the active crew session when no local focus session exists (for
-  /// example, the app stopped during a session).
+  /// example, the app crashed or the local session was lost).
   ///
-  /// The service does not know the planned end of that session. Thus it
-  /// sends 'completed', and the server decides: an end more than 60 seconds
-  /// before the planned end becomes an early exit with an alert. An end after
-  /// the planned end makes no false "0 min early" alert.
+  /// It sends 'interrupted' (R15). The server decides: an end after the
+  /// planned end counts as completed; else the first interruption in 7 days
+  /// makes a feed-only alert, and a second one counts as an early exit.
   /// It does nothing if no crew session is active.
   Future<void> endOrphanedSession() async {
     final id = _activeId;
     if (id == null) return;
-    await _end(id, completed: true);
+    await _end(id, reason: CrewEndReason.interrupted);
   }
 
-  Future<void> _end(String id, {required bool completed}) async {
+  Future<void> _end(String id, {required CrewEndReason reason}) async {
+    final completed = reason == CrewEndReason.completed;
+    // Only an early exit sends a clown photo. Other ends delete it.
+    final sendsPhoto = reason == CrewEndReason.earlyExit;
     try {
       // Check and clear in one synchronous step. Thus a second call for the
       // same session does nothing.
@@ -337,23 +353,30 @@ class CrewSessionService {
       await _remove(_activeKey);
       await _remove(_screenTimeKey);
 
+      if (!completed && !sendsPhoto) await _discardPhoto(id);
+
       final repo = _repository();
       if (repo == null) {
-        if (!completed) await _queuePhotoIfPresent(id);
-        await _enqueueEnd(id, completed, endedAt);
+        if (sendsPhoto) await _queuePhotoIfPresent(id);
+        await _enqueueEnd(id, reason, endedAt);
         return;
       }
       // Send the photo before the end. Then the alert has the photo when
       // the push goes out.
-      if (!completed) await _sendPhoto(repo, id, attach: false);
+      if (sendsPhoto) await _sendPhoto(repo, id, attach: false);
       try {
-        await repo.endCrewSession(id, completed: completed, endedAt: endedAt);
+        await repo.endCrewSession(
+          id,
+          completed: completed,
+          endedAt: endedAt,
+          reason: reason,
+        );
       } catch (e) {
         if (_isPermanentEndError(e)) {
           debugPrint('Crew session end rejected: ${_describe(e)}');
           return;
         }
-        await _enqueueEnd(id, completed, endedAt);
+        await _enqueueEnd(id, reason, endedAt);
       }
     } catch (e) {
       debugPrint('Crew session end failed: ${_describe(e)}');
@@ -434,7 +457,7 @@ class CrewSessionService {
           if (item is Map<String, Object?> && item['id'] is String)
             _PendingEnd(
               item['id']! as String,
-              item['completed'] == true,
+              _PendingEnd.reasonFromJson(item),
               // An entry with no time (or a bad time) counts as new.
               DateTime.tryParse(item['queuedAt'] as String? ?? '') ??
                   DateTime.now().toUtc(),
@@ -456,16 +479,22 @@ class CrewSessionService {
         for (final e in ends)
           {
             'id': e.id,
-            'completed': e.completed,
+            // An older app version reads only 'completed'.
+            'completed': e.reason == CrewEndReason.completed,
+            'reason': e.reason.wire,
             'queuedAt': e.queuedAt.toUtc().toIso8601String(),
           },
       ]),
     );
   }
 
-  Future<void> _enqueueEnd(String id, bool completed, DateTime endedAt) async {
+  Future<void> _enqueueEnd(
+    String id,
+    CrewEndReason reason,
+    DateTime endedAt,
+  ) async {
     final ends = _readPendingEnds()..removeWhere((e) => e.id == id);
-    ends.add(_PendingEnd(id, completed, endedAt.toUtc()));
+    ends.add(_PendingEnd(id, reason, endedAt.toUtc()));
     await _writePendingEnds(ends);
   }
 
@@ -488,8 +517,9 @@ class CrewSessionService {
           try {
             await repo.endCrewSession(
               end.id,
-              completed: end.completed,
+              completed: end.reason == CrewEndReason.completed,
               endedAt: end.queuedAt,
+              reason: end.reason,
             );
           } catch (e) {
             // Keep the end for the next try, unless a retry cannot succeed.
@@ -632,10 +662,22 @@ class CrewSessionService {
 }
 
 class _PendingEnd {
-  const _PendingEnd(this.id, this.completed, this.queuedAt);
+  const _PendingEnd(this.id, this.reason, this.queuedAt);
 
   final String id;
-  final bool completed;
+  final CrewEndReason reason;
+
+  /// Reads the reason of a queued end. An entry of an older app version has
+  /// only 'completed' (true: completed, else an early exit).
+  static CrewEndReason reasonFromJson(Map<String, Object?> item) {
+    final wire = item['reason'];
+    for (final r in CrewEndReason.values) {
+      if (r.wire == wire) return r;
+    }
+    return item['completed'] == true
+        ? CrewEndReason.completed
+        : CrewEndReason.earlyExit;
+  }
 
   /// The time (UTC) of the end. The service sends it as the end time, and
   /// it uses it for the maximum age of the queue.
