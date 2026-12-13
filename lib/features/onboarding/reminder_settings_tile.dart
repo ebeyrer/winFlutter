@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../platform/notifications/notification_service.dart';
+import '../../platform/push/push_notification_service.dart';
 import '../../ui/spacing.dart';
 import 'onboarding_store.dart';
 
@@ -18,6 +19,23 @@ class ReminderSettingsTile extends ConsumerStatefulWidget {
 }
 
 class _ReminderSettingsTileState extends ConsumerState<ReminderSettingsTile> {
+  AppLifecycleListener? _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // The user can change the permission in iOS Settings and come back.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.invalidate(notificationAuthStatusProvider),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(onboardingStoreProvider);
@@ -25,18 +43,38 @@ class _ReminderSettingsTileState extends ConsumerState<ReminderSettingsTile> {
     final label = MaterialLocalizations.of(context).formatTimeOfDay(
       TimeOfDay(hour: time.hour, minute: time.minute),
     );
+    // F22: a reminder that iOS blocks is not "every day at 8:00".
+    final blocked = store.reminderEnabled &&
+        ref.watch(notificationAuthStatusProvider).valueOrNull ==
+            NotificationAuthStatus.denied;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('Daily reminder'),
-      subtitle: Text(store.reminderEnabled ? 'Every day at $label' : 'Off'),
-      trailing: const Icon(Icons.chevron_right),
+      subtitle: Text(
+        blocked
+            ? 'Off in iOS Settings'
+            : store.reminderEnabled
+                ? 'Every day at $label'
+                : 'Off',
+      ),
+      trailing: blocked
+          ? TextButton(
+              key: const Key('reminder_open_settings'),
+              onPressed: () => ref
+                  .read(pushNotificationServiceProvider)
+                  .openNotificationSettings(),
+              child: const Text('Open Settings'),
+            )
+          : const Icon(Icons.chevron_right),
       onTap: () async {
         await showModalBottomSheet<void>(
           context: context,
           showDragHandle: true,
           builder: (_) => const _ReminderSheet(),
         );
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        ref.invalidate(notificationAuthStatusProvider);
+        setState(() {});
       },
     );
   }
@@ -55,6 +93,9 @@ class _ReminderSheetState extends ConsumerState<_ReminderSheet> {
   late ReminderTime _time = _store.reminderTime;
   var _busy = false;
   String? _message;
+
+  /// True when iOS refused the permission. The sheet offers Settings (F25).
+  bool _denied = false;
   Timer? _debounce;
 
   @override
@@ -76,6 +117,7 @@ class _ReminderSheetState extends ConsumerState<_ReminderSheet> {
     setState(() {
       _busy = true;
       _message = null;
+      _denied = false;
     });
     final notifications = ref.read(notificationServiceProvider);
     var on = enabled;
@@ -89,6 +131,7 @@ class _ReminderSheetState extends ConsumerState<_ReminderSheet> {
           );
         } else {
           on = false;
+          _denied = true;
           _message = 'Notifications are off for Win the Year. Turn them on '
               'in the iOS Settings app, then try again.';
         }
@@ -152,6 +195,16 @@ class _ReminderSheetState extends ConsumerState<_ReminderSheet> {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (_denied) ...[
+                Gap.h8,
+                OutlinedButton(
+                  key: const Key('reminder_sheet_open_settings'),
+                  onPressed: () => ref
+                      .read(pushNotificationServiceProvider)
+                      .openNotificationSettings(),
+                  child: const Text('Open Settings'),
+                ),
+              ],
             ],
           ],
         ),

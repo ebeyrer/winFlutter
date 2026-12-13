@@ -30,7 +30,7 @@ Uri inviteLinkFor(String username) {
 String inviteShareText(String username) {
   return 'Hold me accountable on Win the Year. '
       'Get the beta: $testFlightLink '
-      'Then add me: @$username';
+      'Then add me: ${inviteLinkFor(username)} (@$username)';
 }
 
 /// Shares a text with the system share sheet.
@@ -320,7 +320,7 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
       await repo.sendRequest(profile.userId);
       container.invalidate(friendEdgesProvider);
     } catch (e) {
-      toast = socialErrorMessage(e);
+      toast = socialErrorMessage(e, notAllowed: cannotAddText);
     }
     if (!mounted) return;
     if (toast != null) {
@@ -433,11 +433,16 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(p.label),
-                subtitle: Text('@${p.username}'),
+                subtitle: _handle(p),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => UserProfileSheet.show(context, p),
               ),
         ],
+        // F4: a failed load is not "no friends". Offer a retry.
+        if (edgesAsync.hasError && !edgesAsync.hasValue)
+          FriendsLoadError(
+            onRetry: () => ref.invalidate(friendEdgesProvider),
+          ),
         if (showRequests && incoming.isNotEmpty) ...[
           const SectionHeader(title: 'Requests'),
           for (final e in incoming) _requestTile(repo, e),
@@ -448,7 +453,7 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(e.other.label),
-              subtitle: Text('@${e.other.username}'),
+              subtitle: _handle(e.other),
               onTap: () => UserProfileSheet.show(context, e.other),
               trailing: TextButton(
                 onPressed: repo == null
@@ -467,15 +472,14 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(e.other.label),
-              subtitle: Text(
-                _friendSubtitle(e.other.username, streaks[e.other.userId]),
-              ),
+              subtitle: _friendSubtitle(e.other, streaks[e.other.userId]),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => UserProfileSheet.show(context, e.other),
             ),
         ],
         if (widget.showEmptyText &&
             nothing &&
+            !edgesAsync.hasError &&
             !searchActive &&
             !edgesAsync.isLoading)
           const Padding(
@@ -507,7 +511,7 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(p.label),
-            subtitle: Text('@${p.username}'),
+            subtitle: _handle(p),
             trailing: _requestedIds.contains(p.userId)
                 ? const Text('Requested')
                 : FilledButton(
@@ -531,7 +535,7 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(e.other.label),
-      subtitle: Text('@${e.other.username}'),
+      subtitle: _handle(e.other),
       onTap: () => UserProfileSheet.show(context, e.other),
       trailing: Wrap(
         spacing: AppSpace.s8,
@@ -561,8 +565,47 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
   }
 }
 
-/// Returns "@sam" or "@sam · 5-day streak". A streak of 0 shows nothing.
-String _friendSubtitle(String username, int? streak) {
-  if (streak == null || streak <= 0) return '@$username';
-  return '@$username · $streak-day streak';
+/// The error state when the friend list cannot load (offline).
+class FriendsLoadError extends StatelessWidget {
+  const FriendsLoadError({super.key, required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      key: const Key('friends_load_error'),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.s16),
+      child: Column(
+        children: [
+          Icon(Icons.cloud_off_outlined, color: theme.colorScheme.onSurfaceVariant),
+          Gap.h8,
+          Text(
+            'Could not load your friends. Check your connection.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium,
+          ),
+          Gap.h8,
+          OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
+    );
+  }
+}
+
+/// The handle line under a name, or null when the name is the handle (F27).
+Widget? _handle(Profile p) {
+  final handle = p.handleLine;
+  return handle == null ? null : Text(handle);
+}
+
+/// "@sam", "@sam · 5-day streak" or "5-day streak". A streak of 0 shows
+/// nothing. With no display name the title is already the handle (F27).
+Widget? _friendSubtitle(Profile p, int? streak) {
+  final parts = [
+    if (p.handleLine case final h?) h,
+    if (streak != null && streak > 0) '$streak-day streak',
+  ];
+  return parts.isEmpty ? null : Text(parts.join(' · '));
 }

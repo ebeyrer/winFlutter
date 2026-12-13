@@ -398,8 +398,10 @@ void main() {
     expect(shared, [
       'Hold me accountable on Win the Year. '
           'Get the beta: https://testflight.apple.com/join/Y57zJb4q '
-          'Then add me: @evan',
+          'Then add me: ${inviteLinkFor('evan')} (@evan)',
     ]);
+    // F3: the text has the /add/<username> link.
+    expect(shared.single, contains('/evan'));
   });
 
   testWidgets('sheet_closed_before_action_ends_keeps_the_screen',

@@ -43,6 +43,13 @@ enum NotificationAuthStatus {
   }
 }
 
+/// The push permission state. AutoDispose: a screen that shows it reads it
+/// fresh; call `ref.invalidate` after the app resumes.
+final notificationAuthStatusProvider =
+    FutureProvider.autoDispose<NotificationAuthStatus>((ref) {
+  return ref.watch(pushNotificationServiceProvider).getAuthorizationStatus();
+});
+
 final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) {
   return PushNotificationService(ref);
 });

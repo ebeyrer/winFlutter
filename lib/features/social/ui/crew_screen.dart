@@ -138,7 +138,9 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     final me = ref.watch(myProfileProvider).valueOrNull;
     final edgesAsync = ref.watch(friendEdgesProvider);
     final edges = edgesAsync.valueOrNull ?? const <FriendEdge>[];
-    final noFriends = edgesAsync.hasValue && edges.isEmpty;
+    // F4: an error is not an empty list. The panel shows the retry.
+    final noFriends =
+        edgesAsync.hasValue && !edgesAsync.hasError && edges.isEmpty;
 
     final children = <Widget>[
       const MyCard(),

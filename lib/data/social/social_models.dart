@@ -21,6 +21,13 @@ class Profile {
   /// The name that the UI and the push messages show.
   String get label => displayName ?? '@$username';
 
+  /// "@sam" when [label] is a display name, else null. A UI that shows
+  /// [label] and this line never shows the handle twice.
+  String? get handleLine {
+    final name = displayName?.trim();
+    return name == null || name.isEmpty ? null : '@$username';
+  }
+
   factory Profile.fromJson(Map<String, dynamic> json) {
     return Profile(
       userId: json['user_id'] as String,

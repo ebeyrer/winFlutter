@@ -18,6 +18,9 @@ class AlertsScreen extends ConsumerWidget {
     final meAsync = ref.watch(myProfileProvider);
 
     Widget body;
+    // F19: open on the tab that has alerts. A crew member with no own
+    // alerts sees the friends' alerts first.
+    var initialTab = 0;
     if (alertsAsync.hasError || meAsync.hasError) {
       body = Center(
         child: Column(
@@ -43,6 +46,7 @@ class AlertsScreen extends ConsumerWidget {
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       final mine = [for (final a in all) if (a.owner.userId == myId) a];
       final others = [for (final a in all) if (a.owner.userId != myId) a];
+      if (mine.isEmpty && others.isNotEmpty) initialTab = 1;
       body = TabBarView(
         children: [
           _AlertList(alerts: mine),
@@ -52,6 +56,9 @@ class AlertsScreen extends ConsumerWidget {
     }
 
     return DefaultTabController(
+      // A new key makes a new controller once the data says which tab.
+      key: ValueKey('alerts-tab-$initialTab'),
+      initialIndex: initialTab,
       length: 2,
       child: Scaffold(
         appBar: AppBar(

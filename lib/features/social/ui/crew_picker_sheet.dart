@@ -498,7 +498,7 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
                     CheckboxListTile(
                       value: _selected!.contains(f.userId),
                       title: Text(f.label),
-                      subtitle: Text('@${f.username}'),
+                      subtitle: f.handleLine == null ? null : Text(f.handleLine!),
                       onChanged: (v) => setState(() {
                         if (v ?? false) {
                           _selected!.add(f.userId);
@@ -625,7 +625,9 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
                       DropdownMenuItem(
                         value: p.userId,
                         child: Text(
-                          '${p.label} (@${p.username})',
+                          p.handleLine == null
+                              ? p.label
+                              : '${p.label} (${p.handleLine})',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
