@@ -626,19 +626,95 @@ void main() {
     expect(repo.lastEndedAt, endedAt);
   });
 
-  test('end_orphaned_session_lets_the_server_decide_the_reason', () async {
+  test('end_orphaned_session_sends_interrupted', () async {
     await setUpContainer(initialPrefs: {'social.activeCrewSession.me': 's1'});
     expect(service().activeSessionId, 's1');
 
     await service().endOrphanedSession();
 
-    expect(repo.calls, ['end:s1:completed']);
+    expect(repo.calls, ['end:s1:interrupted']);
     expect(service().activeSessionId, isNull);
     expect(prefs.getString('social.activeCrewSession.me'), isNull);
 
     // A second call does nothing.
     await service().endOrphanedSession();
-    expect(repo.calls, ['end:s1:completed']);
+    expect(repo.calls, ['end:s1:interrupted']);
+  });
+
+  test('offline_orphan_end_queues_interrupted', () async {
+    await setUpContainer(initialPrefs: {'social.activeCrewSession.me': 's1'});
+    repo.offline = true;
+
+    await service().endOrphanedSession();
+
+    expect(pendingEnds().single['reason'], 'interrupted');
+    expect(pendingEnds().single['completed'], false);
+
+    repo.offline = false;
+    await service().onAppStarted();
+    expect(repo.calls, ['end:s1:interrupted']);
+    expect(pendingEnds(), isEmpty);
+  });
+
+  test('old_queue_entries_with_only_completed_still_send', () async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await setUpContainer(
+      initialPrefs: {
+        'social.pendingEnds.me': jsonEncode([
+          {'id': 'a', 'completed': true, 'queuedAt': now},
+          {'id': 'b', 'completed': false, 'queuedAt': now},
+          {'id': 'c', 'completed': false, 'reason': 'bogus', 'queuedAt': now},
+        ]),
+      },
+    );
+
+    await service().onAppStarted();
+
+    expect(repo.calls, ['end:a:completed', 'end:b:early', 'end:c:early']);
+    expect(pendingEnds(), isEmpty);
+  });
+
+  test('focus_end_reasons_map_to_crew_end_reasons', () {
+    expect(
+      CrewSessionService.crewEndReasonFor(FocusSessionEndReason.completed),
+      CrewEndReason.completed,
+    );
+    expect(
+      CrewSessionService.crewEndReasonFor(FocusSessionEndReason.userEarlyExit),
+      CrewEndReason.earlyExit,
+    );
+    expect(
+      CrewSessionService.crewEndReasonFor(FocusSessionEndReason.approvedExit),
+      CrewEndReason.approvedExit,
+    );
+    expect(
+      CrewSessionService.crewEndReasonFor(FocusSessionEndReason.engineFailure),
+      CrewEndReason.interrupted,
+    );
+  });
+
+  test('approved_exit_ends_the_crew_session_as_approved', () async {
+    await setUpContainer();
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+    await service().onSessionStarted(session());
+
+    await service().onSessionEnded(session(), FocusSessionEndReason.approvedExit);
+
+    expect(repo.calls.last, 'end:s1:approved');
+  });
+
+  test('approved_exit_end_survives_the_queue', () async {
+    await setUpContainer();
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+    await service().onSessionStarted(session());
+    repo.offline = true;
+
+    await service().onSessionEnded(session(), FocusSessionEndReason.approvedExit);
+    expect(pendingEnds().single['reason'], 'approved_exit');
+
+    repo.offline = false;
+    await service().onAppResumed();
+    expect(repo.calls.last, 'end:s1:approved');
   });
 
   test('end_with_no_focus_session_ends_the_orphaned_crew_session', () async {
@@ -649,7 +725,7 @@ void main() {
     await controller.endSession(reason: FocusSessionEndReason.userEarlyExit);
     await pumpEventQueue();
 
-    expect(repo.calls, ['end:s1:completed']);
+    expect(repo.calls, ['end:s1:interrupted']);
     expect(service().activeSessionId, isNull);
   });
 
@@ -711,6 +787,7 @@ class _FailingEndRepository extends FakeSocialRepository {
       sessionId,
       completed: completed,
       endedAt: endedAt,
+      reason: reason,
     );
   }
 }
