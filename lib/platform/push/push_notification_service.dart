@@ -7,7 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
 import '../../app/auth.dart';
 import '../../app/supabase.dart';
+import '../../data/social/social_providers.dart';
 import '../deep_link/deep_link_handler.dart';
+import 'notification_action_router.dart';
 
 /// The most recent remote focus command id delivered via silent push.
 ///
@@ -62,11 +64,15 @@ class PushNotificationService {
     // If the user tapped a push before Flutter booted, open its route now.
     _openRoute(await _safeInvoke<String>('getPendingNotificationRoute'));
 
+    // Lock screen actions that arrived while Flutter did not run (R10).
+    unawaited(drainPendingNotificationActions());
+
     // Re-sync token on auth changes (e.g., user signs in later).
     _authSub ??= _ref.listen<AsyncValue<AuthState>>(authStateProvider,
         (previous, next) {
       final auth = next.valueOrNull;
       if (auth == null || !auth.isSignedIn || auth.isDemo) return;
+      unawaited(drainPendingNotificationActions());
       unawaited(() async {
         final t = await _safeInvoke<String>('getToken');
         if (t != null && t.trim().isNotEmpty) {
@@ -77,7 +83,55 @@ class PushNotificationService {
     _ref.onDispose(() {
       _authSub?.close();
       _authSub = null;
+      _callStates.close();
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Crew v2: lock screen actions (R10) and the call observer (R16)
+  // ---------------------------------------------------------------------------
+
+  late final NotificationActionRouter _actionRouter =
+      NotificationActionRouter(() => _ref.read(socialRepositoryProvider));
+
+  final StreamController<bool> _callStates = StreamController.broadcast();
+  bool _draining = false;
+
+  /// True when a phone call becomes active, false when it ends (iOS only).
+  Stream<bool> get callStateChanges => _callStates.stream;
+
+  /// Starts the native call observer. Returns true if a call is active now.
+  Future<bool> startCallObserver() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+    return (await _safeInvoke<bool>('startCallObserver')) ?? false;
+  }
+
+  Future<void> stopCallObserver() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    await _safeInvoke<void>('stopCallObserver');
+  }
+
+  /// Sends the queued lock screen actions, then removes the ones that are
+  /// done from the native queue. The others stay for the next try.
+  Future<void> drainPendingNotificationActions() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    if (_draining) return;
+    _draining = true;
+    try {
+      final raw =
+          await _safeInvoke<List<Object?>>('getPendingNotificationActions');
+      if (raw == null || raw.isEmpty) return;
+      final actions =
+          raw.map(NotificationAction.fromMap).whereType<NotificationAction>();
+      final done = await _actionRouter.handleAll(actions);
+      if (done.isEmpty) return;
+      await _safeInvoke<void>(
+        'clearPendingNotificationActions',
+        {'uids': done},
+      );
+    } finally {
+      _draining = false;
+    }
   }
 
   Future<void> clearPendingRemoteFocusCommandId() async {
@@ -113,14 +167,14 @@ class PushNotificationService {
     }
   }
 
-  Future<void> _handleMethodCall(MethodCall call) async {
+  Future<Object?> _handleMethodCall(MethodCall call) async {
     switch (call.method) {
       case 'onToken':
         final token = (call.arguments as Map?)?['token'] as String?;
         if (token != null && token.trim().isNotEmpty) {
           await _upsertDeviceToken(token.trim());
         }
-        return;
+        return null;
 
       case 'onRemoteFocusCommand':
         final id = (call.arguments as Map?)?['commandId'] as String?;
@@ -128,13 +182,25 @@ class PushNotificationService {
           _ref.read(pendingRemoteFocusCommandIdProvider.notifier).state =
               id.trim();
         }
-        return;
+        return null;
 
       case 'onNotificationTap':
         final route = (call.arguments as Map?)?['route'];
         _openRoute(route is String ? route : null);
-        return;
+        return null;
+
+      case 'onNotificationAction':
+        // Native removes the action from its queue only on true.
+        final action = NotificationAction.fromMap(call.arguments);
+        if (action == null) return true;
+        return _actionRouter.handle(action);
+
+      case 'onCallStateChanged':
+        final active = (call.arguments as Map?)?['active'];
+        if (active is bool && !_callStates.isClosed) _callStates.add(active);
+        return null;
     }
+    return null;
   }
 
   Future<void> _upsertDeviceToken(String token) async {

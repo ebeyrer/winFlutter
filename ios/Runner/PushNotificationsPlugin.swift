@@ -1,3 +1,4 @@
+import CallKit
 import Flutter
 import UIKit
 import UserNotifications
@@ -69,6 +70,8 @@ final class PushNotificationsPlugin: NSObject, FlutterPlugin {
       result(nil)
 
     default:
+      // Crew v2: notification actions and the call observer.
+      if handleCrewCall(call, result: result) { return }
       result(FlutterMethodNotImplemented)
     }
   }
@@ -107,7 +110,9 @@ final class PushNotificationsPlugin: NSObject, FlutterPlugin {
 
   /// Puts the social delegate in front of the current notification center delegate.
   /// Call this after Flutter sets its own delegate (after `super.didFinishLaunching`).
+  /// It also registers the lock screen action categories (crew v2 R10).
   static func installNotificationCenterDelegate() {
+    registerNotificationCategories()
     let center = UNUserNotificationCenter.current()
     if center.delegate is SocialNotificationDelegate { return }
     let delegate = SocialNotificationDelegate(next: center.delegate)
@@ -168,6 +173,13 @@ final class SocialNotificationDelegate: NSObject, UNUserNotificationCenterDelega
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let userInfo = response.notification.request.content.userInfo
+    // A lock screen action button (crew v2 R10). It runs in the background.
+    let actionId = response.actionIdentifier
+    if PushNotificationsPlugin.notificationActionIds.contains(actionId) {
+      PushNotificationsPlugin.handleNotificationAction(
+        identifier: actionId, userInfo: userInfo, completion: completionHandler)
+      return
+    }
     if let route = PushNotificationsPlugin.socialRoute(from: userInfo) {
       PushNotificationsPlugin.handleNotificationTap(route: route)
       completionHandler()
@@ -181,5 +193,222 @@ final class SocialNotificationDelegate: NSObject, UNUserNotificationCenterDelega
     } else {
       completionHandler()
     }
+  }
+}
+
+// MARK: - Crew v2: lock screen actions (R10) and the call observer (R16)
+
+extension PushNotificationsPlugin {
+  private static let pendingActionsKey = "pending_notification_actions"
+
+  /// The longest time that a background action waits for Dart.
+  private static let actionTimeoutSeconds: Double = 20
+
+  /// The action ids of the categories below.
+  static let notificationActionIds: Set<String> = [
+    "REACT_CLOWN", "REACT_SKULL", "REACT_SNAIL", "REACT_TRY_AGAIN",
+    "EXIT_STAY", "EXIT_RELEASE", "FRIEND_ACCEPT",
+  ]
+
+  /// Registers the categories that the `social_push` payloads name in
+  /// `aps.category`. No action has the foreground option: each one runs in the
+  /// background, and the app stays closed.
+  static func registerNotificationCategories() {
+    let quitAlert = UNNotificationCategory(
+      identifier: "QUIT_ALERT",
+      actions: [
+        UNNotificationAction(identifier: "REACT_CLOWN", title: "🤡", options: []),
+        UNNotificationAction(identifier: "REACT_SKULL", title: "💀", options: []),
+        UNNotificationAction(identifier: "REACT_SNAIL", title: "🐌", options: []),
+        UNNotificationAction(identifier: "REACT_TRY_AGAIN", title: "💪", options: []),
+      ],
+      intentIdentifiers: [],
+      options: []
+    )
+    let exitRequest = UNNotificationCategory(
+      identifier: "EXIT_REQUEST",
+      actions: [
+        UNNotificationAction(identifier: "EXIT_STAY", title: "Stay 💪", options: []),
+        UNNotificationAction(identifier: "EXIT_RELEASE", title: "Let go", options: []),
+      ],
+      intentIdentifiers: [],
+      options: []
+    )
+    let friendRequest = UNNotificationCategory(
+      identifier: "FRIEND_REQUEST",
+      actions: [
+        UNNotificationAction(identifier: "FRIEND_ACCEPT", title: "Accept", options: [])
+      ],
+      intentIdentifiers: [],
+      options: []
+    )
+    UNUserNotificationCenter.current().setNotificationCategories(
+      [quitAlert, exitRequest, friendRequest])
+  }
+
+  // MARK: Pending action queue (UserDefaults, a JSON array)
+
+  static func loadPendingActions() -> [[String: String]] {
+    guard let raw = defaults?.string(forKey: pendingActionsKey),
+      let data = raw.data(using: .utf8),
+      let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: String]]
+    else { return [] }
+    return list
+  }
+
+  static func savePendingActions(_ list: [[String: String]]) {
+    if list.isEmpty {
+      defaults?.removeObject(forKey: pendingActionsKey)
+      return
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: list),
+      let raw = String(data: data, encoding: .utf8)
+    else { return }
+    defaults?.set(raw, forKey: pendingActionsKey)
+  }
+
+  static func removePendingActions(uids: Set<String>) {
+    let rest = loadPendingActions().filter { entry in
+      guard let uid = entry["uid"] else { return true }
+      return !uids.contains(uid)
+    }
+    savePendingActions(rest)
+  }
+
+  /// Stores the action, then gives it to Dart if the engine runs.
+  ///
+  /// Dart answers true when the server got the action. Then the action
+  /// leaves the queue. Else it stays for `getPendingNotificationActions` on
+  /// the next start. The completion handler runs when Dart answers, or after
+  /// a timeout; a background task keeps the app awake until then.
+  static func handleNotificationAction(
+    identifier: String,
+    userInfo: [AnyHashable: Any],
+    completion: @escaping () -> Void
+  ) {
+    let uid = UUID().uuidString
+    var entry: [String: String] = ["action": identifier, "uid": uid]
+    for key in ["alert_id", "request_id", "friendship_id"] {
+      if let value = userInfo[key] as? String, !value.isEmpty {
+        entry[key] = value
+      }
+    }
+    var list = loadPendingActions()
+    list.append(entry)
+    savePendingActions(list)
+
+    guard let channel = channel else {
+      completion()
+      return
+    }
+
+    let app = UIApplication.shared
+    var taskId = UIBackgroundTaskIdentifier.invalid
+    var finished = false
+    let finish: () -> Void = {
+      if finished { return }
+      finished = true
+      completion()
+      if taskId != .invalid {
+        app.endBackgroundTask(taskId)
+        taskId = .invalid
+      }
+    }
+    taskId = app.beginBackgroundTask(withName: "NotificationAction") {
+      finish()
+    }
+
+    DispatchQueue.main.async {
+      channel.invokeMethod("onNotificationAction", arguments: entry) { result in
+        if let handled = result as? Bool, handled {
+          PushNotificationsPlugin.removePendingActions(uids: [uid])
+        }
+        finish()
+      }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + actionTimeoutSeconds) {
+      finish()
+    }
+  }
+
+  // MARK: Call observer (R16)
+
+  private static var callObserver: CallStateObserver?
+
+  static func startCallObserver() -> Bool {
+    if callObserver == nil {
+      let observer = CallStateObserver()
+      observer.onChange = { active in
+        PushNotificationsPlugin.channel?.invokeMethod(
+          "onCallStateChanged", arguments: ["active": active])
+      }
+      callObserver = observer
+    }
+    return callObserver?.isCallActive ?? false
+  }
+
+  static func stopCallObserver() {
+    callObserver?.onChange = nil
+    callObserver = nil
+  }
+
+  /// Handles the crew v2 channel methods. Returns false for other methods.
+  func handleCrewCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) -> Bool {
+    switch call.method {
+    case "getPendingNotificationActions":
+      result(PushNotificationsPlugin.loadPendingActions())
+      return true
+
+    case "clearPendingNotificationActions":
+      // With "uids", only those entries leave the queue. Else all of them.
+      let args = call.arguments as? [String: Any]
+      if let uids = args?["uids"] as? [String] {
+        PushNotificationsPlugin.removePendingActions(uids: Set(uids))
+      } else {
+        PushNotificationsPlugin.savePendingActions([])
+      }
+      result(nil)
+      return true
+
+    case "startCallObserver":
+      result(PushNotificationsPlugin.startCallObserver())
+      return true
+
+    case "stopCallObserver":
+      PushNotificationsPlugin.stopCallObserver()
+      result(nil)
+      return true
+
+    default:
+      return false
+    }
+  }
+}
+
+/// Tells when a phone call (cellular or VoIP) is active. A call counts as
+/// active when it is connected, or when it is outgoing, until it ends.
+final class CallStateObserver: NSObject, CXCallObserverDelegate {
+  private let observer = CXCallObserver()
+  private var lastActive = false
+  var onChange: ((Bool) -> Void)?
+
+  override init() {
+    super.init()
+    // A nil queue means the main queue.
+    observer.setDelegate(self, queue: nil)
+    lastActive = isCallActive
+  }
+
+  var isCallActive: Bool {
+    observer.calls.contains { call in
+      !call.hasEnded && (call.hasConnected || call.isOutgoing)
+    }
+  }
+
+  func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+    let active = isCallActive
+    if active == lastActive { return }
+    lastActive = active
+    onChange?(active)
   }
 }
