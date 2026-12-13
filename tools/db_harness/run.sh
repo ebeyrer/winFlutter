@@ -5,7 +5,7 @@
 # See README.md. The server and its data live in a temp folder, and the
 # script stops the server at the end.
 #
-# Usage: tools/db_harness/run.sh [test-file ...]
+# Usage: [VERBOSE=1] tools/db_harness/run.sh [test-file ...]
 #   With no arguments, the script runs every file in supabase/tests and
 #   tools/db_harness/scenario.sql.
 set -uo pipefail
@@ -68,6 +68,7 @@ for f in "${files[@]}"; do
   out="$(strip_ext "$f" | psql -X -h "$DATA" -p "$PORT" -d "$DB" -v ON_ERROR_STOP=1 \
     --no-psqlrc -t -A 2>&1)"
   status=$?
+  if [ -n "${VERBOSE:-}" ]; then echo "$out"; fi
   if [ $status -ne 0 ] || grep -q "^not ok" <<<"$out" || grep -q "^# Looks like" <<<"$out"; then
     echo "FAIL $(basename "$f")"
     grep -E "^(not ok|#|psql:|ERROR)" <<<"$out" | head -60
