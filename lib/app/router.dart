@@ -17,6 +17,7 @@ import '../features/settings/trackers/trackers_screen.dart';
 import '../features/setup/setup_screen.dart';
 import '../features/social/ui/alert_detail_screen.dart';
 import '../features/social/ui/alerts_screen.dart';
+import '../features/social/ui/exit_request_screen.dart';
 import '../features/social/ui/friends_screen.dart';
 import '../features/social/ui/username_screen.dart';
 import '../features/admin/admin_dashboard_screen.dart';
@@ -189,6 +190,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
         ],
+      ),
+      GoRoute(
+        // Crew v2 R8/R17: a crew member answers an exit request (push tap).
+        path: '/crew/exit/:id',
+        builder: (context, state) => ExitRequestScreen(
+          requestId: state.pathParameters['id'] ?? '',
+        ),
       ),
       GoRoute(
         // Invite link. A user without a profile claims a username first.
