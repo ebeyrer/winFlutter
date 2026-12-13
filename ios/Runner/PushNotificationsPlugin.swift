@@ -54,6 +54,36 @@ final class PushNotificationsPlugin: NSObject, FlutterPlugin {
         DispatchQueue.main.async { result(granted) }
       }
 
+    case "getAuthorizationStatus":
+      UNUserNotificationCenter.current().getNotificationSettings { settings in
+        let status = Self.authorizationStatusName(settings.authorizationStatus)
+        DispatchQueue.main.async { result(status) }
+      }
+
+    case "openNotificationSettings":
+      DispatchQueue.main.async {
+        // The deployment target is iOS 16, so the notification settings URL
+        // (iOS 16+) is always available. It opens this app's notification page.
+        guard let url = URL(string: UIApplication.openNotificationSettingsURLString)
+          ?? URL(string: UIApplication.openSettingsURLString)
+        else {
+          result(false)
+          return
+        }
+        UIApplication.shared.open(url, options: [:]) { opened in
+          result(opened)
+        }
+      }
+
+    case "getApnsEnvironment":
+      // Debug builds get sandbox tokens; TestFlight and App Store builds get
+      // production tokens.
+      #if DEBUG
+        result("development")
+      #else
+        result("production")
+      #endif
+
     case "getPendingNotificationRoute":
       // Return the route one time only. A later launch must not reuse it.
       let route = PushNotificationsPlugin.pendingNotificationRoute
@@ -70,6 +100,18 @@ final class PushNotificationsPlugin: NSObject, FlutterPlugin {
 
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  /// The wire name of an authorization status (docs/CREW_V2_SPEC.md).
+  private static func authorizationStatusName(_ status: UNAuthorizationStatus) -> String {
+    switch status {
+    case .notDetermined: return "notDetermined"
+    case .denied: return "denied"
+    case .authorized: return "authorized"
+    case .provisional: return "provisional"
+    case .ephemeral: return "ephemeral"
+    @unknown default: return "notDetermined"
     }
   }
 
