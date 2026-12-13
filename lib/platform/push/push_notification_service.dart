@@ -16,6 +16,40 @@ import '../deep_link/deep_link_handler.dart';
 final pendingRemoteFocusCommandIdProvider =
     StateProvider<String?>((ref) => null);
 
+/// The push permission state of this device (docs/CREW_V2_SPEC.md R2).
+enum NotificationAuthStatus {
+  notDetermined('notDetermined'),
+  denied('denied'),
+  authorized('authorized'),
+  provisional('provisional'),
+  ephemeral('ephemeral'),
+
+  /// Not iOS, no native plugin, or an unknown answer. The app never asks.
+  unsupported('unsupported');
+
+  const NotificationAuthStatus(this.wire);
+
+  final String wire;
+
+  /// True if the app can show alerts.
+  bool get canAlert =>
+      this == authorized || this == provisional || this == ephemeral;
+
+  static NotificationAuthStatus fromWire(String? value) {
+    for (final s in values) {
+      if (s.wire == value) return s;
+    }
+    return unsupported;
+  }
+}
+
+/// The push permission state. AutoDispose: a screen that shows it reads it
+/// fresh; call `ref.invalidate` after the app resumes.
+final notificationAuthStatusProvider =
+    FutureProvider.autoDispose<NotificationAuthStatus>((ref) {
+  return ref.watch(pushNotificationServiceProvider).getAuthorizationStatus();
+});
+
 final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) {
   return PushNotificationService(ref);
 });
@@ -94,6 +128,31 @@ class PushNotificationService {
     return (await _safeInvoke<bool>('requestAlertPermission')) ?? false;
   }
 
+  /// Returns the push permission state (iOS only). It never throws.
+  Future<NotificationAuthStatus> getAuthorizationStatus() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      return NotificationAuthStatus.unsupported;
+    }
+    return NotificationAuthStatus.fromWire(
+      await _safeInvoke<String>('getAuthorizationStatus'),
+    );
+  }
+
+  /// Opens the notification settings of this app (iOS only).
+  /// Returns true if iOS opened them. It never throws.
+  Future<bool> openNotificationSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+    return (await _safeInvoke<bool>('openNotificationSettings')) ?? false;
+  }
+
+  /// The APNs environment of this build: `development` or `production` (R1).
+  /// Returns null on other platforms or if the native plugin is missing.
+  Future<String?> getApnsEnvironment() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
+    final env = await _safeInvoke<String>('getApnsEnvironment');
+    return env == 'development' || env == 'production' ? env : null;
+  }
+
   /// Opens the route of a tapped push. It ignores a route that is not valid.
   /// A valid route is a string that starts with "/".
   void _openRoute(String? route) {
@@ -145,6 +204,7 @@ class PushNotificationService {
     if (auth == null || !auth.isSignedIn || auth.isDemo) return;
 
     final now = DateTime.now().toUtc().toIso8601String();
+    final apnsEnvironment = await getApnsEnvironment();
     final data = <String, Object?>{
       'user_id': Supabase.instance.client.auth.currentUser?.id,
       'platform': 'ios',
@@ -152,6 +212,8 @@ class PushNotificationService {
       'push_token': token,
       'last_seen_at': now,
       'updated_at': now,
+      // R1: the push sends to the APNs host of this environment.
+      if (apnsEnvironment != null) 'apns_environment': apnsEnvironment,
     };
 
     // If auth.currentUser is unexpectedly null, bail.

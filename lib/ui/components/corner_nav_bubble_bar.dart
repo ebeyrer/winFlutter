@@ -11,10 +11,14 @@ class CornerNavBubbleDestination {
   const CornerNavBubbleDestination({
     required this.icon,
     required this.label,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final String label;
+
+  /// A count badge on the icon. Zero shows no badge.
+  final int badgeCount;
 }
 
 class CornerNavBubbleBar extends StatelessWidget {
@@ -93,6 +97,7 @@ class CornerNavBubbleBar extends StatelessWidget {
                   _CornerNavIconButton(
                     icon: destinations[i].icon,
                     label: destinations[i].label,
+                    badgeCount: destinations[i].badgeCount,
                     selected: i == selectedIndex,
                     onPressed: () => onSelected(i),
                   )
@@ -112,10 +117,12 @@ class _CornerNavIconButton extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onPressed,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final String label;
+  final int badgeCount;
   final bool selected;
   final VoidCallback onPressed;
 
@@ -142,7 +149,12 @@ class _CornerNavIconButton extends StatelessWidget {
             onTap: onPressed,
             borderRadius: BorderRadius.circular(12),
             child: Center(
-              child: Icon(icon, color: fg),
+              child: badgeCount > 0
+                  ? Badge(
+                      label: Text(badgeCount > 99 ? '99+' : '$badgeCount'),
+                      child: Icon(icon, color: fg),
+                    )
+                  : Icon(icon, color: fg),
             ),
           ),
         ),

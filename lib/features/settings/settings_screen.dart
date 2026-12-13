@@ -22,6 +22,7 @@ import '../account/delete_account_sheet.dart';
 import '../account/sign_out_service.dart';
 import '../onboarding/reminder_settings_tile.dart';
 import '../score/share_results_tile.dart';
+import '../social/ui/my_card.dart';
 import '../../ui/components/fit_segments.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -190,16 +191,19 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
 
-        // -- Friends --
-        const SectionHeader(title: 'Friends'),
+        // -- Crew --
+        const SectionHeader(title: 'Crew'),
         _Group(
           children: [
+            // R4: my @username, with a tap to my card in the Crew tab.
+            const MyCardSettingsTile(),
+            const Divider(),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Friends'),
               subtitle: const Text('Add friends and answer requests'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/social/friends'),
+              onTap: () => context.go('/crew'),
             ),
             const Divider(),
             ListTile(
@@ -207,7 +211,7 @@ class SettingsScreen extends ConsumerWidget {
               title: const Text('Alerts'),
               subtitle: const Text('Quits, lost days and reactions'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/social/alerts'),
+              onTap: () => context.go('/crew'),
             ),
             const Divider(),
             const ShareResultsTile(),

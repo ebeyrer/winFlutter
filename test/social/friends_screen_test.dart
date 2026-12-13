@@ -218,14 +218,33 @@ void main() {
     expect(find.text('Request accepted.'), findsOneWidget);
   });
 
-  testWidgets('accept_asks_for_push_permission_once', (tester) async {
+  testWidgets('accept_shows_primer_then_asks_for_push_permission_once',
+      (tester) async {
     final push = FakePushNotificationService();
     await _pump(tester, FakeSocialRepository(edges: _edges()), push: push);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Accept'));
     await tester.pumpAndSettle();
 
+    // R2: the primer comes first; iOS asks only after the primary button.
+    expect(find.text('Let your crew reach you'), findsOneWidget);
+    expect(push.permissionRequests, 0);
+    await tester.tap(find.byKey(const Key('notification_primer_enable')));
+    await tester.pumpAndSettle();
+
     expect(push.permissionRequests, 1);
+  });
+
+  testWidgets('accept_with_push_allowed_shows_no_primer', (tester) async {
+    final push =
+        FakePushNotificationService(status: NotificationAuthStatus.authorized);
+    await _pump(tester, FakeSocialRepository(edges: _edges()), push: push);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Accept'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Let your crew reach you'), findsNothing);
+    expect(push.permissionRequests, 0);
   });
 
   testWidgets('decline_does_not_ask_for_push_permission', (tester) async {
@@ -252,12 +271,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The sheet closed; the primer opened on the root navigator.
+    expect(find.byType(UserProfileSheet), findsNothing);
+    await tester.tap(find.byKey(const Key('notification_primer_enable')));
+    await tester.pumpAndSettle();
 
     expect(push.permissionRequests, 1);
   });
 
-  testWidgets('failed_accept_does_not_ask_for_push_permission',
-      (tester) async {
+  testWidgets('failed_accept_does_not_ask_for_push_permission', (tester) async {
     final push = FakePushNotificationService();
     final repo = _FailingRespondRepository(edges: _edges());
     await _pump(tester, repo, push: push);
@@ -376,8 +398,10 @@ void main() {
     expect(shared, [
       'Hold me accountable on Win the Year. '
           'Get the beta: https://testflight.apple.com/join/Y57zJb4q '
-          'Then add me: @evan',
+          'Then add me: ${inviteLinkFor('evan')} (@evan)',
     ]);
+    // F3: the text has the /add/<username> link.
+    expect(shared.single, contains('/evan'));
   });
 
   testWidgets('sheet_closed_before_action_ends_keeps_the_screen',

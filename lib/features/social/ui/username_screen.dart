@@ -10,6 +10,7 @@ import '../../../data/social/social_providers.dart';
 import '../../../ui/components/info_banner.dart';
 import '../../../ui/spacing.dart';
 import '../../auth/apple_sign_in.dart';
+import 'notification_primer.dart';
 
 /// The copy for a user with an Apple "Hide My Email" address.
 const String kRelayEmailUsernameTitle = 'Your email is hidden';
@@ -142,6 +143,8 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
 
     if (!mounted) return;
     ref.invalidate(myProfileProvider);
+    // R2: a claimed username is the first point where push makes sense.
+    primeNotifications(context);
     final next = widget.next ?? '/social/friends';
     // Keep the routes below, so that back returns to the origin.
     if (context.canPop()) {

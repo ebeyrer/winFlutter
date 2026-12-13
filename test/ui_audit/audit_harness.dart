@@ -73,8 +73,17 @@ Future<void> loadAuditFonts() async {
   ]) {
     await load(family, [sf]);
   }
-  final cache = '$home/fvm/default/bin/cache/artifacts/material_fonts';
-  await load('MaterialIcons', ['$cache/MaterialIcons-Regular.otf']);
+  // The Flutter SDK can live in fvm or in ~/development/flutter. The
+  // loader skips the paths that do not exist.
+  await load('MaterialIcons', [
+    for (final root in [
+      Platform.environment['FLUTTER_ROOT'],
+      '$home/fvm/default',
+      '$home/development/flutter',
+    ])
+      if (root != null)
+        '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+  ]);
   final pub = Directory('$home/.pub-cache/hosted/pub.dev');
   final cupertino = pub
       .listSync()
