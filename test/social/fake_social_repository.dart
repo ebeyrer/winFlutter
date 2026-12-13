@@ -71,6 +71,9 @@ class FakeSocialRepository implements SocialRepository {
         ...req.responses,
         ExitResponse(member: member, response: r, createdAt: DateTime.now()),
       ],
+      sessionId: req.sessionId,
+      ownerId: req.ownerId,
+      reason: req.reason,
     );
   }
 
@@ -344,6 +347,9 @@ class FakeSocialRepository implements SocialRepository {
       expiresAt: DateTime.now().add(kind == ExitRequestKind.emergency
           ? const Duration(minutes: 5)
           : const Duration(seconds: 60)),
+      sessionId: sessionId,
+      ownerId: me?.userId,
+      reason: reason,
     );
     exitRequests[id] = req;
     return req;
@@ -369,6 +375,9 @@ class FakeSocialRepository implements SocialRepository {
       status: ExitRequestStatus.withdrawn,
       expiresAt: req.expiresAt,
       responses: req.responses,
+      sessionId: req.sessionId,
+      ownerId: req.ownerId,
+      reason: req.reason,
     );
   }
 
