@@ -29,8 +29,8 @@ enum AppTab {
 /// branch indexes.
 const List<AppTab> appTabOrder = [
   AppTab.today,
+  AppTab.tasks,
   AppTab.focus,
   AppTab.crew,
-  AppTab.tasks,
   AppTab.settings,
 ];

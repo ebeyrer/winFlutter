@@ -18,12 +18,12 @@ void main() {
     }
   });
 
-  test('default_order_is_today_focus_crew_tasks_settings', () {
+  test('default_order_is_today_tasks_focus_crew_settings', () {
     expect(appTabOrder, [
       AppTab.today,
+      AppTab.tasks,
       AppTab.focus,
       AppTab.crew,
-      AppTab.tasks,
       AppTab.settings,
     ]);
   });
