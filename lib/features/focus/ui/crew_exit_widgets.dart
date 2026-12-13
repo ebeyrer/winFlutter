@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../../data/social/social_models.dart';
@@ -18,6 +20,28 @@ bool isEmergencyLimitError(Object e) =>
 
 /// True if [e] is the `pause_limit` error of `pause_crew_session` (R16 cap).
 bool isPauseLimitError(Object e) => e.toString().contains('pause_limit');
+
+/// Friendly copy for the errors of the crew v2 RPCs. The server raises the
+/// code as the exception message text (see docs/CREW_V2_SPEC.md).
+String crewExitErrorMessage(Object e) {
+  final text = e.toString();
+  bool has(String code) => text.contains(code);
+  if (has('emergency_limit')) return emergencyLimitText;
+  if (has('pause_limit')) return 'No call pauses left in this session.';
+  if (has('request_closed')) return 'This request is already over.';
+  if (has('session_ended') || has('session_not_running')) {
+    return 'This focus session is already over.';
+  }
+  if (has('session_not_found')) return 'This focus session was not found.';
+  if (has('not_allowed')) return 'That is not allowed.';
+  if (has('invalid_status')) return 'That is not possible right now.';
+  if (e is SocketException ||
+      has('SocketException') ||
+      has('ClientException')) {
+    return 'No connection. Try again.';
+  }
+  return 'Something went wrong. Try again.';
+}
 
 /// The copy when no emergency exit is left.
 const String emergencyLimitText =

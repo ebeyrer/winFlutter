@@ -37,6 +37,9 @@ class CrewCallPause {
 
   final Ref _ref;
 
+  /// The error of the last failed pause, for the copy.
+  Object? lastError;
+
   /// True if the crew session of [sessionId] is active on this device.
   bool crewActive(String sessionId) =>
       _ref.read(crewSessionServiceProvider).activeSessionId == sessionId;
@@ -53,6 +56,7 @@ class CrewCallPause {
     try {
       await repo.pauseCrewSession(session.id);
     } catch (e) {
+      lastError = e;
       if (isPauseLimitError(e)) return CallPauseResult.limit;
       return CallPauseResult.failed;
     }

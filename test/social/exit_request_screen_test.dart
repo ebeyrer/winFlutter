@@ -72,6 +72,13 @@ void main() {
     expect(repo.calls, ['respondExit:r1:stay']);
     expect(find.byKey(const Key('exit_request_answered')), findsOneWidget);
     expect(find.text('You said Stay 💪. Sam sees it now.'), findsOneWidget);
+    // My own row says "You".
+    expect(find.text('You'), findsOneWidget);
+
+    // A member may change the answer while the request is open.
+    await tester.tap(find.byKey(const Key('exit_request_change')));
+    await tester.pumpAndSettle();
+    expect(repo.calls.last, 'respondExit:r1:release');
   });
 
   testWidgets('emergency: Let go excuses the friend', (tester) async {

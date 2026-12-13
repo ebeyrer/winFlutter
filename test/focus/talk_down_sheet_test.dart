@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:win_flutter/data/social/social_models.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'package:win_flutter/features/focus/ui/crew_exit_widgets.dart';
 import 'package:win_flutter/features/focus/ui/talk_down_sheet.dart';
 
 import '../social/fake_social_repository.dart';
@@ -73,7 +75,7 @@ void main() {
 
     expect(repo.calls, ['requestExit:s1:talk_down']);
     expect(
-      find.text('Your crew has 60 seconds to talk you down'),
+      find.text('Your crew has 60 seconds\nto talk you down'),
       findsOneWidget,
     );
     expect(find.text('Alex'), findsOneWidget);
@@ -189,11 +191,40 @@ void main() {
       ),
     );
     expect(
-      find.text('Your crew has 60 seconds to talk you down'),
+      find.text('Your crew has 60 seconds\nto talk you down'),
       findsOneWidget,
     );
     await tester.pump(const Duration(seconds: 61));
     expect(endEnabled(tester), isTrue);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  test('server error codes map to friendly copy', () {
+    PostgrestException err(String m, String c) =>
+        PostgrestException(message: m, code: c);
+    expect(
+      crewExitErrorMessage(err('emergency_limit', 'P0001')),
+      emergencyLimitText,
+    );
+    expect(
+      crewExitErrorMessage(err('pause_limit', 'P0001')),
+      'No call pauses left in this session.',
+    );
+    expect(
+      crewExitErrorMessage(err('request_closed', '22023')),
+      'This request is already over.',
+    );
+    expect(
+      crewExitErrorMessage(err('session_not_running', '22023')),
+      'This focus session is already over.',
+    );
+    expect(
+      crewExitErrorMessage(err('not_allowed', '42501')),
+      'That is not allowed.',
+    );
+    expect(
+      crewExitErrorMessage(StateError('boom')),
+      'Something went wrong. Try again.',
+    );
   });
 }

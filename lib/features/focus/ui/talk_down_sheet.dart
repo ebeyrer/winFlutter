@@ -82,6 +82,8 @@ class TalkDownSheet extends StatefulWidget {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
+      // Cover the tab bar: this is a full-attention moment.
+      useRootNavigator: true,
       builder: (ctx) => TalkDownSheet(
         repository: repository,
         request: request,
@@ -196,8 +198,9 @@ class _TalkDownSheetState extends State<TalkDownSheet> {
     ];
     final known = {for (final p in widget.crew) p.userId};
     for (final r in _request.responses) {
-      if (!known.contains(r.member.userId))
+      if (!known.contains(r.member.userId)) {
         rows.add((r.member.label, r.response));
+      }
     }
     return rows;
   }
@@ -223,6 +226,10 @@ class _TalkDownSheetState extends State<TalkDownSheet> {
     final rows = _rows();
     final stay = _stayHeadline();
     final secondsLeft = _closedOnServer ? 0 : _secondsLeft;
+    // Short phones (iPhone SE): a smaller ring and gaps keep the buttons
+    // on screen.
+    final compact = MediaQuery.sizeOf(context).height < 700;
+    final gap = compact ? Gap.h16 : Gap.h24;
 
     final String status;
     if (_everyoneAnswered && !_windowOver) {
@@ -245,7 +252,8 @@ class _TalkDownSheetState extends State<TalkDownSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Your crew has ${_window.inSeconds} seconds to talk you down',
+            // The break keeps "down" off a line of its own.
+            'Your crew has ${_window.inSeconds} seconds\nto talk you down',
             textAlign: TextAlign.center,
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w800,
@@ -260,15 +268,16 @@ class _TalkDownSheetState extends State<TalkDownSheet> {
               color: scheme.onSurfaceVariant,
             ),
           ),
-          Gap.h24,
+          gap,
           Center(
             child: CountdownRing(
               secondsLeft: secondsLeft,
               totalSeconds: _window.inSeconds,
+              size: compact ? 88 : 112,
             ),
           ),
           if (stay != null) ...[
-            Gap.h24,
+            gap,
             Container(
               key: const Key('talk_down_stay_banner'),
               padding: const EdgeInsets.all(AppSpace.s16),
@@ -286,7 +295,7 @@ class _TalkDownSheetState extends State<TalkDownSheet> {
               ),
             ),
           ],
-          Gap.h24,
+          gap,
           Text(
             'YOUR CREW',
             style: theme.textTheme.labelMedium?.copyWith(
@@ -306,7 +315,7 @@ class _TalkDownSheetState extends State<TalkDownSheet> {
             )
           else
             for (final r in rows) CrewAnswerRow(label: r.$1, answer: r.$2),
-          Gap.h24,
+          gap,
           FilledButton(
             key: const Key('talk_down_stay'),
             style: FilledButton.styleFrom(

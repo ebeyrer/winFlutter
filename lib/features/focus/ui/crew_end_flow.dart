@@ -10,6 +10,7 @@ import '../../../ui/spacing.dart';
 import '../../social/crew_session_service.dart';
 import '../crew_call_pause.dart';
 import '../focus_session_controller.dart';
+import 'crew_exit_widgets.dart';
 import 'emergency_exit_sheet.dart';
 import 'talk_down_sheet.dart';
 
@@ -150,8 +151,9 @@ class CrewSessionTools extends ConsumerWidget {
         CallPauseResult.paused => null,
         CallPauseResult.limit => 'No call pauses left in this session.',
         CallPauseResult.notAllowed => 'You can’t pause right now.',
-        CallPauseResult.failed =>
-          'Couldn’t pause. Check your connection and try again.',
+        CallPauseResult.failed => pauser.lastError == null
+            ? 'Couldn’t pause. Check your connection and try again.'
+            : crewExitErrorMessage(pauser.lastError!),
       };
       if (text != null) {
         messenger.showSnackBar(SnackBar(content: Text(text)));

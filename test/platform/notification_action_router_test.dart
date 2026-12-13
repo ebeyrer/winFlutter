@@ -23,8 +23,12 @@ void main() {
     router = NotificationActionRouter(() => repo);
   });
 
-  NotificationAction a(String action,
-          {String? alert, String? req, String? fr}) =>
+  NotificationAction a(
+    String action, {
+    String? alert,
+    String? req,
+    String? fr,
+  }) =>
       NotificationAction(
         action: action,
         alertId: alert,
@@ -87,7 +91,10 @@ void main() {
     final done = await router.handleAll([
       const NotificationAction(action: 'REACT_CLOWN', alertId: 'a1', uid: 'u1'),
       const NotificationAction(
-          action: 'FRIEND_ACCEPT', friendshipId: 'f1', uid: 'u2'),
+        action: 'FRIEND_ACCEPT',
+        friendshipId: 'f1',
+        uid: 'u2',
+      ),
     ]);
     expect(done, ['u1', 'u2']);
 
@@ -95,7 +102,10 @@ void main() {
     expect(
       await router.handleAll([
         const NotificationAction(
-            action: 'REACT_CLOWN', alertId: 'a1', uid: 'u3'),
+          action: 'REACT_CLOWN',
+          alertId: 'a1',
+          uid: 'u3',
+        ),
       ]),
       isEmpty,
     );
@@ -117,10 +127,14 @@ void main() {
   });
 
   test('the action ids match the native categories', () {
-    expect(NotificationActionRouter.reactionFor('REACT_TRY_AGAIN'),
-        ReactionKey.tryAgain);
-    expect(NotificationActionRouter.exitResponseFor('EXIT_RELEASE'),
-        ExitResponseKind.release);
+    expect(
+      NotificationActionRouter.reactionFor('REACT_TRY_AGAIN'),
+      ReactionKey.tryAgain,
+    );
+    expect(
+      NotificationActionRouter.exitResponseFor('EXIT_RELEASE'),
+      ExitResponseKind.release,
+    );
     final swift =
         File('ios/Runner/PushNotificationsPlugin.swift').readAsStringSync();
     for (final id in [

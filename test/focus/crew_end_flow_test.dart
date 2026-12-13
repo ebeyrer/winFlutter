@@ -172,7 +172,9 @@ void main() {
       expect(repo.calls, contains('end:${s.id}:approved'));
       expect(repo.calls.where((c) => c.startsWith('end:')), hasLength(1));
       expect(
-          sessions.history.first.endReason, FocusSessionEndReason.approvedExit);
+        sessions.history.first.endReason,
+        FocusSessionEndReason.approvedExit,
+      );
       expect(container.read(activeFocusSessionProvider).value, isNull);
     });
 

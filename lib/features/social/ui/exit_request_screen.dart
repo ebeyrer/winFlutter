@@ -13,6 +13,7 @@ class ExitRequestView {
     this.owner,
     this.plannedEndAt,
     this.myAnswer,
+    this.myUserId,
   });
 
   final ExitRequest request;
@@ -23,6 +24,7 @@ class ExitRequestView {
 
   /// My answer, or null.
   final ExitResponseKind? myAnswer;
+  final String? myUserId;
 }
 
 /// AutoDispose: a push tap loads fresh data.
@@ -66,6 +68,7 @@ final exitRequestViewProvider = FutureProvider.autoDispose
     owner: activity?.owner,
     plannedEndAt: activity?.plannedEndAt,
     myAnswer: mine,
+    myUserId: me?.userId,
   );
 });
 
@@ -94,13 +97,13 @@ class _ExitRequestScreenState extends ConsumerState<ExitRequestScreen> {
       if (!mounted) return;
       setState(() => _sent = r);
       ref.invalidate(exitRequestViewProvider(widget.requestId));
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Couldn’t send your answer. The request may be over.'),
-        ),
+        SnackBar(content: Text(crewExitErrorMessage(e))),
       );
+      // The request may have closed meanwhile. Show its real state.
+      ref.invalidate(exitRequestViewProvider(widget.requestId));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -206,7 +209,10 @@ class _ExitRequestScreenState extends ConsumerState<ExitRequestScreen> {
           ),
           Gap.h8,
           for (final r in req.responses)
-            CrewAnswerRow(label: r.member.label, answer: r.response),
+            CrewAnswerRow(
+              label: r.member.userId == view.myUserId ? 'You' : r.member.label,
+              answer: r.response,
+            ),
         ],
         Gap.h24,
         if (closedText != null && answer == null)
@@ -261,6 +267,25 @@ class _ExitRequestScreenState extends ConsumerState<ExitRequestScreen> {
                 ? null
                 : () => _answer(ExitResponseKind.release),
             child: const Text('Let go'),
+          ),
+        ],
+        // The server lets a crew member change the answer while it is open.
+        if (answer != null && open) ...[
+          Gap.h8,
+          TextButton(
+            key: const Key('exit_request_change'),
+            onPressed: _sending
+                ? null
+                : () => _answer(
+                      answer == ExitResponseKind.stay
+                          ? ExitResponseKind.release
+                          : ExitResponseKind.stay,
+                    ),
+            child: Text(
+              answer == ExitResponseKind.stay
+                  ? 'Change to Let go'
+                  : 'Change to Stay 💪',
+            ),
           ),
         ],
       ],

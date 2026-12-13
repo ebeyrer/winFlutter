@@ -43,6 +43,8 @@ class EmergencyExitSheet extends StatefulWidget {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
+      // Cover the tab bar: this is a full-attention moment.
+      useRootNavigator: true,
       builder: (ctx) => EmergencyExitSheet(
         repository: repository,
         sessionId: sessionId,
@@ -116,13 +118,8 @@ class _EmergencyExitSheetState extends State<EmergencyExitSheet> {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.compose;
-        if (isEmergencyLimitError(e)) {
-          _left = 0;
-          _error = emergencyLimitText;
-        } else {
-          _error = 'Couldn’t reach your crew. Check your connection and try '
-              'again.';
-        }
+        if (isEmergencyLimitError(e)) _left = 0;
+        _error = crewExitErrorMessage(e);
       });
     }
   }
@@ -420,8 +417,10 @@ class _EmergencyExitSheetState extends State<EmergencyExitSheet> {
       children: [
         Icon(Icons.volunteer_activism, size: 56, color: scheme.primary),
         Gap.h12,
-        _title(context,
-            who == null ? 'Your crew excused you' : '$who excused you'),
+        _title(
+          context,
+          who == null ? 'Your crew excused you' : '$who excused you',
+        ),
         Gap.h8,
         Text(
           'Go take care of it. No alert, no streak reset.',
