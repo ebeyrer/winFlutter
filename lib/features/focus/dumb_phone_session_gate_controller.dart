@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart' show sharedPreferencesProvider;
+import '../../data/social/social_providers.dart' show socialRepositoryProvider;
 import '../../domain/focus/focus_friction.dart';
 import '../../domain/focus/focus_session.dart';
+import '../social/crew_preferences.dart';
 import 'focus_session_controller.dart';
 import 'task_unlock/active_session_task_unlock_controller.dart';
 import '../today/today_controller.dart';
@@ -16,20 +18,33 @@ class DumbPhoneSessionGateState {
     required this.sessionActive,
     required this.sessionStartedAt,
     required this.requireSelfieToEndEarly,
+    this.requireSelfieExplicit,
+    this.hasCrew = false,
   });
 
   final bool sessionActive;
   final DateTime? sessionStartedAt;
 
-  /// Optional friction: when ON, ending a session early requires taking a selfie
-  /// (camera capture + explicit confirmation). Normal timer completion still ends
-  /// automatically.
+  /// The effective "photo check" value: when ON, ending a session early
+  /// requires taking a selfie (camera capture + explicit confirmation).
+  /// Normal timer completion still ends automatically.
+  ///
+  /// R3: with no explicit choice it is ON for a session with a crew and OFF
+  /// for a solo session.
   final bool requireSelfieToEndEarly;
+
+  /// The value the user set, or null if the user never set it.
+  final bool? requireSelfieExplicit;
+
+  /// True if the next (or the active) session has a crew.
+  final bool hasCrew;
 
   DumbPhoneSessionGateState copyWith({
     bool? sessionActive,
     Object? sessionStartedAt = _unset,
     bool? requireSelfieToEndEarly,
+    bool? requireSelfieExplicit,
+    bool? hasCrew,
   }) {
     return DumbPhoneSessionGateState(
       sessionActive: sessionActive ?? this.sessionActive,
@@ -38,9 +53,16 @@ class DumbPhoneSessionGateState {
           : sessionStartedAt as DateTime?,
       requireSelfieToEndEarly:
           requireSelfieToEndEarly ?? this.requireSelfieToEndEarly,
+      requireSelfieExplicit:
+          requireSelfieExplicit ?? this.requireSelfieExplicit,
+      hasCrew: hasCrew ?? this.hasCrew,
     );
   }
 }
+
+/// R3: an explicit choice wins; else the photo check is on with a crew.
+bool effectiveRequireSelfie({required bool? explicit, required bool hasCrew}) =>
+    explicit ?? hasCrew;
 
 const Object _unset = Object();
 
@@ -49,7 +71,8 @@ final dumbPhoneSessionGateControllerProvider = AsyncNotifierProvider<
   DumbPhoneSessionGateController.new,
 );
 
-class DumbPhoneSessionGateController extends AsyncNotifier<DumbPhoneSessionGateState> {
+class DumbPhoneSessionGateController
+    extends AsyncNotifier<DumbPhoneSessionGateState> {
   static const _kRequireSelfieToEndEarly =
       'settings_dumb_phone_require_selfie_to_end_early_v1';
 
@@ -59,15 +82,33 @@ class DumbPhoneSessionGateController extends AsyncNotifier<DumbPhoneSessionGateS
 
     final session = ref.watch(activeFocusSessionProvider).valueOrNull;
 
-    // v1 default: OFF (optional friction).
-    final requireSelfieEndEarly =
-        prefs.getBool(_kRequireSelfieToEndEarly) ?? false;
+    final explicit = prefs.getBool(_kRequireSelfieToEndEarly);
+    final hasCrew = await _hasCrew();
 
     return DumbPhoneSessionGateState(
       sessionActive: session?.isActive == true,
       sessionStartedAt: session?.startedAt,
-      requireSelfieToEndEarly: requireSelfieEndEarly,
+      requireSelfieToEndEarly:
+          effectiveRequireSelfie(explicit: explicit, hasCrew: hasCrew),
+      requireSelfieExplicit: explicit,
+      hasCrew: hasCrew,
     );
+  }
+
+  /// True if the next session (the picked crew, or the last saved crew) has
+  /// crew members. At start the crew session service saves the picked crew,
+  /// so during a session this is the crew of the active session.
+  /// Demo mode (no social repository) is always solo. It never throws.
+  Future<bool> _hasCrew() async {
+    try {
+      if (ref.watch(socialRepositoryProvider) == null) return false;
+      final pending = ref.watch(pendingCrewChoiceProvider);
+      if (pending != null) return pending.memberIds.isNotEmpty;
+      final saved = await ref.watch(crewPreferencesProvider).load();
+      return saved.memberIds.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> setRequireSelfieToEndEarly(
@@ -93,7 +134,8 @@ class DumbPhoneSessionGateController extends AsyncNotifier<DumbPhoneSessionGateS
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('You can change this after the current session ends.'),
+            content:
+                Text('You can change this after the current session ends.'),
           ),
         );
       }
@@ -102,7 +144,12 @@ class DumbPhoneSessionGateController extends AsyncNotifier<DumbPhoneSessionGateS
 
     await prefs.setBool(_kRequireSelfieToEndEarly, enabled);
     if (current != null) {
-      state = AsyncData(current.copyWith(requireSelfieToEndEarly: enabled));
+      state = AsyncData(
+        current.copyWith(
+          requireSelfieToEndEarly: enabled,
+          requireSelfieExplicit: enabled,
+        ),
+      );
     } else {
       ref.invalidateSelf();
     }
@@ -139,7 +186,9 @@ class DumbPhoneSessionGateController extends AsyncNotifier<DumbPhoneSessionGateS
       final ok = await ensureSelfieValidated(context);
       if (!ok) return;
     }
-    await ref.read(activeFocusSessionProvider.notifier).endSession(reason: reason);
+    await ref
+        .read(activeFocusSessionProvider.notifier)
+        .endSession(reason: reason);
   }
 
   Future<bool> _ensureUnlockTasksSatisfied(BuildContext context) async {
@@ -185,4 +234,3 @@ class DumbPhoneSessionGateController extends AsyncNotifier<DumbPhoneSessionGateS
     return false;
   }
 }
-
