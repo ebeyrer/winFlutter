@@ -18,6 +18,7 @@ class PomodoroTimerState {
     this.durationSeconds,
     this.pausedRemainingSeconds,
     this.completedFocusCount = 0,
+    this.taskTitle,
   });
 
   final PomodoroPhase phase;
@@ -40,6 +41,11 @@ class PomodoroTimerState {
 
   final int completedFocusCount;
 
+  /// The task this focus run is for (from Today), or null.
+  final String? taskTitle;
+
+  static const Object _keep = Object();
+
   PomodoroTimerState copyWith({
     PomodoroPhase? phase,
     PomodoroStatus? status,
@@ -49,6 +55,7 @@ class PomodoroTimerState {
     int? durationSeconds,
     int? pausedRemainingSeconds,
     int? completedFocusCount,
+    Object? taskTitle = _keep,
   }) {
     return PomodoroTimerState(
       phase: phase ?? this.phase,
@@ -59,8 +66,20 @@ class PomodoroTimerState {
       durationSeconds: durationSeconds,
       pausedRemainingSeconds: pausedRemainingSeconds,
       completedFocusCount: completedFocusCount ?? this.completedFocusCount,
+      taskTitle:
+          identical(taskTitle, _keep) ? this.taskTitle : taskTitle as String?,
     );
   }
+
+  /// The minutes the next run of the current phase lasts.
+  int get selectedMinutes =>
+      phase == PomodoroPhase.focus ? focusMinutes : breakMinutes;
+
+  /// The time to show: the time left, or while idle the length of the next
+  /// run ("25:00", not "0:00").
+  Duration displayRemainingAt(DateTime now) => status == PomodoroStatus.idle
+      ? Duration(minutes: selectedMinutes)
+      : remainingAt(now);
 
   DateTime? get startedAt => startedAtMs == null
       ? null
@@ -102,6 +121,7 @@ class PomodoroTimerState {
         'durationSeconds': durationSeconds,
         'pausedRemainingSeconds': pausedRemainingSeconds,
         'completedFocusCount': completedFocusCount,
+        if (taskTitle != null) 'taskTitle': taskTitle,
       };
 
   static PomodoroTimerState defaults() {
@@ -141,6 +161,7 @@ class PomodoroTimerState {
       pausedRemainingSeconds: (json['pausedRemainingSeconds'] as num?)?.toInt(),
       completedFocusCount: ((json['completedFocusCount'] as num?)?.toInt() ?? 0)
           .clamp(0, 999999),
+      taskTitle: json['taskTitle'] as String?,
     );
   }
 

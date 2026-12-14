@@ -161,7 +161,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Crew needs an account'), findsOneWidget);
+      // No server: an explanation with a way out, not a dead end.
+      expect(find.text('Crew can’t connect right now'), findsOneWidget);
+      expect(find.text('Go to Today'), findsOneWidget);
     });
   });
 

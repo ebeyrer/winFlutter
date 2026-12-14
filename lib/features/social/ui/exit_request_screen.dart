@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
@@ -113,7 +114,16 @@ class _ExitRequestScreenState extends ConsumerState<ExitRequestScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(exitRequestViewProvider(widget.requestId));
     return Scaffold(
-      appBar: AppBar(title: const Text('Crew')),
+      // A push can open this screen with nothing under it. The close button
+      // then goes to the Crew tab.
+      appBar: AppBar(
+        title: const Text('Crew'),
+        leading: IconButton(
+          tooltip: 'Close',
+          icon: const Icon(Icons.close),
+          onPressed: () => _leave(context),
+        ),
+      ),
       body: SafeArea(
         child: async.when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -121,13 +131,26 @@ class _ExitRequestScreenState extends ConsumerState<ExitRequestScreen> {
             text: 'Couldn’t load this request.',
             onRetry: () =>
                 ref.invalidate(exitRequestViewProvider(widget.requestId)),
+            onDone: () => _leave(context),
           ),
           data: (view) => view == null
-              ? const _Message(text: 'This request is no longer available.')
+              ? _Message(
+                  text: 'This request is no longer available.',
+                  onDone: () => _leave(context),
+                )
               : _body(context, view),
         ),
       ),
     );
+  }
+
+  static void _leave(BuildContext context) {
+    final router = GoRouter.of(context);
+    if (router.canPop()) {
+      router.pop();
+    } else {
+      router.go('/crew');
+    }
   }
 
   Widget _body(BuildContext context, ExitRequestView view) {
@@ -294,10 +317,11 @@ class _ExitRequestScreenState extends ConsumerState<ExitRequestScreen> {
 }
 
 class _Message extends StatelessWidget {
-  const _Message({required this.text, this.onRetry});
+  const _Message({required this.text, this.onRetry, this.onDone});
 
   final String text;
   final VoidCallback? onRetry;
+  final VoidCallback? onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -311,6 +335,13 @@ class _Message extends StatelessWidget {
             if (onRetry != null) ...[
               Gap.h12,
               TextButton(onPressed: onRetry, child: const Text('Try again')),
+            ],
+            if (onDone != null) ...[
+              Gap.h12,
+              FilledButton(
+                onPressed: onDone,
+                child: const Text('Back to Crew'),
+              ),
             ],
           ],
         ),

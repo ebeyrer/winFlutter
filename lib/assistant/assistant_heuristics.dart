@@ -229,6 +229,6 @@ AssistantTranslation heuristicTranslate({
       capped.any((c) => c.kind != 'date.shift' && c.kind != 'date.set');
   final say = hasAction
       ? 'Got it.'
-      : 'Try: "tomorrow add task ...", "complete task ...", "note: ...", or "add habit ...".';
+      : 'Try: "tomorrow add task ...", "complete task ...", or "note: ...".';
   return AssistantTranslation(say: say, commands: capped);
 }

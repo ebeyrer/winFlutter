@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/env.dart';
 import '../../../app/theme.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
@@ -122,18 +123,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
   @override
   Widget build(BuildContext context) {
     final repo = ref.watch(socialRepositoryProvider);
-    if (repo == null) {
-      return const AppScaffold(
-        title: 'Crew',
-        children: [
-          _Hero(
-            icon: Icons.groups_outlined,
-            title: 'Crew needs an account',
-            body: 'Sign in to add friends, focus together and see who quits.',
-          ),
-        ],
-      );
-    }
+    if (repo == null) return const CrewUnavailableView();
 
     final me = ref.watch(myProfileProvider).valueOrNull;
     final edgesAsync = ref.watch(friendEdgesProvider);
@@ -184,6 +174,41 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
 // ---------------------------------------------------------------------------
 // Empty state
 // ---------------------------------------------------------------------------
+
+/// Crew with no server: the demo, or a build with no backend. Every Crew
+/// link (friends, alerts, invites, exit requests) lands here, with a way
+/// out, instead of a form that fails only after Save.
+class CrewUnavailableView extends ConsumerWidget {
+  const CrewUnavailableView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final demo = ref.watch(envProvider).demoMode;
+    return AppScaffold(
+      title: 'Crew',
+      children: [
+        _Hero(
+          icon: Icons.groups_outlined,
+          title: demo
+              ? 'Crew isn’t part of the demo'
+              : 'Crew can’t connect right now',
+          body: demo
+              ? 'Friends, focusing together and alerts need a real account '
+                  'on the server. Your tasks, trackers and focus timer work '
+                  'without it.'
+              : 'Friends and alerts need the server. Your tasks and focus '
+                  'timer still work. Check your connection, then try again.',
+          actions: [
+            FilledButton(
+              onPressed: () => context.go('/today'),
+              child: const Text('Go to Today'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
 
 class _Hero extends StatelessWidget {
   const _Hero({

@@ -47,19 +47,26 @@ class SectionHeader extends StatelessWidget {
             ),
             Gap.w8,
           ],
+          // A heading of its own, so screen readers can jump by heading,
+          // and the title is not read as one string with the count and the
+          // section body.
           Expanded(
-            child: Text(
-              title,
-              style: textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.2,
-                color: scheme.onSurfaceVariant,
+            child: Semantics(
+              container: true,
+              header: true,
+              child: Text(
+                title,
+                style: textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
           if (trailing != null) ...[
             Gap.w8,
-            trailing!,
+            Semantics(container: true, child: trailing!),
           ],
         ],
       ),

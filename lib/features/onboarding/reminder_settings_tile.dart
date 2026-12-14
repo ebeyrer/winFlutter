@@ -8,6 +8,7 @@ import '../../platform/notifications/notification_service.dart';
 import '../../platform/push/push_notification_service.dart';
 import '../../ui/spacing.dart';
 import 'onboarding_store.dart';
+import '../../ui/platform_copy.dart';
 
 /// The Settings row for the daily planning reminder.
 class ReminderSettingsTile extends ConsumerStatefulWidget {
@@ -133,7 +134,7 @@ class _ReminderSheetState extends ConsumerState<_ReminderSheet> {
           on = false;
           _denied = true;
           _message = 'Notifications are off for Win the Year. Turn them on '
-              'in the iOS Settings app, then try again.';
+              '$notificationSettingsPlace, then try again.';
         }
       } else {
         await notifications.cancelDailyReminder();

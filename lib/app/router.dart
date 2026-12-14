@@ -147,6 +147,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       // send a user with a profile to the username screen.
       final path = state.matchedLocation;
       final isSocial = path == '/social' || path.startsWith('/social/');
+      // With no server (the demo), every Crew link goes to the Crew tab,
+      // which explains why Crew is off and offers a way out. The username
+      // form would fail only after Save.
+      final isCrewLink =
+          isSocial || path.startsWith('/add/') || path.startsWith('/crew/');
+      if (isCrewLink && ref.read(socialRepositoryProvider) == null) {
+        return '/crew';
+      }
       // The username screen goes to the first target after the save.
       if (isSocial && path != '/social/username') {
         final next = state.uri.toString();
@@ -269,9 +277,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) => isDesktopOS
-            ? DesktopNavShell(navigationShell: navigationShell)
-            : NavShell(navigationShell: navigationShell),
+        // Desktop apps always use the sidebar shell. On web, the width
+        // decides, with the same breakpoint as the layouts.
+        builder: (context, state, navigationShell) =>
+            useDesktopShell(context)
+                ? DesktopNavShell(navigationShell: navigationShell)
+                : NavShell(navigationShell: navigationShell),
         branches: [
           // The order comes from appTabOrder (lib/ui/app_tabs.dart).
           for (final tab in appTabOrder)
