@@ -31,6 +31,7 @@ export type ApnsPayload = {
   alert_id?: string;
   request_id?: string;
   friendship_id?: string;
+  session_id?: string;
 };
 
 /// The ids that the app and the notification actions need.
@@ -38,6 +39,8 @@ export type PayloadIds = {
   alertId?: string | null;
   requestId?: string | null;
   friendshipId?: string | null;
+  /// crew_started: the lock screen invite actions need the session id.
+  sessionId?: string | null;
 };
 
 /// Returns the thread id of a push. iOS groups pushes with the same thread id.
@@ -74,5 +77,6 @@ export function buildApnsPayload(args: {
   if (nonEmpty(args.ids?.alertId)) payload.alert_id = args.ids.alertId;
   if (nonEmpty(args.ids?.requestId)) payload.request_id = args.ids.requestId;
   if (nonEmpty(args.ids?.friendshipId)) payload.friendship_id = args.ids.friendshipId;
+  if (nonEmpty(args.ids?.sessionId)) payload.session_id = args.ids.sessionId;
   return payload;
 }

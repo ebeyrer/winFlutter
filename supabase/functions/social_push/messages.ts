@@ -29,7 +29,13 @@ export type ExitKind = "talk_down" | "emergency";
 export type MessageInput =
   | { type: "friend_request"; actorName: string }
   | { type: "friend_accepted"; actorName: string }
-  | { type: "crew_started"; actorName: string; minutes: number }
+  | {
+    type: "crew_started";
+    actorName: string;
+    minutes: number;
+    /// Set for the referee of a pending stake (R22).
+    stake?: { amountCents: number; charity: string } | null;
+  }
   | {
     type: "quit_alert";
     actorName: string;
@@ -76,7 +82,9 @@ export type MessageInput =
     kind: ExitKind;
     response: "stay" | "release";
   }
-  | { type: "stake_owed"; actorName: string; amountCents: number; charity: string };
+  | { type: "stake_owed"; actorName: string; amountCents: number; charity: string }
+  /// R22: the referee said no or did not answer. actorName is the referee.
+  | { type: "stake_off"; actorName: string; status: "declined" | "expired" };
 
 function taskSuffix(taskTitle?: string | null): string {
   const task = (taskTitle ?? "").trim();
@@ -139,7 +147,13 @@ export function buildMessage(input: MessageInput): string {
     case "friend_accepted":
       return `${name} accepted. You are crew now.`;
     case "crew_started":
-      return `${name} started ${unit(input.minutes)} of focus. You are on the crew.`;
+      // R21: an invite, not a summons.
+      if (input.stake) {
+        return `${name} wants you on a ${input.minutes}-min session, and as referee for ${
+          formatUsd(input.stake.amountCents)
+        } to ${input.stake.charity}.`;
+      }
+      return `${name} wants you on a ${input.minutes}-min session.`;
     case "photo_added":
       return `${name} added a clown photo to the quit. See it.`;
     case "reaction": {
@@ -177,6 +191,10 @@ export function buildMessage(input: MessageInput): string {
       return `${name} quit early and owes ${
         formatUsd(input.amountCents)
       } to ${input.charity}. You are the referee.`;
+    case "stake_off":
+      return input.status === "declined"
+        ? `No stake this time: ${name} said no.`
+        : `No stake this time: ${name} did not answer.`;
     case "quit_alert": {
       const n = input.minutes ?? 0;
       if (input.kind === "early_exit") {

@@ -13,6 +13,7 @@ export const PUSH_TYPES = [
   "exit_response",
   "exit_closed",
   "stake_owed",
+  "stake_off",
 ] as const;
 
 export type PushType = typeof PUSH_TYPES[number];
@@ -38,6 +39,10 @@ export function categoryFor(type: PushType): string | null {
       return "QUIT_ALERT";
     case "exit_request":
       return "EXIT_REQUEST";
+    // R21: a crew invite with "I'm in" / "Not tonight". The referee of a
+    // pending stake gets REFEREE_INVITE instead (set per recipient).
+    case "crew_started":
+      return "CREW_INVITE";
     default:
       return null;
   }
@@ -172,6 +177,7 @@ const DEFER_IN_QUIET_HOURS: ReadonlySet<PushType> = new Set([
   "photo_added",
   "reaction",
   "stake_owed",
+  "stake_off",
 ]);
 
 /// Time-critical and useless in the morning: dropped in quiet hours.

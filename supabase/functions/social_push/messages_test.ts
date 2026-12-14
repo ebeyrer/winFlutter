@@ -274,7 +274,27 @@ Deno.test("R5: friend_accepted and crew_started", () => {
   );
   assertEquals(
     buildMessage({ type: "crew_started", actorName: "Sam", minutes: 50 }),
-    "Sam started 50 min of focus. You are on the crew.",
+    "Sam wants you on a 50-min session.",
+  );
+});
+
+Deno.test("R22: the referee invite names the stake; stake_off names the referee", () => {
+  assertEquals(
+    buildMessage({
+      type: "crew_started",
+      actorName: "Sam",
+      minutes: 50,
+      stake: { amountCents: 1000, charity: "Red Cross" },
+    }),
+    "Sam wants you on a 50-min session, and as referee for $10 to Red Cross.",
+  );
+  assertEquals(
+    buildMessage({ type: "stake_off", actorName: "Bo", status: "declined" }),
+    "No stake this time: Bo said no.",
+  );
+  assertEquals(
+    buildMessage({ type: "stake_off", actorName: "Bo", status: "expired" }),
+    "No stake this time: Bo did not answer.",
   );
 });
 

@@ -31,6 +31,7 @@ Deno.test("each spec type is a request type, plus outbox", () => {
     "photo_added",
     "quit_alert",
     "reaction",
+    "stake_off",
     "stake_owed",
   ]);
   assertEquals(isRequestType("outbox"), true);
@@ -43,7 +44,7 @@ Deno.test("categories follow the spec table", () => {
   const expected: Record<PushType, string | null> = {
     friend_request: "FRIEND_REQUEST",
     friend_accepted: null,
-    crew_started: null,
+    crew_started: "CREW_INVITE",
     quit_alert: "QUIT_ALERT",
     photo_added: "QUIT_ALERT",
     reaction: null,
@@ -51,6 +52,7 @@ Deno.test("categories follow the spec table", () => {
     exit_response: null,
     exit_closed: null,
     stake_owed: null,
+    stake_off: null,
   };
   for (const t of PUSH_TYPES) assertEquals(categoryFor(t), expected[t], t);
 });

@@ -105,6 +105,11 @@ type Plan = {
   exitKind?: string | null;
   /// exit_request: expires_at (apns-expiration).
   expiresAt?: string | null;
+  /// Per recipient: another text and lock screen category (R22: the referee
+  /// of a pending stake gets REFEREE_INVITE and the stake in the text).
+  overrides?: Record<string, { message: string; category: string | null }>;
+  /// Set by sendToDevices for an overridden recipient.
+  categoryOverride?: string | null;
 };
 
 type OutboxRow = {
@@ -205,6 +210,26 @@ type PlanInput =
 /// - early_exit level 3: the crew plus all accepted friends (R14).
 /// - else: the crew.
 /// A block in either direction with the owner removes a recipient.
+/// R21-R25: the one place that picks who gets a social push. The SQL function
+/// applies blocks, the RSVP status, mute, "only tell me if they quit" and the
+/// level 3 opt-in. Read crew_members or friendships here only for text.
+type ConsentRecipient = { recipient_id: string; role: string };
+async function consentRecipients(
+  db: Db,
+  type: PushType,
+  ref: string,
+): Promise<ConsentRecipient[]> {
+  const { data, error } = await db.rpc("social_push_recipients", { p_type: type, p_ref: ref });
+  if (error) throw new Error(`recipients_query_failed: ${error.message}`);
+  return ((data ?? []) as ConsentRecipient[]).filter(
+    (r) => typeof r.recipient_id === "string" && r.recipient_id.length > 0,
+  );
+}
+
+async function consentRecipientIds(db: Db, type: PushType, ref: string): Promise<string[]> {
+  return [...new Set((await consentRecipients(db, type, ref)).map((r) => r.recipient_id))];
+}
+
 async function alertRecipients(
   db: Db,
   // deno-lint-ignore no-explicit-any
@@ -298,25 +323,37 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
     case "crew_started": {
       const { data: session } = await db
         .from("crew_sessions")
-        .select("session_id, owner_id, started_at, planned_end_at, ended_at")
+        .select(
+          "session_id, owner_id, started_at, planned_end_at, ended_at, stake_cents, stake_charity",
+        )
         .eq("session_id", id)
         .maybeSingle();
       if (!session || session.ended_at) return null;
+      const invitees = await consentRecipients(db, type, session.session_id);
+      const name = await actorName(db, session.owner_id);
+      const minutes = minutesBetween(session.started_at, session.planned_end_at);
+      const overrides: NonNullable<Plan["overrides"]> = {};
+      for (const r of invitees) {
+        if (r.role !== "referee" || !session.stake_cents || !session.stake_charity) continue;
+        overrides[r.recipient_id] = {
+          message: buildMessage({
+            type,
+            actorName: name,
+            minutes,
+            stake: { amountCents: session.stake_cents, charity: session.stake_charity },
+          }),
+          category: "REFEREE_INVITE",
+        };
+      }
       return plan({
         type,
         actorId: session.owner_id,
-        recipientIds: withoutBlocked(
-          await crewOf(db, session.session_id),
-          session.owner_id,
-          await blocksOf(db, session.owner_id),
-        ),
-        message: buildMessage({
-          type,
-          actorName: await actorName(db, session.owner_id),
-          minutes: minutesBetween(session.started_at, session.planned_end_at),
-        }),
+        recipientIds: [...new Set(invitees.map((r) => r.recipient_id))],
+        message: buildMessage({ type, actorName: name, minutes }),
         route: "/crew",
         threadId: threadIdFor(session.owner_id),
+        ids: { sessionId: session.session_id },
+        overrides,
       });
     }
 
@@ -343,7 +380,7 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
       const quitCount = alert.kind === "early_exit"
         ? await quitCountOf(db, alert)
         : undefined;
-      const recipientIds = await alertRecipients(db, alert, blocks);
+      const recipientIds = await consentRecipientIds(db, type, alert.id);
       if (recipientIds.length === 0) {
         return plan({
           type,
@@ -390,7 +427,7 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
       if (!alert) return null;
       // A block in either direction between the reactor and the owner stops the push.
       const ownerBlocks = await blocksOf(db, alert.owner_id);
-      const recipientIds = withoutBlocked([alert.owner_id], reactorId, ownerBlocks);
+      const recipientIds = await consentRecipientIds(db, type, id);
       // All reactions to the alert, oldest first: the push collapses them into
       // one ("Sam and Marcus reacted..."). Reactors blocked with the owner are
       // left out.
@@ -443,11 +480,7 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
       return plan({
         type,
         actorId: request.owner_id,
-        recipientIds: withoutBlocked(
-          await crewOf(db, request.session_id),
-          request.owner_id,
-          await blocksOf(db, request.owner_id),
-        ),
+        recipientIds: await consentRecipientIds(db, type, request.id),
         message: buildMessage({
           type,
           actorName: await actorName(db, request.owner_id),
@@ -472,11 +505,7 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
       return plan({
         type,
         actorId: request.owner_id,
-        recipientIds: withoutBlocked(
-          await crewOf(db, request.session_id),
-          request.owner_id,
-          await blocksOf(db, request.owner_id),
-        ),
+        recipientIds: await consentRecipientIds(db, type, request.id),
         message: buildMessage({
           type,
           actorName: await actorName(db, request.owner_id),
@@ -507,7 +536,7 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
       return plan({
         type,
         actorId: memberId,
-        recipientIds: withoutBlocked([request.owner_id], memberId, await blocksOf(db, memberId)),
+        recipientIds: await consentRecipientIds(db, type, id),
         message: buildMessage({
           type,
           actorName: await actorName(db, memberId),
@@ -530,11 +559,7 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
       return plan({
         type,
         actorId: pledge.owner_id,
-        recipientIds: withoutBlocked(
-          [pledge.referee_id],
-          pledge.owner_id,
-          await blocksOf(db, pledge.owner_id),
-        ),
+        recipientIds: await consentRecipientIds(db, type, pledge.id),
         message: buildMessage({
           type,
           actorName: await actorName(db, pledge.owner_id),
@@ -543,6 +568,28 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
         }),
         route: "/crew",
         threadId: threadIdFor(pledge.owner_id),
+      });
+    }
+
+    case "stake_off": {
+      const { data: session } = await db
+        .from("crew_sessions")
+        .select("session_id, owner_id, stake_referee_id, stake_status, ended_at")
+        .eq("session_id", id)
+        .maybeSingle();
+      if (!session || session.ended_at) return null;
+      if (session.stake_status !== "declined" && session.stake_status !== "expired") return null;
+      const referee = typeof session.stake_referee_id === "string"
+        ? await actorName(db, session.stake_referee_id)
+        : "Your referee";
+      return plan({
+        type,
+        actorId: session.stake_referee_id ?? session.owner_id,
+        recipientIds: await consentRecipientIds(db, type, session.session_id),
+        message: buildMessage({ type, actorName: referee, status: session.stake_status }),
+        route: "/crew",
+        threadId: threadIdFor(session.owner_id),
+        ids: { sessionId: session.session_id },
       });
     }
   }
@@ -622,6 +669,23 @@ async function sendToDevices(
 ): Promise<number> {
   if (recipientIds.length === 0) return 0;
 
+  // Recipients with their own text or category get their own send.
+  const overridden = recipientIds.filter((r) => p.overrides?.[r]);
+  if (overridden.length > 0) {
+    let sentOverrides = 0;
+    for (const r of overridden) {
+      const o = p.overrides![r];
+      sentOverrides += await sendToDevices(
+        db,
+        { ...p, message: o.message, categoryOverride: o.category, overrides: undefined },
+        [r],
+        passive,
+      );
+    }
+    const rest = recipientIds.filter((r) => !p.overrides?.[r]);
+    return sentOverrides + await sendToDevices(db, { ...p, overrides: undefined }, rest, passive);
+  }
+
   const teamId = getEnv("APNS_TEAM_ID");
   const keyId = getEnv("APNS_KEY_ID");
   const privateKeyP8 = getEnv("APNS_PRIVATE_KEY_P8");
@@ -664,7 +728,7 @@ async function sendToDevices(
     message: p.message,
     route: p.route,
     threadId: p.threadId,
-    category: categoryFor(p.type),
+    category: p.categoryOverride !== undefined ? p.categoryOverride : categoryFor(p.type),
     interruptionLevel: passive ? "passive" : interruptionLevelFor(p.type, p.exitKind),
     ids: p.ids,
   });
