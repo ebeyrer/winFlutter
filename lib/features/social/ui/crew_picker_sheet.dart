@@ -9,6 +9,7 @@ import '../../../data/social/social_providers.dart';
 import '../../../ui/spacing.dart';
 import '../crew_preferences.dart';
 import 'crew_avatar.dart';
+import 'crew_consent_widgets.dart' show refereeOptOutsProvider;
 import 'friends_screen.dart' show inviteShareText, shareTextProvider;
 import 'notification_primer.dart';
 
@@ -105,6 +106,23 @@ String? stakeError({
 
 const String charityNotAllowedText =
     "That charity name has words we don't allow. Use another name.";
+
+/// The crew row text (R21: each friend gets an invite and can say no).
+String crewRowText(int n) => n == 1
+    ? '1 friend invited. If they say yes, they see if you quit.'
+    : '$n friends invited. Those who say yes see if you quit.';
+
+/// R22: the stake waits for the referee.
+const String stakeRefereeCopy =
+    'Your referee gets 10 minutes to say yes. If they say no or do not '
+    'answer, the session runs without a stake and we tell you.';
+
+/// The friends of [crew] who can be the referee (R24: not those who said
+/// "never make me referee").
+List<Profile> refereeCandidates(List<Profile> crew, Set<String> optOuts) => [
+      for (final p in crew)
+        if (!optOuts.contains(p.userId)) p,
+    ];
 
 const String stakeHonorCopy =
     'Win the Year never charges you. If you quit early, you owe this to the '
@@ -204,9 +222,7 @@ class CrewRow extends ConsumerWidget {
         if (byId[id] case final p?) p,
     ];
     final n = ids.length;
-    final text = n == 1
-        ? '1 friend will know if you quit.'
-        : '$n friends will know if you quit.';
+    final text = crewRowText(n);
     final stake = effective.choice.stake;
     final theme = Theme.of(context);
     return InkWell(
@@ -405,19 +421,28 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
           if (_selected!.contains(f.userId)) f,
       ];
 
+  /// Read here; build watches the provider, so a load rebuilds the sheet.
+  Set<String> get _optOuts =>
+      ref.read(refereeOptOutsProvider).valueOrNull ?? const {};
+
   String? _referee(List<Profile> crew) {
-    final ids = crew.map((p) => p.userId).toList();
+    final ids =
+        refereeCandidates(crew, _optOuts).map((p) => p.userId).toList();
     if (_refereeId != null && ids.contains(_refereeId)) return _refereeId;
     return ids.isEmpty ? null : ids.first;
   }
 
   String? _stakeProblem(List<Profile> crew) {
     if (!_stakeOn || crew.isEmpty) return null;
+    final candidates = refereeCandidates(crew, _optOuts);
+    if (candidates.isEmpty) {
+      return 'Nobody on this crew referees stakes. Add someone who does.';
+    }
     return stakeError(
       amountCents: _amountCents,
       charity: _charity.text,
       refereeId: _referee(crew),
-      crewIds: crew.map((p) => p.userId),
+      crewIds: candidates.map((p) => p.userId),
     );
   }
 
@@ -470,6 +495,7 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
   Widget build(BuildContext context) {
     final friends = ref.watch(acceptedFriendsProvider);
     final crewAsync = ref.watch(effectiveCrewProvider);
+    ref.watch(refereeOptOutsProvider);
     final theme = Theme.of(context);
 
     final list = friends.valueOrNull;
@@ -651,7 +677,8 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Referee'),
                   items: [
-                    for (final p in crew)
+                    // R24: friends who never referee are not offered.
+                    for (final p in refereeCandidates(crew, _optOuts))
                       DropdownMenuItem(
                         value: p.userId,
                         child: Text(
@@ -663,6 +690,13 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
                       ),
                   ],
                   onChanged: (v) => setState(() => _refereeId = v),
+                ),
+                Gap.h8,
+                Text(
+                  stakeRefereeCopy,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
                 Gap.h12,
                 Row(

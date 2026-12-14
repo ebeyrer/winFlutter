@@ -150,4 +150,36 @@ abstract interface class SocialRepository {
   /// The counts for the Crew tab badge (R6).
   Future<SocialBadgeCounts> badgeCounts();
   Future<void> markAlertsSeen();
+
+  // Crew consent (R21 to R25).
+
+  /// Open sessions of friends that wait for my answer.
+  Future<List<CrewInvite>> crewInvites();
+
+  /// Says "I'm in" ([accept] true) or "Not tonight". For the referee of a
+  /// waiting stake, [referee] true accepts the role and false declines it;
+  /// null leaves it open.
+  Future<CrewInviteAnswer> answerCrewInvite(
+    String sessionId, {
+    required bool accept,
+    bool? referee,
+  });
+
+  /// Leaves the crew of a friend's ongoing session.
+  Future<void> leaveCrew(String sessionId);
+
+  /// The answers to my own session, or null if there is none.
+  Future<CrewRsvps?> crewRsvps(String sessionId);
+
+  /// My settings about each friend (friend id -> settings).
+  Future<Map<String, FriendSettings>> friendSettings();
+  Future<void> setFriendSettings(String friendId, FriendSettings settings);
+
+  /// My friends who said "never make me referee" about me.
+  Future<Set<String>> refereeOptOuts();
+
+  /// "Tell me when friends struggle" (level 3 alerts of friends not on my
+  /// crew). Off by default.
+  Future<bool> notifyFriendStruggles();
+  Future<void> setNotifyFriendStruggles(bool value);
 }

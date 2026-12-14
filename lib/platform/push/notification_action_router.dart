@@ -12,6 +12,7 @@ class NotificationAction {
     this.alertId,
     this.requestId,
     this.friendshipId,
+    this.sessionId,
     this.uid,
   });
 
@@ -19,6 +20,9 @@ class NotificationAction {
   final String? alertId;
   final String? requestId;
   final String? friendshipId;
+
+  /// The crew session of a CREW_* action (crew consent R21, R22).
+  final String? sessionId;
 
   /// The id of the entry in the native queue, or null.
   final String? uid;
@@ -40,6 +44,7 @@ class NotificationAction {
       alertId: read('alert_id'),
       requestId: read('request_id'),
       friendshipId: read('friendship_id'),
+      sessionId: read('session_id'),
       uid: read('uid'),
     );
   }
@@ -77,6 +82,18 @@ class NotificationActionRouter {
   static const String exitStay = 'EXIT_STAY';
   static const String exitRelease = 'EXIT_RELEASE';
   static const String friendAccept = 'FRIEND_ACCEPT';
+  static const String crewIn = 'CREW_IN';
+  static const String crewDecline = 'CREW_DECLINE';
+  static const String crewReferee = 'CREW_REFEREE';
+
+  /// The answer of a CREW_* action as (accept, referee), or null.
+  /// CREW_REFEREE says "I'm in" and accepts the referee role.
+  static (bool, bool?)? crewAnswerFor(String action) => switch (action) {
+        crewIn => (true, null),
+        crewDecline => (false, null),
+        crewReferee => (true, true),
+        _ => null,
+      };
 
   /// The reaction of a REACT_* action, or null.
   static ReactionKey? reactionFor(String action) => switch (action) {
@@ -104,6 +121,8 @@ class NotificationActionRouter {
   /// out, the server rejected it for good, or it is not valid. Returns false
   /// if a later try can succeed (no repository yet, or a network error).
   Future<bool> handle(NotificationAction a) async {
+    final crew = crewAnswerFor(a.action);
+    if (crew != null) return _handleCrew(a, crew);
     final reaction = reactionFor(a.action);
     final exit = exitResponseFor(a.action);
     final isFriend = a.action == friendAccept;
@@ -139,6 +158,19 @@ class NotificationActionRouter {
         }
         return true;
       }
+      return _isPermanentError(e);
+    }
+  }
+
+  Future<bool> _handleCrew(NotificationAction a, (bool, bool?) answer) async {
+    final id = a.sessionId;
+    if (id == null) return true;
+    final repo = _repository();
+    if (repo == null) return false;
+    try {
+      await repo.answerCrewInvite(id, accept: answer.$1, referee: answer.$2);
+      return true;
+    } catch (e) {
       return _isPermanentError(e);
     }
   }

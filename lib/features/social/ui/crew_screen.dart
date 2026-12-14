@@ -13,6 +13,7 @@ import '../../../ui/spacing.dart';
 import '../social_badge.dart';
 import 'alert_detail_screen.dart' show alertHeaderText, clownPhotoUrlProvider;
 import 'crew_avatar.dart';
+import 'crew_consent_widgets.dart';
 import 'crew_picker_sheet.dart' show formatStakeCents;
 import 'friends_screen.dart';
 import 'my_card.dart';
@@ -94,6 +95,8 @@ class CrewScreen extends ConsumerStatefulWidget {
     ref.invalidate(crewActivityProvider);
     ref.invalidate(crewStreaksProvider);
     ref.invalidate(stakePledgesProvider);
+    ref.invalidate(crewInvitesProvider);
+    ref.invalidate(myCrewRsvpsProvider);
   }
 
   @override
@@ -145,6 +148,8 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     final children = <Widget>[
       const MyCard(),
       if (me != null) ...[
+        const CrewInvitesSection(),
+        const MyCrewRsvpsSection(),
         const _FocusingNow(),
         const FriendsPanel(part: FriendsPanelPart.requests),
         if (noFriends) const _InviteFirst(),
@@ -162,6 +167,8 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
           const SectionHeader(title: 'Add friends'),
           const FriendsPanel(part: FriendsPanelPart.friends),
         ],
+        const SectionHeader(title: 'Notifications'),
+        const FriendStrugglesTile(),
       ],
     ];
 
@@ -396,6 +403,14 @@ class _ActivityTileState extends ConsumerState<_ActivityTile> {
                   textColor: scheme.onTertiaryContainer,
                 ),
               ],
+            ],
+          ),
+          // R21: leave an ongoing session.
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            onSelected: (_) => confirmLeaveCrew(context, ref, a),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'leave', child: Text('Leave this crew')),
             ],
           ),
         ],

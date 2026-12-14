@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/spacing.dart';
+import 'crew_consent_widgets.dart' show FriendSettingsTiles;
 import 'notification_primer.dart';
 
 /// The fixed reasons for a report. The user cannot type a free text.
@@ -288,6 +289,11 @@ class UserProfileSheet extends ConsumerWidget {
               ),
             Gap.h16,
             primary,
+            // R24: per-friend settings, for an accepted friend only.
+            if (current != null && current.status == FriendStatus.accepted) ...[
+              Gap.h8,
+              FriendSettingsTiles(friend: profile),
+            ],
             Gap.h8,
             OutlinedButton(
               onPressed:

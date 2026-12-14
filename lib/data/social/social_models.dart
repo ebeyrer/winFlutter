@@ -611,6 +611,7 @@ class SocialBadgeCounts {
     this.incomingRequests = 0,
     this.unseenAlerts = 0,
     this.openExitRequests = 0,
+    this.crewInvites = 0,
   });
 
   static const SocialBadgeCounts zero = SocialBadgeCounts();
@@ -619,7 +620,11 @@ class SocialBadgeCounts {
   final int unseenAlerts;
   final int openExitRequests;
 
-  int get total => incomingRequests + unseenAlerts + openExitRequests;
+  /// Crew invites and referee questions that wait for my answer (R21, R22).
+  final int crewInvites;
+
+  int get total =>
+      incomingRequests + unseenAlerts + openExitRequests + crewInvites;
 
   factory SocialBadgeCounts.fromJson(Map<String, dynamic> json) {
     int n(String k) => (json[k] as num?)?.toInt() ?? 0;
@@ -627,6 +632,206 @@ class SocialBadgeCounts {
       incomingRequests: n('incoming_requests'),
       unseenAlerts: n('unseen_alerts'),
       openExitRequests: n('open_exit_requests'),
+      crewInvites: n('crew_invites'),
     );
   }
+}
+
+/// My answer to a crew invite (R21).
+enum CrewRsvp {
+  invited('invited'),
+  inCrew('in'),
+  declined('declined');
+
+  const CrewRsvp(this.wire);
+
+  final String wire;
+
+  static CrewRsvp fromWire(String? v) => CrewRsvp.values
+      .firstWhere((k) => k.wire == v, orElse: () => CrewRsvp.invited);
+}
+
+/// The state of a session's stake (R22). [none]: the session has no stake.
+enum CrewStakeState {
+  none(null),
+  pending('pending'),
+  live('live'),
+  declined('declined'),
+  expired('expired');
+
+  const CrewStakeState(this.wire);
+
+  final String? wire;
+
+  static CrewStakeState fromWire(String? v) => CrewStakeState.values
+      .firstWhere((k) => k.wire == v, orElse: () => CrewStakeState.none);
+
+  /// The referee said no, left, or did not answer in time.
+  bool get isOff => this == declined || this == expired;
+}
+
+/// A friend's open session that waits for my answer: I am invited, or I am
+/// the referee of a stake that waits (R21, R22).
+class CrewInvite {
+  const CrewInvite({
+    required this.sessionId,
+    required this.owner,
+    required this.startedAt,
+    required this.plannedEndAt,
+    this.taskTitle,
+    this.status = CrewRsvp.invited,
+    this.isReferee = false,
+    this.stakeCents,
+    this.stakeCharity,
+    this.stakeState = CrewStakeState.none,
+    this.stakeAnswerBy,
+  });
+
+  final String sessionId;
+  final Profile owner;
+  final DateTime startedAt;
+  final DateTime plannedEndAt;
+  final String? taskTitle;
+  final CrewRsvp status;
+  final bool isReferee;
+  final int? stakeCents;
+  final String? stakeCharity;
+  final CrewStakeState stakeState;
+  final DateTime? stakeAnswerBy;
+
+  /// The planned length in whole minutes.
+  int get minutes => plannedEndAt.difference(startedAt).inMinutes;
+
+  /// True if I must still say yes or no to the referee role.
+  bool get asksReferee => isReferee && stakeState == CrewStakeState.pending;
+
+  factory CrewInvite.fromJson(Map<String, dynamic> json) {
+    final answerBy = json['stake_answer_by'] as String?;
+    return CrewInvite(
+      sessionId: json['session_id'] as String,
+      owner: Profile(
+        userId: json['owner_id'] as String,
+        username: json['username'] as String,
+        displayName: json['display_name'] as String?,
+        discoverableByEmail: true,
+      ),
+      startedAt: DateTime.parse(json['started_at'] as String),
+      plannedEndAt: DateTime.parse(json['planned_end_at'] as String),
+      taskTitle: json['task_title'] as String?,
+      status: CrewRsvp.fromWire(json['status'] as String?),
+      isReferee: (json['is_referee'] as bool?) ?? false,
+      stakeCents: (json['stake_cents'] as num?)?.toInt(),
+      stakeCharity: json['stake_charity'] as String?,
+      stakeState: CrewStakeState.fromWire(json['stake_status'] as String?),
+      stakeAnswerBy: answerBy == null ? null : DateTime.parse(answerBy),
+    );
+  }
+}
+
+/// The server's answer to answer_crew_invite.
+class CrewInviteAnswer {
+  const CrewInviteAnswer({
+    required this.status,
+    this.isReferee = false,
+    this.stakeState = CrewStakeState.none,
+  });
+
+  final CrewRsvp status;
+  final bool isReferee;
+  final CrewStakeState stakeState;
+
+  factory CrewInviteAnswer.fromJson(Map<String, dynamic> json) {
+    return CrewInviteAnswer(
+      status: CrewRsvp.fromWire(json['status'] as String?),
+      isReferee: (json['is_referee'] as bool?) ?? false,
+      stakeState: CrewStakeState.fromWire(json['stake_status'] as String?),
+    );
+  }
+}
+
+/// One crew member's answer, as the session owner sees it.
+class CrewMemberRsvp {
+  const CrewMemberRsvp({
+    required this.member,
+    required this.status,
+    this.isReferee = false,
+  });
+
+  final Profile member;
+  final CrewRsvp status;
+  final bool isReferee;
+}
+
+/// The answers to my session (owner view, R21, R22).
+class CrewRsvps {
+  const CrewRsvps({
+    required this.sessionId,
+    required this.members,
+    this.stakeState = CrewStakeState.none,
+  });
+
+  final String sessionId;
+  final List<CrewMemberRsvp> members;
+  final CrewStakeState stakeState;
+
+  int count(CrewRsvp status) => members.where((m) => m.status == status).length;
+
+  factory CrewRsvps.fromJson(Map<String, dynamic> json) {
+    final raw = json['members'];
+    return CrewRsvps(
+      sessionId: json['session_id'] as String,
+      stakeState: CrewStakeState.fromWire(json['stake_status'] as String?),
+      members: [
+        if (raw is List)
+          for (final m in raw.whereType<Map<String, dynamic>>())
+            CrewMemberRsvp(
+              member: Profile(
+                userId: m['member_id'] as String,
+                username: m['username'] as String,
+                displayName: m['display_name'] as String?,
+                discoverableByEmail: true,
+              ),
+              status: CrewRsvp.fromWire(m['status'] as String?),
+              isReferee: (m['is_referee'] as bool?) ?? false,
+            ),
+      ],
+    );
+  }
+}
+
+/// My settings about one friend (R24). All false is the default.
+class FriendSettings {
+  const FriendSettings({
+    this.muted = false,
+    this.quitOnly = false,
+    this.neverReferee = false,
+  });
+
+  static const FriendSettings none = FriendSettings();
+
+  /// No pushes from this friend.
+  final bool muted;
+
+  /// Only tell me if they quit (no invites, reactions or answers).
+  final bool quitOnly;
+
+  /// This friend cannot make me the referee of a stake.
+  final bool neverReferee;
+
+  FriendSettings copyWith({bool? muted, bool? quitOnly, bool? neverReferee}) =>
+      FriendSettings(
+        muted: muted ?? this.muted,
+        quitOnly: quitOnly ?? this.quitOnly,
+        neverReferee: neverReferee ?? this.neverReferee,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is FriendSettings &&
+      other.muted == muted &&
+      other.quitOnly == quitOnly &&
+      other.neverReferee == neverReferee;
+
+  @override
+  int get hashCode => Object.hash(muted, quitOnly, neverReferee);
 }

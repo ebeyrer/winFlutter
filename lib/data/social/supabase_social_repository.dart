@@ -581,6 +581,114 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   @override
+  Future<List<CrewInvite>> crewInvites() async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('my_crew_invites');
+    return [for (final r in _rows(data)) CrewInvite.fromJson(r)];
+  }
+
+  @override
+  Future<CrewInviteAnswer> answerCrewInvite(
+    String sessionId, {
+    required bool accept,
+    bool? referee,
+  }) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>(
+      'answer_crew_invite',
+      params: {
+        'p_session_id': sessionId,
+        'p_in': accept,
+        'p_referee': referee,
+      },
+    );
+    return CrewInviteAnswer.fromJson(_one(data));
+  }
+
+  @override
+  Future<void> leaveCrew(String sessionId) async {
+    _requireUserId();
+    await _client.rpc<dynamic>('leave_crew', params: {'p_session_id': sessionId});
+  }
+
+  @override
+  Future<CrewRsvps?> crewRsvps(String sessionId) async {
+    _requireUserId();
+    try {
+      final data = await _client
+          .rpc<dynamic>('crew_rsvps', params: {'p_session_id': sessionId});
+      if (data == null) return null;
+      return CrewRsvps.fromJson(_one(data));
+    } on PostgrestException catch (e) {
+      if (e.message.contains('session_not_found')) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Map<String, FriendSettings>> friendSettings() async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('my_friend_settings');
+    return {
+      for (final r in _rows(data))
+        r['friend_id'] as String: FriendSettings(
+          muted: (r['muted'] as bool?) ?? false,
+          quitOnly: (r['quit_only'] as bool?) ?? false,
+          neverReferee: (r['never_referee'] as bool?) ?? false,
+        ),
+    };
+  }
+
+  @override
+  Future<void> setFriendSettings(
+    String friendId,
+    FriendSettings settings,
+  ) async {
+    _requireUserId();
+    await _client.rpc<dynamic>(
+      'set_friend_settings',
+      params: {
+        'p_friend': friendId,
+        'p_muted': settings.muted,
+        'p_quit_only': settings.quitOnly,
+        'p_never_referee': settings.neverReferee,
+      },
+    );
+  }
+
+  @override
+  Future<Set<String>> refereeOptOuts() async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('referee_opt_outs');
+    if (data is! List) return const {};
+    // PostgREST returns a set of uuids as plain values; a row map also works.
+    return {
+      for (final v in data)
+        if (v is String)
+          v
+        else if (v is Map && v['referee_opt_outs'] is String)
+          v['referee_opt_outs'] as String,
+    };
+  }
+
+  @override
+  Future<bool> notifyFriendStruggles() async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>('my_social_settings');
+    if (data == null) return false;
+    return (_one(data)['notify_friend_struggles'] as bool?) ?? false;
+  }
+
+  @override
+  Future<void> setNotifyFriendStruggles(bool value) async {
+    _requireUserId();
+    await _client.rpc<dynamic>(
+      'set_notify_friend_struggles',
+      params: {'p_value': value},
+    );
+  }
+
+  @override
   Future<SocialBadgeCounts> badgeCounts() async {
     if (_userIdOrNull == null) return SocialBadgeCounts.zero;
     final data = await _client.rpc<dynamic>('social_badge_counts');
