@@ -25,19 +25,21 @@ client and the iOS native code. Change it first if a contract must change.
 | R5 | New pushes: `friend_accepted` ("Alex accepted. You are crew now."), `crew_started` ("Sam started 50 min of focus. You are on the crew."). |
 | R6 | A new bottom tab **Crew** with a badge (incoming requests + unseen alerts + open exit requests). |
 | R7 | A clown photo that arrives after the alert sends one more push (`photo_added`). |
-| R8 | Talk-them-down: in a crew session, "End early" first sends an exit request to the crew (60 s window). Crew members answer Stay or Let go from the lock screen. The owner sees the answers live and can stay or end after the window. |
-| R9 | Crew streaks: one streak for each pair of friends. A completed crew session adds one day for each pair (owner, member) once per local day. An early exit or a counted interruption resets the streaks of each pair in that session to 0 and records who broke it. |
+| R8 | Talk-them-down: in a crew session, "End early" first sends an exit request to the crew (60 s window). Crew members answer Stay or Let go from the lock screen. The owner sees the answers live and can stay or end after the window. One request of each kind for each session in 2 minutes (else `rate_limited`); a retry while the same kind is pending returns that request and sends no new push. |
+| R9 | Crew streaks: one streak for each pair of friends. A completed crew session with at least 15 minutes of planned focus (pause time not counted) adds one day for each pair (owner, member) once per local day. The day counts only if the last day of the pair was the day before; after a missed day the streak starts again at 1. A shorter session still completes but adds no day. A session that the server auto-completed (no end report) adds no day until a late on-time end report verifies it. Only accepted friends get the day. An early exit or a counted interruption resets the streaks of each pair in that session to 0 and records who broke it. |
 | R10 | Lock screen actions: quit alerts have 🤡 💀 🐌 💪 buttons; exit requests have "Stay 💪" and "Let go"; friend requests have "Accept". |
 | R11 | Optional money stake: $5, $10, $20 or a custom amount (USD 1-100), a charity name and a referee (a crew member). On an early exit the server makes a pledge "owed". The owner marks it paid, the referee confirms or forgives. The app never moves money (honor system; App Store rules). |
 | R12 | Pushes to a user who is in an active focus session (crew or solo) are held until that session's planned end. Time-critical pushes (`crew_started`, `exit_request`) are dropped instead of held. |
 | R13 | "Start solo": when the crew is empty, the start card offers "Start solo" and "Add crew" (or "Invite a friend" with no friends). |
 | R14 | Capped escalation: `escalation_level` = number of early exits by the owner in the last 7 days, max 3. Level 1: crew, normal copy. Level 2: crew, copy says "2nd quit this week". Level 3: crew plus all accepted friends, copy says "3rd quit this week". Never more than level 3. Per recipient: at most 6 social pushes for each actor per hour; reactions to one alert collapse into one push per 10 minutes. |
 | R15 | A crash or a lost local session ends the crew session as `interrupted`. The first interruption in 7 days makes an `interrupted` alert (feed only, no push, no streak reset). A second interruption in 7 days counts as an early exit. |
-| R16 | Phone call: the owner can pause the crew session for a call (max 2 pauses, 10 min each). The planned end moves by the pause time. iOS auto-detects an active call (CXCallObserver) while the app runs and offers the pause. |
-| R17 | Emergency exit: the owner asks the crew to excuse them (optional reason). The first crew member who taps "Let go" approves it. The session ends as `approved_exit`: no alert, no streak reset, no stake. Max 3 approved emergency exits for each 30 days. The request expires after 5 minutes. |
+| R16 | Phone call: the owner can pause the crew session for a call (max 2 pauses, 10 min each). The planned end moves by the pause time. The end report carries the pause time that the device measured, and the server credits at most that much (a failed resume call or the 10 minute auto-resume must not turn an on-time end into an early exit). A failed resume call is retried (2 s, 10 s, 30 s). iOS auto-detects an active call (CXCallObserver) while the app runs and offers the pause. |
+| R17 | Emergency exit: the owner asks the crew to excuse them (optional reason). The first crew member who taps "Let go" approves it. The session ends as `approved_exit`: no alert, no streak reset, no stake. Max 3 approved emergency exits for each 30 days. The request expires after 5 minutes. The end counts as `approved_exit` only if it comes within 5 minutes after the newest approval (`exit_requests.approved_at`); a later end is an early exit. |
 | R18 | Clown photos expire 24 hours after the alert. The server deletes the file and clears `photo_path`. The UI shows "Photo expired". |
+| R19 | Unfriend: `remove_friend` removes the other user from the crew of each open session of both users (ended sessions keep their crew). Crew lookups (`is_session_crew`, streaks) need an accepted friendship. |
+| R20 | Sign-out keeps the crew outbox of the user (`social.pendingEnds.<uid>`, `social.pendingPhotos.<uid>` and the queued photo files). Sign-out tries to send it first; what is left is sent at the next sign-in of the same user. Account deletion drops it. |
 
-## Database (migration `20261213000001_crew_v2.sql`)
+## Database (migration `20261213000001_crew_v2.sql`, changed by `20261213000002_no_false_went_dark.sql` and `20261215000001_crew_integrity.sql`)
 
 ### Changed tables
 
@@ -47,12 +49,15 @@ client and the iOS native code. Change it first if a contract must change.
   `pause_count int not null default 0`, `paused_at timestamptz null`,
   `paused_seconds int not null default 0`. `end_reason` allows
   `completed | early_exit | approved_exit | interrupted`.
+  `auto_completed boolean` (the job closed it at the planned end, no report)
+  and `end_verified boolean not null default true` (false for an
+  auto-completed session until a late on-time report).
 - `quit_alerts`: `kind` allows `interrupted`; `escalation_level int not null default 1 check 1..3`;
   `photo_expires_at timestamptz null`.
 
 ### New tables (RLS on; clients read through RPCs only unless noted)
 
-- `exit_requests(id uuid pk, session_id text fk, owner_id uuid, kind text check in ('talk_down','emergency'), reason text null (<=140), status text check in ('pending','withdrawn','approved','expired','used'), created_at, expires_at)`
+- `exit_requests(id uuid pk, session_id text fk, owner_id uuid, kind text check in ('talk_down','emergency'), reason text null (<=140), status text check in ('pending','withdrawn','approved','expired','used'), created_at, expires_at, approved_at timestamptz null)`
 - `exit_request_responses(request_id uuid fk, member_id uuid, response text check in ('stay','release'), created_at, pk(request_id, member_id))`
 - `crew_streaks(user_low uuid, user_high uuid, current int, best int, last_day date, broken_at timestamptz null, broken_by uuid null, pk(user_low,user_high))`
 - `stake_pledges(id uuid pk, session_id text, owner_id uuid, referee_id uuid, amount_cents int, charity text, status text check in ('owed','paid_claimed','confirmed','forgiven'), created_at, updated_at)`
@@ -65,8 +70,8 @@ client and the iOS native code. Change it first if a contract must change.
 | RPC | Args | Returns | Notes |
 |-----|------|---------|-------|
 | `start_crew_session` | existing args + `p_stake_cents int default null`, `p_stake_charity text default null`, `p_stake_referee uuid default null` | `crew_sessions` | Referee must be in the crew. Stake fields all or none. Fires `crew_started`. |
-| `end_crew_session` | `p_session_id, p_reason ('completed','early_exit','approved_exit','interrupted'), p_ended_at, p_client_now` | `quit_alerts` or null | `approved_exit` needs an approved emergency request (else early_exit). Applies R9, R11, R14, R15. |
-| `request_exit` | `p_session_id text, p_kind text, p_reason text default null` | `exit_requests` | One pending request per session; a new one withdraws the old one. `emergency_limit` error at the R17 cap. |
+| `end_crew_session` | `p_session_id, p_reason ('completed','early_exit','approved_exit','interrupted'), p_ended_at, p_client_now, p_client_paused_seconds int default null` | `quit_alerts` or null | `approved_exit` needs an approval from the last 5 minutes (else early_exit). Credits at most `p_client_paused_seconds` of pause (R16). A late report for an auto-completed session: an early exit opens it again (24 h); an on-time completed/interrupted report verifies it and adds the streak day (7 days). Applies R9, R11, R14, R15. |
+| `request_exit` | `p_session_id text, p_kind text, p_reason text default null` | `exit_requests` | One pending request per session; a new one withdraws the old one. A pending request of the same kind is returned as is. `rate_limited` (PT429) for a second request of the same kind within 2 minutes. `emergency_limit` error at the R17 cap. |
 | `respond_exit_request` | `p_request_id uuid, p_response text` | `exit_requests` | Crew member only. Emergency + release approves. |
 | `withdraw_exit_request` | `p_request_id uuid` | void | Owner only. |
 | `exit_request_status` | `p_request_id uuid` | json `{id, kind, status, expires_at, responses:[{member_id, username, display_name, response, created_at}]}` | Owner or crew member. Marks pending+past expiry as expired. |

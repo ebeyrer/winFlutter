@@ -118,6 +118,13 @@ Future<void> bootstrap(ProviderContainer container) async {
   // Crew sessions: send queued ends and resume the heartbeat (non-blocking).
   unawaited(container.read(crewSessionServiceProvider).onAppStarted());
 
+  // A crew end that was queued before a sign-out stays on the device (keyed
+  // by user id). Send it when that user signs in again.
+  container.listen<String?>(socialUserIdProvider, (previous, next) {
+    if (next == null || next == previous) return;
+    unawaited(container.read(crewSessionServiceProvider).flushPendingEnds());
+  });
+
   // Day results: the server needs the time zone of the user. Send it at
   // each sign-in and on each resume (the user can travel).
   container.listen<String?>(

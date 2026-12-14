@@ -301,7 +301,13 @@ class CrewSessionService {
 
   Future<void> onSessionEnded(FocusSession s, FocusSessionEndReason r) async {
     if (_startingId == s.id) await _starting;
-    await _end(s.id, reason: crewEndReasonFor(r));
+    await _end(
+      s.id,
+      reason: crewEndReasonFor(r),
+      // The call pause time that this device saw (crew v2 R16). The server
+      // credits at most this much, also when a resume call failed.
+      pausedSeconds: s.totalPausedSecondsAt(DateTime.now()),
+    );
   }
 
   /// Maps the end of a focus session to the end of its crew session.
@@ -331,7 +337,11 @@ class CrewSessionService {
     await _end(id, reason: CrewEndReason.interrupted);
   }
 
-  Future<void> _end(String id, {required CrewEndReason reason}) async {
+  Future<void> _end(
+    String id, {
+    required CrewEndReason reason,
+    int? pausedSeconds,
+  }) async {
     final completed = reason == CrewEndReason.completed;
     // Only an early exit sends a clown photo. Other ends delete it.
     final sendsPhoto = reason == CrewEndReason.earlyExit;
@@ -358,7 +368,7 @@ class CrewSessionService {
       final repo = _repository();
       if (repo == null) {
         if (sendsPhoto) await _queuePhotoIfPresent(id);
-        await _enqueueEnd(id, reason, endedAt);
+        await _enqueueEnd(id, reason, endedAt, pausedSeconds);
         return;
       }
       // Send the photo before the end. Then the alert has the photo when
@@ -370,16 +380,28 @@ class CrewSessionService {
           completed: completed,
           endedAt: endedAt,
           reason: reason,
+          pausedSeconds: pausedSeconds,
         );
       } catch (e) {
         if (_isPermanentEndError(e)) {
           debugPrint('Crew session end rejected: ${_describe(e)}');
           return;
         }
-        await _enqueueEnd(id, reason, endedAt);
+        await _enqueueEnd(id, reason, endedAt, pausedSeconds);
       }
     } catch (e) {
       debugPrint('Crew session end failed: ${_describe(e)}');
+    }
+  }
+
+  /// Sends the queued ends and photos of this user. Sign-out calls it while
+  /// the user is still signed in; bootstrap calls it after each sign-in, so
+  /// that an end queued before a sign-out reaches the server.
+  Future<void> flushPendingEnds() async {
+    try {
+      await _flushPendingEnds();
+    } catch (e) {
+      debugPrint('Crew pending ends flush failed: ${_describe(e)}');
     }
   }
 
@@ -461,6 +483,7 @@ class CrewSessionService {
               // An entry with no time (or a bad time) counts as new.
               DateTime.tryParse(item['queuedAt'] as String? ?? '') ??
                   DateTime.now().toUtc(),
+              (item['pausedSeconds'] as num?)?.toInt(),
             ),
       ];
     } catch (_) {
@@ -483,6 +506,7 @@ class CrewSessionService {
             'completed': e.reason == CrewEndReason.completed,
             'reason': e.reason.wire,
             'queuedAt': e.queuedAt.toUtc().toIso8601String(),
+            if (e.pausedSeconds != null) 'pausedSeconds': e.pausedSeconds,
           },
       ]),
     );
@@ -492,9 +516,10 @@ class CrewSessionService {
     String id,
     CrewEndReason reason,
     DateTime endedAt,
+    int? pausedSeconds,
   ) async {
     final ends = _readPendingEnds()..removeWhere((e) => e.id == id);
-    ends.add(_PendingEnd(id, reason, endedAt.toUtc()));
+    ends.add(_PendingEnd(id, reason, endedAt.toUtc(), pausedSeconds));
     await _writePendingEnds(ends);
   }
 
@@ -520,6 +545,7 @@ class CrewSessionService {
               completed: end.reason == CrewEndReason.completed,
               endedAt: end.queuedAt,
               reason: end.reason,
+              pausedSeconds: end.pausedSeconds,
             );
           } catch (e) {
             // Keep the end for the next try, unless a retry cannot succeed.
@@ -662,7 +688,7 @@ class CrewSessionService {
 }
 
 class _PendingEnd {
-  const _PendingEnd(this.id, this.reason, this.queuedAt);
+  const _PendingEnd(this.id, this.reason, this.queuedAt, this.pausedSeconds);
 
   final String id;
   final CrewEndReason reason;
@@ -682,4 +708,7 @@ class _PendingEnd {
   /// The time (UTC) of the end. The service sends it as the end time, and
   /// it uses it for the maximum age of the queue.
   final DateTime queuedAt;
+
+  /// The call pause time that the device measured, or null (unknown).
+  final int? pausedSeconds;
 }

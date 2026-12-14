@@ -154,14 +154,26 @@ async function friendsOf(db: Db, userId: string): Promise<string[]> {
   return acceptedFriendIds(userId, (data ?? []) as FriendshipRow[]);
 }
 
-/// Returns the crew members of a session.
+/// Returns the crew members of a session who are still accepted friends of
+/// the owner. remove_friend deletes the crew rows of open sessions; this
+/// also covers a friendship that ended in another way.
 async function crewOf(db: Db, sessionId: string): Promise<string[]> {
   const { data, error } = await db
     .from("crew_members")
     .select("member_id")
     .eq("session_id", sessionId);
   if (error) throw new Error(`crew_query_failed: ${error.message}`);
-  return (data ?? []).map((m: { member_id: string }) => m.member_id);
+  const members = (data ?? []).map((m: { member_id: string }) => m.member_id);
+  if (members.length === 0) return members;
+  const { data: session, error: sessionError } = await db
+    .from("crew_sessions")
+    .select("owner_id")
+    .eq("session_id", sessionId)
+    .maybeSingle();
+  if (sessionError) throw new Error(`crew_session_query_failed: ${sessionError.message}`);
+  if (typeof session?.owner_id !== "string") return [];
+  const friends = new Set(await friendsOf(db, session.owner_id));
+  return members.filter((id: string) => friends.has(id));
 }
 
 type PlanInput =

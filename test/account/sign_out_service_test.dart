@@ -42,8 +42,18 @@ const Map<String, Object> _initialPrefs = {
   'settings_dumb_phone_onboarding_complete_v1': true,
   'linear_last_sync_at_ms_v1': 1,
   'score.celebrated.user-a.2026-12-08': true,
-  'social.pendingEnds.user-a': '[]',
+  // The crew outbox of user A: a queued early exit and its clown photo.
+  'social.pendingEnds.user-a':
+      '[{"id":"s1","completed":false,"reason":"early_exit","queuedAt":"2026-12-08T10:00:00.000Z"}]',
+  'social.pendingPhotos.user-a': '{"s1":"2026-12-08T10:00:00.000Z"}',
+  'social.activeCrewSession.user-a': 's1',
   lastUserIdKey: 'user-a',
+};
+
+/// The crew outbox keys stay after sign-out (crew integrity fix 1).
+const Set<String> _outboxKeys = {
+  'social.pendingEnds.user-a',
+  'social.pendingPhotos.user-a',
 };
 
 const Set<String> _deviceKeys = {
@@ -83,6 +93,7 @@ void main() {
     final photos = Directory('${supportDir.path}/clown_photos');
     await photos.create();
     await File('${photos.path}/s1.png').writeAsBytes([1, 2, 3]);
+    await File('${photos.path}/s2.png').writeAsBytes([4, 5, 6]);
 
     events = [];
     cleaner = LocalUserDataCleaner(
@@ -115,15 +126,23 @@ void main() {
     );
   }
 
+  /// The user data is gone. The crew outbox (the queued end and the queued
+  /// photo s1) stays; the photo s2 that waits for no end is gone.
   Future<void> expectUserDataCleared() async {
-    expect(prefs.getKeys(), _deviceKeys);
+    expect(prefs.getKeys(), {..._deviceKeys, ..._outboxKeys});
+    expect(
+      prefs.getString('social.pendingEnds.user-a'),
+      _initialPrefs['social.pendingEnds.user-a'],
+    );
     expect(prefs.getString('app_theme_mode'), 'ocean');
     expect(prefs.getInt('reminder.hour'), 7);
     expect(
       await secure.read(key: LinearIntegrationController.apiKeyStorageKey),
       isNull,
     );
-    expect(await Directory('${supportDir.path}/clown_photos').exists(), isFalse);
+    final photos = '${supportDir.path}/clown_photos';
+    expect(await File('$photos/s1.png').readAsBytes(), [1, 2, 3]);
+    expect(await File('$photos/s2.png').exists(), isFalse);
   }
 
   group('SignOutService', () {
@@ -192,6 +211,53 @@ void main() {
       await expectUserDataCleared();
     });
 
+    test('sign_out_flushes_the_crew_outbox_while_signed_in', () async {
+      await SignOutService(
+        signOut: () async => events.add('signOut'),
+        isSignedIn: () => false,
+        cleaner: cleaner,
+        resetUserState: () => resets++,
+        endFocusSession: () async => events.add('endFocus'),
+        flushCrewOutbox: () async {
+          // The queue is still there, and the user is still signed in.
+          expect(prefs.containsKey('social.pendingEnds.user-a'), isTrue);
+          events.add('flush');
+        },
+      ).signOut();
+
+      expect(events, ['endFocus', 'flush', 'signOut', 'release']);
+    });
+
+    test('a_failed_crew_outbox_flush_does_not_stop_the_sign_out', () async {
+      await SignOutService(
+        signOut: () async => events.add('signOut'),
+        isSignedIn: () => false,
+        cleaner: cleaner,
+        resetUserState: () => resets++,
+        flushCrewOutbox: () async => throw const SocketException('offline'),
+      ).signOut();
+
+      expect(events, ['signOut', 'release']);
+      await expectUserDataCleared();
+    });
+
+    test('account_deletion_clear_drops_the_crew_outbox', () async {
+      await service().clearUserData(keepCrewOutbox: false);
+
+      expect(prefs.getKeys(), _deviceKeys);
+      expect(
+        await Directory('${supportDir.path}/clown_photos').exists(),
+        isFalse,
+      );
+    });
+
+    test('crew_outbox_keys_are_scoped_by_user', () {
+      expect(isCrewOutboxKey('social.pendingEnds.user-a'), isTrue);
+      expect(isCrewOutboxKey('social.pendingPhotos.user-a'), isTrue);
+      expect(isCrewOutboxKey('social.activeCrewSession.user-a'), isFalse);
+      expect(isCrewOutboxKey('social.pendingEnds'), isFalse);
+    });
+
     test('release_focus_restrictions_ends_shields_and_clears_shield_text',
         () async {
       final engine = _RecordingEngine(failEnd: true);
@@ -235,7 +301,8 @@ void main() {
       expect(await future, isTrue);
 
       expect(prefs.getString(lastUserIdKey), 'user-b');
-      expect(prefs.getKeys(), {..._deviceKeys, lastUserIdKey});
+      // The crew outbox of user A stays for the next sign-in of user A.
+      expect(prefs.getKeys(), {..._deviceKeys, ..._outboxKeys, lastUserIdKey});
       // The shields of user A go away.
       expect(events, ['release']);
       expect(
@@ -243,7 +310,7 @@ void main() {
         isNull,
       );
       expect(
-        await Directory('${supportDir.path}/clown_photos').exists(),
+        await File('${supportDir.path}/clown_photos/s2.png').exists(),
         isFalse,
       );
       expect(resets, 1);

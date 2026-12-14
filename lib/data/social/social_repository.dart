@@ -41,11 +41,16 @@ abstract interface class SocialRepository {
   ///
   /// [reason] overrides [completed] when it is set (crew v2 reasons
   /// `approved_exit` and `interrupted`).
+  ///
+  /// [pausedSeconds] is the call pause time that this device measured. The
+  /// server credits at most this much pause (a failed resume call must not
+  /// move the planned end). Null: the server uses its own pause time.
   Future<void> endCrewSession(
     String sessionId, {
     required bool completed,
     DateTime? endedAt,
     CrewEndReason? reason,
+    int? pausedSeconds,
   });
 
   /// Returns the alerts where I am owner or crew member, newest first.
