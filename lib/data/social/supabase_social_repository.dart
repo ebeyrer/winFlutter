@@ -362,13 +362,13 @@ class SupabaseSocialRepository implements SocialRepository {
   @override
   Future<bool> shareDayResults() async {
     final uid = _userIdOrNull;
-    if (uid == null || uid.isEmpty) return true;
+    if (uid == null || uid.isEmpty) return false;
     final row = await _client
         .from('day_settings')
         .select('share_day_results')
         .eq('user_id', uid)
         .maybeSingle();
-    return (row?['share_day_results'] as bool?) ?? true;
+    return (row?['share_day_results'] as bool?) ?? false;
   }
 
   @override

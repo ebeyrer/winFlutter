@@ -126,7 +126,7 @@ void main() {
     await _pump(tester, me: _me, friends: [_ana]);
 
     expect(
-      find.text('Going solo — nobody will know if you quit.'),
+      find.text('Just you today. That counts.'),
       findsOneWidget,
     );
     expect(find.text('Add crew'), findsOneWidget);

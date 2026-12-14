@@ -16,6 +16,29 @@ import '../../score/day_ledger.dart';
 import '../linear_task_helper.dart';
 import '../today_models.dart';
 
+/// How far back the comeback card looks for the last active day.
+const int kComebackLookbackDays = 14;
+
+/// The last active day before today that still has open tasks.
+class ComebackDay {
+  const ComebackDay({
+    required this.ymd,
+    required this.daysAgo,
+    required this.openTasks,
+  });
+
+  /// YYYY-MM-DD.
+  final String ymd;
+
+  /// 1 for yesterday.
+  final int daysAgo;
+
+  final List<TodayTask> openTasks;
+
+  /// True when the user missed one or more whole days since [ymd].
+  bool get isReturning => daysAgo >= 2;
+}
+
 final todayTasksControllerProvider =
     StateNotifierProvider.family<TodayTasksController, TodayTasksState, String>(
         (ref, ymd) {
@@ -653,28 +676,74 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
     await _saveLocalTasks(nextTasks);
   }
 
+  /// Returns the tasks of [ymd], or null if they cannot load.
+  ///
+  /// - Supabase mode: queries the tasks of that date from the DB.
+  /// - Local/demo mode: reads the cached day JSON from SharedPreferences.
+  Future<List<TodayTask>?> _tasksOn(String ymd) async {
+    if (_isSupabaseMode) {
+      final repo = _tasksRepository;
+      if (repo == null) return null;
+      try {
+        final tasks = await repo.listForDate(ymd: ymd);
+        return [for (final t in tasks) _normalizeTask(t)];
+      } catch (_) {
+        return null;
+      }
+    }
+    final raw = _prefs.getString(_keyForLocalDay(ymd));
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      return TodayDayData.fromJsonString(raw, fallbackYmd: ymd).tasks;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<TodayTask>> getYesterdayIncompleteTasks() async {
     final yYmd = _yesterdayYmd();
     if (yYmd == null || yYmd.trim().isEmpty) return const [];
+    final tasks = await _tasksOn(yYmd) ?? const [];
+    return [for (final t in tasks) if (!t.completed) t];
+  }
 
-    if (_isSupabaseMode) {
-      final repo = _tasksRepository;
-      if (repo == null) return const [];
-      try {
-        final tasks = await repo.listForDate(ymd: yYmd);
-        return [
-          for (final t in tasks)
-            if (!t.completed) _normalizeTask(t),
-        ];
-      } catch (_) {
-        return const [];
-      }
+  /// Finds the last active day (the newest past day with tasks), up to
+  /// [maxDaysBack] days back, and returns it if it has open tasks.
+  ///
+  /// Returns null if no past day in the window has tasks, or if the last
+  /// active day has no open task. Best-effort: never throws.
+  Future<ComebackDay?> findComebackDay({
+    int maxDaysBack = kComebackLookbackDays,
+  }) async {
+    final parsed = DateTime.tryParse(_ymd);
+    if (parsed == null || maxDaysBack < 1) return null;
+    String ymdBack(int n) =>
+        _formatYmd(DateTime(parsed.year, parsed.month, parsed.day - n));
+
+    ComebackDay? pick(int daysAgo, List<TodayTask> tasks) {
+      final open = [for (final t in tasks) if (!t.completed) t];
+      if (open.isEmpty) return null;
+      return ComebackDay(
+        ymd: ymdBack(daysAgo),
+        daysAgo: daysAgo,
+        openTasks: open,
+      );
     }
 
-    final raw = _prefs.getString(_keyForLocalDay(yYmd));
-    if (raw == null || raw.trim().isEmpty) return const [];
-    final yDay = TodayDayData.fromJsonString(raw, fallbackYmd: yYmd);
-    return [for (final t in yDay.tasks) if (!t.completed) t];
+    // Most days, yesterday is the last active day: one load.
+    final y = await _tasksOn(ymdBack(1));
+    if (y != null && y.isNotEmpty) return pick(1, y);
+    if (maxDaysBack < 2) return null;
+
+    // The user was away. Load the older days together.
+    final older = await Future.wait([
+      for (var n = 2; n <= maxDaysBack; n++) _tasksOn(ymdBack(n)),
+    ]);
+    for (var i = 0; i < older.length; i++) {
+      final tasks = older[i];
+      if (tasks != null && tasks.isNotEmpty) return pick(i + 2, tasks);
+    }
+    return null;
   }
 
   /// Moves [ids] from [fromYmd] to this day with one repository call.
@@ -720,71 +789,25 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
     if (taskIds.isEmpty) return 0;
     final yYmd = _yesterdayYmd();
     if (yYmd == null || yYmd.trim().isEmpty) return 0;
-
-    if (_isSupabaseMode) {
-      final repo = _tasksRepository;
-      if (repo == null) return 0;
-
-      try {
-        final todayExisting = await repo.listForDate(ymd: _ymd);
-        if (todayExisting.isNotEmpty) return 0;
-      } catch (_) {
-        return 0;
-      }
-
-      List<TodayTask> yesterday;
-      try {
-        final raw = await repo.listForDate(ymd: yYmd);
-        yesterday = [for (final t in raw) _normalizeTask(t)];
-      } catch (_) {
-        return 0;
-      }
-
-      final moving = <TodayTask>[
-        for (final t in yesterday)
-          if (taskIds.contains(t.id) && !t.completed) t,
-      ];
-      if (moving.isEmpty) return 0;
-
-      final moved =
-          await _moveOnServer(repo, [for (final t in moving) t.id], yYmd);
-      await _reportMovedOffDay(yYmd, moving);
-      return moved;
-    }
-
-    if (state.tasks.isNotEmpty) return 0;
-
-    final rawYesterday = _prefs.getString(_keyForLocalDay(yYmd));
-    final yDay = (rawYesterday == null || rawYesterday.trim().isEmpty)
-        ? TodayDayData.empty(yYmd)
-        : TodayDayData.fromJsonString(rawYesterday, fallbackYmd: yYmd);
-
-    final moving = <TodayTask>[
-      for (final t in yDay.tasks)
-        if (taskIds.contains(t.id) && !t.completed) t,
-    ];
-    if (moving.isEmpty) return 0;
-
-    final remainingYesterday = TodayDayData(
-      ymd: yYmd,
-      tasks: [
-        for (final t in yDay.tasks)
-          if (!taskIds.contains(t.id) || t.completed) t,
-      ],
-      habits: yDay.habits,
-      reflection: yDay.reflection,
-      focusModeEnabled: yDay.focusModeEnabled,
-      focusTaskId: yDay.focusTaskId,
-      activeTimebox: yDay.activeTimebox,
-    );
-    await _moveLocally(yYmd, remainingYesterday, moving);
-    await _reportMovedOffDay(yYmd, moving);
-    return moving.length;
+    return rolloverTasksFrom(yYmd, ids: taskIds);
   }
 
   Future<int> rolloverYesterdayTasks() async {
     final yYmd = _yesterdayYmd();
     if (yYmd == null || yYmd.trim().isEmpty) return 0;
+    return rolloverTasksFrom(yYmd);
+  }
+
+  /// Moves the open tasks of [fromYmd] onto this controller’s day.
+  ///
+  /// If [ids] is not null, moves only those tasks.
+  /// Safety: if this day already has tasks (in DB or local state), this is a
+  /// no-op.
+  Future<int> rolloverTasksFrom(String fromYmd, {Set<String>? ids}) async {
+    if (fromYmd.trim().isEmpty || fromYmd == _ymd) return 0;
+    if (ids != null && ids.isEmpty) return 0;
+    bool picked(TodayTask t) =>
+        !t.completed && (ids == null || ids.contains(t.id));
 
     if (_isSupabaseMode) {
       final repo = _tasksRepository;
@@ -797,36 +820,39 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
         return 0;
       }
 
-      final yesterday = await getYesterdayIncompleteTasks();
-      if (yesterday.isEmpty) return 0;
+      final from = await _tasksOn(fromYmd);
+      if (from == null) return 0;
+      final moving = [for (final t in from) if (picked(t)) t];
+      if (moving.isEmpty) return 0;
 
       final moved =
-          await _moveOnServer(repo, [for (final t in yesterday) t.id], yYmd);
-      await _reportMovedOffDay(yYmd, yesterday);
+          await _moveOnServer(repo, [for (final t in moving) t.id], fromYmd);
+      await _reportMovedOffDay(fromYmd, moving);
       return moved;
     }
 
     if (state.tasks.isNotEmpty) return 0;
 
-    final rawYesterday = _prefs.getString(_keyForLocalDay(yYmd));
-    final yDay = (rawYesterday == null || rawYesterday.trim().isEmpty)
-        ? TodayDayData.empty(yYmd)
-        : TodayDayData.fromJsonString(rawYesterday, fallbackYmd: yYmd);
+    final raw = _prefs.getString(_keyForLocalDay(fromYmd));
+    final fromDay = (raw == null || raw.trim().isEmpty)
+        ? TodayDayData.empty(fromYmd)
+        : TodayDayData.fromJsonString(raw, fallbackYmd: fromYmd);
 
-    final moving = [for (final t in yDay.tasks) if (!t.completed) t];
+    final moving = [for (final t in fromDay.tasks) if (picked(t)) t];
     if (moving.isEmpty) return 0;
 
-    final remainingYesterday = TodayDayData(
-      ymd: yYmd,
-      tasks: [for (final t in yDay.tasks) if (t.completed) t],
-      habits: yDay.habits,
-      reflection: yDay.reflection,
-      focusModeEnabled: yDay.focusModeEnabled,
-      focusTaskId: yDay.focusTaskId,
-      activeTimebox: yDay.activeTimebox,
+    final remaining = TodayDayData(
+      ymd: fromYmd,
+      tasks: [for (final t in fromDay.tasks) if (!picked(t)) t],
+      habits: fromDay.habits,
+      reflection: fromDay.reflection,
+      focusModeEnabled: fromDay.focusModeEnabled,
+      focusTaskId: fromDay.focusTaskId,
+      activeTimebox: fromDay.activeTimebox,
     );
-    await _moveLocally(yYmd, remainingYesterday, moving);
-    await _reportMovedOffDay(yYmd, moving);
+    await _moveLocally(fromYmd, remaining, moving);
+    await _reportMovedOffDay(fromYmd, moving);
     return moving.length;
   }
+
 }

@@ -9,6 +9,7 @@ import '../../platform/notifications/notification_service.dart';
 import '../../ui/spacing.dart';
 import '../../utils/ymd_utils.dart';
 import '../auth/apple_sign_in.dart';
+import '../score/share_results_tile.dart';
 import '../today/controllers/today_tasks_controller.dart';
 import '../today/today_models.dart';
 import 'onboarding_store.dart';
@@ -569,10 +570,11 @@ class _FriendsStep extends ConsumerWidget {
             style: muted,
           ),
           Gap.h16,
-          Text(
-            'If a day ends with an open Must-Win, all your friends get an '
-            'alert that you lost the day. You can turn this off in Settings.',
-            style: muted,
+          const ShareResultsTile(
+            key: Key('friends_step_share_switch'),
+            subtitle: 'Off by default. If you turn it on, friends get an '
+                'alert when a day ends with an open Must-Win. You can change '
+                'this in Settings.',
           ),
           Gap.h16,
           Text(

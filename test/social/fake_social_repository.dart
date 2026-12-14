@@ -291,7 +291,8 @@ class FakeSocialRepository implements SocialRepository {
     this.timezone = timezone;
   }
 
-  bool share = true;
+  // The server default: sharing is opt-in.
+  bool share = false;
 
   @override
   Future<bool> shareDayResults() async {

@@ -307,7 +307,7 @@ class _SoloRow extends StatelessWidget {
               Gap.w12,
               Expanded(
                 child: Text(
-                  'Going solo — nobody will know if you quit.',
+                  'Just you today. That counts.',
                   style: theme.textTheme.bodyMedium,
                 ),
               ),
@@ -463,7 +463,7 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'You have no friends yet. Add a friend to build a crew.',
+              'It’s just you for now, and that counts. Add a friend any time to build a crew.',
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),

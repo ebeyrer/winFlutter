@@ -54,17 +54,16 @@ class _ShameDelaySheetState extends State<ShameDelaySheet> {
     final custom = widget.messages;
     if (custom != null && custom.isNotEmpty) return custom;
     return const [
-        "You're really doing this?",
-        'Quitting already? Classic.',
-        'This is the part where you prove you meant it.',
-        'You held the button. Now sit with it.',
-        'The phone wins when you rush.',
-        'Don’t negotiate with your impulse.',
-        'Future you is going to remember this.',
-        'You wanted discipline. This is it.',
-        'If it was easy, you would already have it.',
-        'Stay uncomfortable for a moment.',
-        'We both know what you’re trying to do.',
+        'Take a breath before you decide.',
+        'Is this the impulse, or a real reason?',
+        'You set this up for a reason. It still counts.',
+        'It’s okay to stop. Wait out the timer first.',
+        'The urge usually passes in a minute.',
+        'Notice what pulled you away.',
+        'You can still choose to stay.',
+        'Short pause, then it’s your call.',
+        'Stopping isn’t failing. Rushing is the trap.',
+        'Stay with it a little longer, if you can.',
       ];
   }
 

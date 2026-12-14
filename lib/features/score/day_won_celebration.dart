@@ -58,9 +58,8 @@ class _DayWonDialog extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final day = YearGrid.dayOfYear(date);
-    final total = YearGrid.daysInYear(date.year);
     final streakLine = streak > 1
-        ? '$streak W days in a row.'
+        ? 'That’s a $streak-day streak.'
         : 'Day one of a new streak.';
 
     return Center(
@@ -104,7 +103,7 @@ class _DayWonDialog extends StatelessWidget {
                 ),
                 Gap.h8,
                 Text(
-                  '$streakLine ${total - day} days left to win this year.',
+                  '$streakLine Every W counts.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: cs.onSurfaceVariant,
                   ),

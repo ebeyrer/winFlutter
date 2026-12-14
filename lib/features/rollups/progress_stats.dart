@@ -57,22 +57,33 @@ class ProgressStats {
   }
 }
 
-/// Returns the longest run of W days in a row in [results].
+/// Returns the longest run of W days in [results] with no L between them.
+///
+/// A day with no result (no plan, or away) is neutral, up to
+/// [kMaxStreakGapDays] such days in a row. A longer gap ends the run, like an
+/// L. Same rule as [currentStreak]. An old run stays the best.
 int bestStreak(Map<DateTime, bool> results) {
-  final wins = [
-    for (final e in results.entries)
-      if (e.value) _dateOnly(e.key),
-  ]..sort();
+  final days = results.keys.map(_dateOnly).toSet().toList()..sort();
+  final byDate = {for (final e in results.entries) _dateOnly(e.key): e.value};
   var best = 0;
   var run = 0;
   DateTime? prev;
-  for (final d in wins) {
-    if (prev != null && shiftCalendarDays(prev, 1) == d) {
-      run++;
-    } else {
-      run = 1;
+  for (final d in days) {
+    if (prev != null) {
+      var gap = 0;
+      for (var x = shiftCalendarDays(prev, 1);
+          x.isBefore(d) && !streakGapEnds(gap);
+          x = shiftCalendarDays(x, 1)) {
+        gap++;
+      }
+      if (streakGapEnds(gap)) run = 0;
     }
-    if (run > best) best = run;
+    if (byDate[d]!) {
+      run++;
+      if (run > best) best = run;
+    } else {
+      run = 0;
+    }
     prev = d;
   }
   return best;
