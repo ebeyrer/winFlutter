@@ -48,6 +48,13 @@ void main() {
       expect(find.bySemanticsLabel('Today: win'), findsOneWidget);
     });
 
+    testWidgets('a streak of 0 reads neutrally', (tester) async {
+      await _pump(tester, _summary(const DayTally(total: 1, done: 0), 0));
+      expect(find.text(kNoStreakText), findsOneWidget);
+      expect(find.text('0'), findsNothing);
+      expect(find.textContaining('lost'), findsNothing);
+    });
+
     testWidgets('no plan asks for a Must-Win', (tester) async {
       await _pump(tester, _summary(const DayTally(total: 0, done: 0), 0));
       expect(find.text('No Must-Wins yet.'), findsOneWidget);

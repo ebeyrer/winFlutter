@@ -109,6 +109,50 @@ void main() {
       expect(n, 1);
     });
 
+    test('a 7-day gap keeps the streak', () {
+      // W on day -8 and -9, then 7 days with no plan (-7..-1).
+      final n = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-8), true), _r(day(-9), true)],
+      );
+      expect(kMaxStreakGapDays, 7);
+      expect(n, 2);
+    });
+
+    test('an 8-day gap ends the streak quietly', () {
+      // W on day -9 and -10, then 8 days with no plan (-8..-1).
+      final settled = [_r(day(-9), true), _r(day(-10), true)];
+      expect(
+        currentStreak(today: today, todayTally: open, settled: settled),
+        0,
+      );
+      // A W today starts a new streak.
+      expect(
+        currentStreak(today: today, todayTally: won, settled: settled),
+        1,
+      );
+    });
+
+    test('a 7-day gap between two runs joins them', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-1), true), _r(day(-9), true), _r(day(-18), true)],
+      );
+      // -2..-8 is a 7-day gap (kept); -10..-17 is 8 days (ends).
+      expect(n, 2);
+    });
+
+    test('an L ends the streak right away, even after a short gap', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-1), true), _r(day(-2), false), _r(day(-3), true)],
+      );
+      expect(n, 1);
+    });
+
     test('no results gives 0, or 1 with a W today', () {
       expect(currentStreak(today: today, todayTally: open, settled: const []), 0);
       expect(currentStreak(today: today, todayTally: won, settled: const []), 1);
@@ -199,6 +243,20 @@ void main() {
         2,
       );
       expect(friendStreak([_r(day(-1), false)], today: today), 0);
+    });
+
+    test('a friend: a 7-day gap keeps the streak, 8 days ends it', () {
+      // Yesterday may be unsettled, so the gap counts from yesterday.
+      expect(friendStreak([_r(day(-9), true)], today: today), 1);
+      expect(friendStreak([_r(day(-10), true)], today: today), 0);
+      expect(
+        friendStreak([_r(day(-1), true), _r(day(-9), true)], today: today),
+        2,
+      );
+      expect(
+        friendStreak([_r(day(-1), true), _r(day(-10), true)], today: today),
+        1,
+      );
       expect(friendStreak(const [], today: today), 0);
     });
   });

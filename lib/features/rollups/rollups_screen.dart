@@ -74,9 +74,12 @@ class ProgressView extends StatelessWidget {
                 child: _StatTile(
                   label: 'Current streak',
                   value: '${stats.currentStreak}',
-                  detail: _days(stats.currentStreak),
-                  semanticsLabel:
-                      'Current streak: ${_days(stats.currentStreak, long: true)}',
+                  detail: stats.currentStreak == 0
+                      ? kNoStreakText
+                      : _days(stats.currentStreak),
+                  semanticsLabel: stats.currentStreak == 0
+                      ? 'Current streak: $kNoStreakText'
+                      : 'Current streak: ${_days(stats.currentStreak, long: true)}',
                 ),
               ),
               Gap.w12,
