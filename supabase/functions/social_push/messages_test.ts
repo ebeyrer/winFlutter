@@ -1,5 +1,12 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { buildMessage, formatUsd, REACTION_LABELS, type ReactionKey } from "./messages.ts";
+import {
+  buildMessage,
+  formatUsd,
+  joinNames,
+  ordinal,
+  REACTION_LABELS,
+  type ReactionKey,
+} from "./messages.ts";
 
 Deno.test("early exit with task", () => {
   assertEquals(
@@ -190,10 +197,73 @@ Deno.test("R14: early exit copy at each escalation level", () => {
     buildMessage({ ...base, escalationLevel: 3, hasPhoto: true }),
     "Evan quit focus 18 min early. 3rd quit this week. See the clown photo.",
   );
-  // Never more than level 3.
+  // Without a count, the level (max 3) is used.
   assertEquals(
     buildMessage({ ...base, escalationLevel: 7 }),
     "Evan quit focus 18 min early. 3rd quit this week.",
+  );
+  // The real count past the 3rd quit (the level stays 3).
+  assertEquals(
+    buildMessage({ ...base, escalationLevel: 3, quitCount: 4 }),
+    "Evan quit focus 18 min early. 4th quit this week.",
+  );
+  assertEquals(
+    buildMessage({ ...base, escalationLevel: 3, quitCount: 6 }),
+    "Evan quit focus 18 min early. 6th quit this week.",
+  );
+  assertEquals(
+    buildMessage({ ...base, escalationLevel: 1, quitCount: 1 }),
+    "Evan quit focus 18 min early.",
+  );
+});
+
+Deno.test("ordinal and joinNames", () => {
+  assertEquals([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101].map(ordinal), [
+    "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "101st",
+  ]);
+  assertEquals(joinNames(["Sam"]), "Sam");
+  assertEquals(joinNames(["Sam", "Marcus"]), "Sam and Marcus");
+  assertEquals(joinNames(["Sam", "Marcus", "Kim"]), "Sam, Marcus and Kim");
+  assertEquals(joinNames(["Sam", "Marcus", "Kim", "Lee"]), "Sam, Marcus and 2 others");
+});
+
+Deno.test("collapsed reactions name every reactor", () => {
+  assertEquals(
+    buildMessage({
+      type: "reaction",
+      actorName: "Marcus",
+      reactionKey: "try_again",
+      alertKind: "early_exit",
+      reactors: [
+        { name: "Ex", reactionKey: "clown" },
+        { name: "Marcus", reactionKey: "try_again" },
+      ],
+    }),
+    "Ex and Marcus reacted to your quit: Clown, Try again",
+  );
+  // Same reaction twice: one label.
+  assertEquals(
+    buildMessage({
+      type: "reaction",
+      actorName: "Kim",
+      reactionKey: "skull",
+      alertKind: "lost_day",
+      reactors: [
+        { name: "Sam", reactionKey: "skull" },
+        { name: "Kim", reactionKey: "skull" },
+      ],
+    }),
+    "Sam and Kim reacted to your lost day: Skull",
+  );
+  // One reactor: the single copy.
+  assertEquals(
+    buildMessage({
+      type: "reaction",
+      actorName: "Sam",
+      reactionKey: "clown",
+      reactors: [{ name: "Sam", reactionKey: "clown" }],
+    }),
+    "Sam reacted to your quit: Clown",
   );
 });
 

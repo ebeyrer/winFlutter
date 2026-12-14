@@ -8,6 +8,8 @@ import {
   holdDecision,
   inQuietHours,
   quietHoursEnd,
+  rateReleaseAt,
+  reactionCollapseId,
   interruptionLevelFor,
   isRequestType,
   minutesBetween,
@@ -122,12 +124,41 @@ Deno.test("activeFocusEnds keeps the latest future end of each user", () => {
 
 Deno.test("R14: one pair rule; reactions add the per-alert rule first", () => {
   assertEquals(rateRules({ type: "quit_alert", actorId: "o", recipientId: "r", alertId: "al" }), [
-    { key: "social_push:pair:o:r", windowSeconds: 3600, max: 6 },
+    { key: "social_push:pair:o:r", windowSeconds: 3600, max: 6, onLimit: "hold" },
   ]);
+  // Over the per-alert limit a reaction still goes, silently (collapsed).
   assertEquals(rateRules({ type: "reaction", actorId: "x", recipientId: "o", alertId: "al" }), [
-    { key: "social_push:reaction:al", windowSeconds: 600, max: 1 },
-    { key: "social_push:pair:x:o", windowSeconds: 3600, max: 6 },
+    { key: "social_push:reaction:al", windowSeconds: 600, max: 1, onLimit: "passive" },
+    { key: "social_push:pair:x:o", windowSeconds: 3600, max: 6, onLimit: "hold" },
   ]);
+});
+
+Deno.test("R14: over the cap a push is held, only time-critical types drop", () => {
+  for (const t of PUSH_TYPES) {
+    const rules = rateRules({ type: t, actorId: "o", recipientId: "r", alertId: "al" });
+    const pair = rules.find((r) => r.key.startsWith("social_push:pair:"));
+    if (t === "exit_closed") {
+      assertEquals(pair, undefined);
+      continue;
+    }
+    const expected = t === "crew_started" || t === "exit_request" || t === "exit_response"
+      ? "drop"
+      : "hold";
+    assertEquals(pair?.onLimit, expected, t);
+  }
+  const now = new Date("2026-12-14T10:20:00Z");
+  assertEquals(rateReleaseAt(now, 2400).toISOString(), "2026-12-14T11:00:05.000Z");
+  // No retry time: wait one full window.
+  assertEquals(rateReleaseAt(now, null).toISOString(), "2026-12-14T11:20:05.000Z");
+});
+
+Deno.test("reactions to one alert share a collapse id", () => {
+  const now = new Date("2026-12-13T10:00:00Z");
+  assertEquals(
+    apnsHeaderOptions({ type: "reaction", alertId: "al", now }),
+    { collapseId: reactionCollapseId("al") },
+  );
+  assertEquals(reactionCollapseId("al"), "reactions.al");
 });
 
 Deno.test("R14: exit_closed has no rate rule", () => {
@@ -227,7 +258,10 @@ Deno.test("minutes helpers", () => {
   assertEquals(minutesBetween("2026-12-13T10:00:00Z", "2026-12-13T10:49:40Z"), 50);
   assertEquals(minutesBetween("2026-12-13T10:00:00Z", "2026-12-13T09:00:00Z"), 0);
   assertEquals(minutesBetween("x", "2026-12-13T09:00:00Z"), 0);
+  // Rounded down, so the push matches the exit screen that the tap opens.
   const now = new Date("2026-12-13T10:00:00Z");
-  assertEquals(minutesLeft(now, "2026-12-13T10:12:01Z"), 13);
+  assertEquals(minutesLeft(now, "2026-12-13T10:12:01Z"), 12);
+  assertEquals(minutesLeft(now, "2026-12-13T10:23:59Z"), 23);
+  assertEquals(minutesLeft(now, "2026-12-13T10:00:30Z"), 1);
   assertEquals(minutesLeft(now, "2026-12-13T09:00:00Z"), 0);
 });

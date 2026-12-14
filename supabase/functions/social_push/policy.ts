@@ -79,9 +79,15 @@ export function exitCollapseId(requestId: string): string {
   return `exit.${requestId}`;
 }
 
+/// The collapse id of the reaction push of one alert.
+export function reactionCollapseId(alertId: string): string {
+  return `reactions.${alertId}`;
+}
+
 export function apnsHeaderOptions(args: {
   type: PushType;
   requestId?: string | null;
+  alertId?: string | null;
   /// exit_request: the expires_at of the request.
   expiresAt?: string | null;
   now: Date;
@@ -89,6 +95,9 @@ export function apnsHeaderOptions(args: {
   const out: ApnsHeaderOptions = {};
   if ((args.type === "exit_request" || args.type === "exit_closed") && args.requestId) {
     out.collapseId = exitCollapseId(args.requestId);
+  }
+  if (args.type === "reaction" && args.alertId) {
+    out.collapseId = reactionCollapseId(args.alertId);
   }
   if (args.type === "exit_request" && args.expiresAt) {
     const t = Date.parse(args.expiresAt);
@@ -248,18 +257,50 @@ export function deliveryDecision(args: {
 // R14: rate caps (public.rate_limit_check)
 // ---------------------------------------------------------------------------
 
-export type RateRule = { key: string; windowSeconds: number; max: number };
+/// What happens to a push when a rule is over its limit:
+/// - "hold": a push_outbox row, released when the window resets. The push
+///   is never lost (lost_day, escalations, reactions...).
+/// - "passive": the push still goes, silently (interruption level passive).
+///   Used for the reaction collapse: later reactions update the same push.
+/// - "drop": the push is useless later (time-critical).
+export type OnLimit = "hold" | "passive" | "drop";
+
+export type RateRule = { key: string; windowSeconds: number; max: number; onLimit: OnLimit };
+
+/// Time-critical types: held for an hour they would be stale. crew_started
+/// is over by then; an exit request expires within its window (planFor would
+/// skip it anyway) and the owner waits for the exit answer in the session.
+const DROP_WHEN_RATE_LIMITED: ReadonlySet<PushType> = new Set([
+  "crew_started",
+  "exit_request",
+  "exit_response",
+]);
+
+export function onPairLimit(type: PushType): OnLimit {
+  return DROP_WHEN_RATE_LIMITED.has(type) ? "drop" : "hold";
+}
+
+/// The release time of a push that a rule held: when the window resets
+/// (rate_limit_check's retry_after_seconds), plus a small margin.
+export function rateReleaseAt(now: Date, retryAfterSeconds: number | null | undefined): Date {
+  const wait = typeof retryAfterSeconds === "number" && retryAfterSeconds > 0
+    ? retryAfterSeconds
+    : PAIR_WINDOW_SECONDS;
+  return new Date(now.getTime() + (wait + 5) * 1000);
+}
 
 /// At most 6 social pushes for each actor and recipient in each hour.
 export const PAIR_WINDOW_SECONDS = 3600;
 export const PAIR_MAX = 6;
 
-/// Reactions to one alert collapse into one push for each 10 minutes.
+/// Reactions to one alert collapse into one push (apns-collapse-id
+/// "reactions.<alert_id>"). The first reaction in each 10 minutes makes a
+/// sound; later ones update the same push silently. No reaction is dropped.
 export const REACTION_WINDOW_SECONDS = 600;
 export const REACTION_MAX = 1;
 
-/// The rate rules of one push to one recipient. The reaction rule comes
-/// first: a collapsed reaction does not use the pair budget.
+/// The rate rules of one push to one recipient, in order. The reaction rule
+/// comes first. Its limit only makes the update silent.
 /// Note: rate_limit_check uses fixed windows (epoch / window), not sliding
 /// windows.
 export function rateRules(args: {
@@ -276,12 +317,14 @@ export function rateRules(args: {
       key: `social_push:reaction:${args.alertId}`,
       windowSeconds: REACTION_WINDOW_SECONDS,
       max: REACTION_MAX,
+      onLimit: "passive",
     });
   }
   rules.push({
     key: `social_push:pair:${args.actorId}:${args.recipientId}`,
     windowSeconds: PAIR_WINDOW_SECONDS,
     max: PAIR_MAX,
+    onLimit: onPairLimit(args.type),
   });
   return rules;
 }
@@ -294,9 +337,16 @@ export function minutesBetween(from: string | Date, to: string | Date): number {
   return Math.max(0, Math.round((b - a) / 60000));
 }
 
-/// Minutes left until `to`, rounded up, min 0 (the same rule as minutes_left).
+/// Minutes left until `to` for push text. Rounded down, min 1 while time is
+/// left, 0 after.
+/// Why down: the app (minutesLeftUntil) rounds up, but it counts from the
+/// time the screen opens, after the push. A push that rounds up shows one
+/// minute more than the screen that the tap opens (24 vs 23). Rounded down,
+/// the push matches the screen for the first minute after it arrives.
 export function minutesLeft(now: Date, to: string): number {
   const b = Date.parse(to);
   if (Number.isNaN(b)) return 0;
-  return Math.max(0, Math.ceil((b - now.getTime()) / 60000));
+  const ms = b - now.getTime();
+  if (ms <= 0) return 0;
+  return Math.max(1, Math.floor(ms / 60000));
 }

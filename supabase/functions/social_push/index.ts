@@ -30,8 +30,14 @@
 ///   passive, no actions) replaces it on the lock screen.
 /// - Pushes are text only. No clown photo goes into a push (R18: the photo
 ///   expires after 24 hours; the app shows it while it is valid).
-/// - R14: at most 6 pushes for each actor and recipient in each hour, and one
-///   reaction push for each alert in each 10 minutes (public.rate_limit_check).
+/// - R14: at most 6 pushes for each actor and recipient in each hour
+///   (public.rate_limit_check). Over the cap a push is held in push_outbox
+///   until the window resets; only time-critical types (crew_started,
+///   exit_request, exit_response) are dropped.
+/// - Reactions collapse per alert: one push with apns-collapse-id
+///   "reactions.<alert_id>" that names every reactor ("Sam and Marcus
+///   reacted..."). The first in each 10 minutes makes a sound, later ones
+///   update it silently.
 /// - R1: the device row environment wins. Else APNS_USE_SANDBOX (default
 ///   false = production). On BadDeviceToken the push tries the other host
 ///   once and stores the environment that works.
@@ -52,6 +58,12 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { parseUseSandbox, sendWithFallback } from "../_shared/apns.ts";
 import { makeApnsJwt, postApns } from "../_shared/apns_client.ts";
 import { type AlertKind, buildMessage, REACTION_LABELS, type ReactionKey } from "./messages.ts";
+
+/// The rate decision of one push to one recipient (R14).
+type RateOutcome =
+  | { kind: "send"; passive: boolean }
+  | { kind: "hold"; releaseAt: Date }
+  | { kind: "drop" };
 import { buildApnsPayload, type PayloadIds, threadIdFor } from "./payload.ts";
 import {
   activeFocusEnds,
@@ -64,6 +76,7 @@ import {
   minutesBetween,
   minutesLeft,
   type PushType,
+  rateReleaseAt,
   rateRules,
 } from "./policy.ts";
 import {
@@ -202,6 +215,29 @@ async function alertRecipients(
   );
 }
 
+/// R14 copy: the real number of early exits of the owner in the 7 days up to
+/// the alert, this one included. escalation_level stops at 3 (it picks the
+/// recipients); the copy says "4th", "5th"... The count follows the rule of
+/// end_crew_session (crew_sessions ended as early_exit in the last 7 days).
+/// On a failed query, the level is used.
+// deno-lint-ignore no-explicit-any
+async function quitCountOf(db: Db, alert: any): Promise<number | undefined> {
+  const level = typeof alert.escalation_level === "number" ? alert.escalation_level : 1;
+  if (level < 3) return level;
+  const at = Date.parse(alert.created_at);
+  if (Number.isNaN(at)) return undefined;
+  const { count, error } = await db
+    .from("crew_sessions")
+    .select("session_id", { count: "exact", head: true })
+    .eq("owner_id", alert.owner_id)
+    .eq("end_reason", "early_exit")
+    .neq("session_id", alert.session_id)
+    .gt("ended_at", new Date(at - 7 * 24 * 3600 * 1000).toISOString())
+    .lte("ended_at", new Date(at + 60 * 1000).toISOString());
+  if (error || typeof count !== "number") return undefined;
+  return Math.max(level, count + 1);
+}
+
 /// Returns a plan, or null when the source row does not exist (or no longer
 /// needs a push).
 async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<Plan | null> {
@@ -278,7 +314,7 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
         .from("quit_alerts")
         .select(
           "id, session_id, owner_id, kind, minutes_left, minutes_in, task_title, " +
-            "must_wins_total, must_wins_done, photo_path, escalation_level",
+            "must_wins_total, must_wins_done, photo_path, escalation_level, created_at",
         )
         .eq("id", id)
         .maybeSingle();
@@ -292,6 +328,9 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
       }
       const blocks = await blocksOf(db, alert.owner_id);
       const name = await actorName(db, alert.owner_id);
+      const quitCount = alert.kind === "early_exit"
+        ? await quitCountOf(db, alert)
+        : undefined;
       const recipientIds = await alertRecipients(db, alert, blocks);
       if (recipientIds.length === 0) {
         return plan({
@@ -313,6 +352,7 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
           taskTitle: alert.task_title,
           hasPhoto: photoPath !== null,
           escalationLevel: alert.escalation_level,
+          quitCount,
           mustWinsDone: alert.must_wins_done ?? 0,
           mustWinsTotal: alert.must_wins_total ?? 0,
         });
@@ -330,13 +370,6 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
     case "reaction": {
       const [alertId, reactorId] = id.split(":");
       if (!alertId || !reactorId) return null;
-      const { data: reaction } = await db
-        .from("reactions")
-        .select("reaction_key")
-        .eq("alert_id", alertId)
-        .eq("reactor_id", reactorId)
-        .maybeSingle();
-      if (!reaction || !(reaction.reaction_key in REACTION_LABELS)) return null;
       const { data: alert } = await db
         .from("quit_alerts")
         .select("id, owner_id, kind")
@@ -344,18 +377,40 @@ async function planFor(db: Db, type: PushType, id: string, now: Date): Promise<P
         .maybeSingle();
       if (!alert) return null;
       // A block in either direction between the reactor and the owner stops the push.
+      const ownerBlocks = await blocksOf(db, alert.owner_id);
+      const recipientIds = withoutBlocked([alert.owner_id], reactorId, ownerBlocks);
+      // All reactions to the alert, oldest first: the push collapses them into
+      // one ("Sam and Marcus reacted..."). Reactors blocked with the owner are
+      // left out.
+      const { data: rows } = await db
+        .from("reactions")
+        .select("reactor_id, reaction_key, created_at")
+        .eq("alert_id", alertId)
+        .order("created_at", { ascending: true });
+      const reactions = ((rows ?? []) as Array<{ reactor_id: string; reaction_key: string }>)
+        .filter((r) => r.reaction_key in REACTION_LABELS)
+        .filter((r) => withoutBlocked([r.reactor_id], alert.owner_id, ownerBlocks).length === 1);
+      const trigger = reactions.find((r) => r.reactor_id === reactorId);
+      if (!trigger) return null;
+      const reactors = await Promise.all(
+        reactions.map(async (r) => ({
+          name: await actorName(db, r.reactor_id),
+          reactionKey: r.reaction_key as ReactionKey,
+        })),
+      );
       return plan({
         type,
         actorId: reactorId,
-        recipientIds: withoutBlocked([alert.owner_id], reactorId, await blocksOf(db, reactorId)),
+        recipientIds,
         message: buildMessage({
           type,
           actorName: await actorName(db, reactorId),
-          reactionKey: reaction.reaction_key as ReactionKey,
+          reactionKey: trigger.reaction_key as ReactionKey,
           alertKind: alert.kind,
+          reactors,
         }),
         route: `/social/alerts/${alert.id}`,
-        threadId: threadIdFor(reactorId),
+        threadId: `social.reactions.${alert.id}`,
         ids: { alertId: alert.id },
       });
     }
@@ -512,9 +567,10 @@ async function focusEndsOf(db: Db, userIds: string[], now: Date): Promise<Map<st
   return activeFocusEnds(rows, now);
 }
 
-/// R14: true if every rate rule allows one more push. A failed check allows
-/// the push (fail open) and logs it.
-async function rateAllows(db: Db, p: Plan, recipientId: string): Promise<boolean> {
+/// R14: checks each rate rule in order. A failed check allows the push
+/// (fail open) and logs it.
+async function rateOutcome(db: Db, p: Plan, recipientId: string): Promise<RateOutcome> {
+  let passive = false;
   for (
     const rule of rateRules({
       type: p.type,
@@ -533,14 +589,25 @@ async function rateAllows(db: Db, p: Plan, recipientId: string): Promise<boolean
       continue;
     }
     const row = Array.isArray(data) ? data[0] : data;
-    if (row && row.ok === false) return false;
+    if (!row || row.ok !== false) continue;
+    if (rule.onLimit === "passive") {
+      passive = true;
+      continue;
+    }
+    if (rule.onLimit === "drop") return { kind: "drop" };
+    return { kind: "hold", releaseAt: rateReleaseAt(new Date(), row.retry_after_seconds) };
   }
-  return true;
+  return { kind: "send", passive };
 }
 
 /// Sends the push to the devices of the recipients. Returns the number of
 /// devices that APNs accepted.
-async function sendToDevices(db: Db, p: Plan, recipientIds: string[]): Promise<number> {
+async function sendToDevices(
+  db: Db,
+  p: Plan,
+  recipientIds: string[],
+  passive = false,
+): Promise<number> {
   if (recipientIds.length === 0) return 0;
 
   const teamId = getEnv("APNS_TEAM_ID");
@@ -586,12 +653,13 @@ async function sendToDevices(db: Db, p: Plan, recipientIds: string[]): Promise<n
     route: p.route,
     threadId: p.threadId,
     category: categoryFor(p.type),
-    interruptionLevel: interruptionLevelFor(p.type, p.exitKind),
+    interruptionLevel: passive ? "passive" : interruptionLevelFor(p.type, p.exitKind),
     ids: p.ids,
   });
   const headers = apnsHeaderOptions({
     type: p.type,
     requestId: p.ids.requestId,
+    alertId: p.ids.alertId,
     expiresAt: p.expiresAt,
     now: new Date(),
   });
@@ -610,7 +678,7 @@ async function sendToDevices(db: Db, p: Plan, recipientIds: string[]): Promise<n
             topic,
             pushType: "alert",
             // A passive push needs no immediate wake.
-            priority: p.type === "exit_closed" ? "5" : "10",
+            priority: p.type === "exit_closed" || passive ? "5" : "10",
             payload,
             expiration: headers.expiration,
             collapseId: headers.collapseId,
@@ -675,6 +743,27 @@ async function deliver(
     timeZonesOf(db, recipientIds),
   ]);
   const sendNow: string[] = [];
+  const sendPassive: string[] = [];
+
+  /// Writes (or moves) the push_outbox row of a held push.
+  const hold = async (recipientId: string, releaseAt: Date) => {
+    const release = releaseAt.toISOString();
+    if (outbox) {
+      await db
+        .from("push_outbox")
+        .update({ release_after: release, claimed_at: null })
+        .eq("id", outbox.id);
+    } else {
+      const { error } = await db.from("push_outbox").insert({
+        recipient_id: recipientId,
+        push_type: p.type,
+        ref_id: p.refId,
+        release_after: release,
+      });
+      if (error) console.warn(`social_push: outbox insert failed: ${error.message}`);
+    }
+    result.held++;
+  };
 
   for (const recipientId of recipientIds) {
     const decision = deliveryDecision({
@@ -688,33 +777,26 @@ async function deliver(
       continue;
     }
     if (decision.kind === "hold") {
-      const release = decision.releaseAt.toISOString();
-      if (outbox) {
-        // The recipient focuses again, or it is quiet hours. Wait.
-        await db
-          .from("push_outbox")
-          .update({ release_after: release, claimed_at: null })
-          .eq("id", outbox.id);
-      } else {
-        const { error } = await db.from("push_outbox").insert({
-          recipient_id: recipientId,
-          push_type: p.type,
-          ref_id: p.refId,
-          release_after: release,
-        });
-        if (error) console.warn(`social_push: outbox insert failed: ${error.message}`);
-      }
-      result.held++;
+      // The recipient focuses, or it is quiet hours. Wait.
+      await hold(recipientId, decision.releaseAt);
       continue;
     }
-    if (!(await rateAllows(db, p, recipientId))) {
+    const rate = await rateOutcome(db, p, recipientId);
+    if (rate.kind === "drop") {
       result.limited++;
       continue;
     }
-    sendNow.push(recipientId);
+    if (rate.kind === "hold") {
+      // Over the R14 cap: send when the window resets, never lose it.
+      result.limited++;
+      await hold(recipientId, rate.releaseAt);
+      continue;
+    }
+    (rate.passive ? sendPassive : sendNow).push(recipientId);
   }
 
-  result.sent = await sendToDevices(db, p, sendNow);
+  result.sent = (await sendToDevices(db, p, sendNow)) +
+    (await sendToDevices(db, p, sendPassive, true));
 
   if (outbox && result.held === 0) {
     await db.from("push_outbox").update({ sent_at: new Date().toISOString() }).eq("id", outbox.id);

@@ -40,6 +40,9 @@ export type MessageInput =
     hasPhoto?: boolean;
     /// early_exit only: R14 escalation level (1 to 3).
     escalationLevel?: number;
+    /// early_exit only: the real number of quits in the last 7 days, this
+    /// one included (not capped). Wins over the level in the copy.
+    quitCount?: number;
     /// lost_day only.
     mustWinsDone?: number;
     mustWinsTotal?: number;
@@ -51,6 +54,9 @@ export type MessageInput =
     reactionKey: ReactionKey;
     /// The kind of the alert that got the reaction.
     alertKind?: AlertKind;
+    /// All reactions to the alert, oldest first (the collapsed push). With
+    /// two or more reactors the copy names them all.
+    reactors?: Array<{ name: string; reactionKey: ReactionKey }>;
   }
   | {
     type: "exit_request";
@@ -77,11 +83,41 @@ function taskSuffix(taskTitle?: string | null): string {
   return task.length > 0 ? ` Task: ${task}.` : "";
 }
 
-/// R14 copy: level 2 and 3 name the count of quits this week.
-export function escalationSuffix(level: number | null | undefined): string {
-  if (level === 2) return " 2nd quit this week.";
-  if (level !== undefined && level !== null && level >= 3) return " 3rd quit this week.";
-  return "";
+/// "1st", "2nd", "3rd", "4th", "11th", "21st"...
+export function ordinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+/// R14 copy: from the 2nd quit, name the count of quits this week.
+/// quitCount is the real count (4th, 5th...). Without it, the level (max 3)
+/// is used.
+export function escalationSuffix(
+  level: number | null | undefined,
+  quitCount?: number | null,
+): string {
+  const n = typeof quitCount === "number" && quitCount >= 1
+    ? Math.floor(quitCount)
+    : Math.min(3, level ?? 1);
+  return n >= 2 ? ` ${ordinal(n)} quit this week.` : "";
+}
+
+/// "Sam", "Sam and Alex", "Sam, Alex and Kim", "Sam, Alex and 2 others".
+export function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} others`;
 }
 
 /// 1000 -> "$10", 1050 -> "$10.50".
@@ -109,10 +145,15 @@ export function buildMessage(input: MessageInput): string {
     case "reaction": {
       const label = REACTION_LABELS[input.reactionKey];
       if (!label) throw new Error("unknown_reaction_key");
-      if (input.alertKind === "lost_day") {
-        return `${name} reacted to your lost day: ${label}`;
+      const what = input.alertKind === "lost_day" ? "your lost day" : "your quit";
+      const reactors = input.reactors ?? [];
+      const names = [...new Set(reactors.map((r) => r.name))];
+      if (names.length >= 2) {
+        const labels = [...new Set(reactors.map((r) => REACTION_LABELS[r.reactionKey]))]
+          .filter((l) => typeof l === "string");
+        return `${joinNames(names)} reacted to ${what}: ${labels.join(", ")}`;
       }
-      return `${name} reacted to your quit: ${label}`;
+      return `${name} reacted to ${what}: ${label}`;
     }
     case "exit_request": {
       // The free-text reason of an emergency is private. It never goes on
@@ -140,7 +181,9 @@ export function buildMessage(input: MessageInput): string {
       const n = input.minutes ?? 0;
       if (input.kind === "early_exit") {
         const photo = input.hasPhoto ? " See the clown photo." : "";
-        return `${name} quit focus ${n} min early.${escalationSuffix(input.escalationLevel)}${
+        return `${name} quit focus ${n} min early.${
+          escalationSuffix(input.escalationLevel, input.quitCount)
+        }${
           taskSuffix(input.taskTitle)
         }${photo}`;
       }
