@@ -38,6 +38,7 @@ import '../ui/nav_shell.dart';
 import '../ui/responsive.dart';
 import 'admin.dart';
 import 'auth.dart';
+import 'auth_link_notice.dart';
 
 String? _safeRelativeLocationFromNextParam(String? nextParam) {
   if (nextParam == null || nextParam.trim().isEmpty) return null;
@@ -72,6 +73,8 @@ final _routerRefreshNotifierProvider = Provider<_RouterRefreshNotifier>((ref) {
   ref.listen(authStateProvider, (_, __) => notifier.refresh());
   // Finishing the onboarding must release the onboarding redirect.
   ref.listen(onboardingVersionProvider, (_, __) => notifier.refresh());
+  // A notice from an email link opens sign-in.
+  ref.listen(authLinkNoticeProvider, (_, __) => notifier.refresh());
   ref.onDispose(notifier.dispose);
   return notifier;
 });
@@ -106,6 +109,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         // Allow the recovery route to show a helpful "invalid/expired link"
         // state even if a session couldn't be established.
         if (goingToPasswordRecovery) return null;
+        // After an email link that did not sign the user in (for example a
+        // confirmation link opened in another browser), open sign-in with
+        // the message.
+        if (ref.read(authLinkNoticeProvider) != null &&
+            state.matchedLocation != '/auth') {
+          return '/auth?mode=signin';
+        }
         if (goingToAuth) return null;
         final location = state.uri.toString();
         if (location == '/today' || location == '/') return '/welcome';

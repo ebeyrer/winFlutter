@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'auth_link_notice.dart';
 import 'env.dart';
 import 'supabase.dart';
 import '../platform/notifications/notification_service.dart';
@@ -27,9 +28,28 @@ import '../features/account/sign_out_service.dart';
 Future<void> bootstrap(ProviderContainer container) async {
   // Read env and initialize services eagerly so routing/auth has what it needs.
   final env = container.read(envProvider);
+  // Read the launch URL before the SDK consumes an auth code in it.
+  final launchUri = kIsWeb ? Uri.base : null;
   await _guard('supabase init', () {
     return container.read(supabaseProvider.notifier).initIfConfigured(env);
   });
+
+  // An email link opened in another browser confirms the account, but the
+  // code exchange fails there (no PKCE verifier), so no session starts. Tell
+  // the user, and open sign-in.
+  if (launchUri != null && container.read(supabaseProvider).isInitialized) {
+    await _guard('auth link notice', () async {
+      final notice = authLinkNoticeFromUri(
+        launchUri,
+        hasSession: container.read(supabaseProvider).client!.auth
+                .currentSession !=
+            null,
+      );
+      if (notice != null) {
+        container.read(authLinkNoticeProvider.notifier).state = notice;
+      }
+    });
+  }
 
   // The shipped database has every task column. Use the full schema at once,
   // so a cold start sends no schema queries. Debug builds still probe the
