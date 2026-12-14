@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../ui/components/legal_links.dart';
 import '../../ui/components/pinned_action_bar.dart';
 import '../../ui/spacing.dart';
 import '../auth/apple_sign_in_button.dart';
@@ -56,6 +57,7 @@ class WelcomeScreen extends StatelessWidget {
                   onPressed: () => context.push(authPath('signup')),
                   child: const Text('Create account'),
                 ),
+                const LegalLinks(),
               ],
             ),
           ),

@@ -41,16 +41,37 @@ String socialErrorMessage(
 
 /// A bottom sheet with a profile and the actions for it.
 class UserProfileSheet extends ConsumerWidget {
-  const UserProfileSheet({super.key, required this.profile});
+  const UserProfileSheet({
+    super.key,
+    required this.profile,
+    this.alertId,
+    this.photoPath,
+  });
 
   final Profile profile;
 
-  static Future<void> show(BuildContext context, Profile profile) {
+  /// The alert that the sheet was opened from, if any. A report then names
+  /// this content (guideline 1.2), and the server keeps its photo for review.
+  final String? alertId;
+
+  /// The clown photo of [alertId], if it still exists.
+  final String? photoPath;
+
+  static Future<void> show(
+    BuildContext context,
+    Profile profile, {
+    String? alertId,
+    String? photoPath,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => UserProfileSheet(profile: profile),
+      builder: (_) => UserProfileSheet(
+        profile: profile,
+        alertId: alertId,
+        photoPath: photoPath,
+      ),
     );
   }
 
@@ -180,7 +201,12 @@ class UserProfileSheet extends ConsumerWidget {
     await _run(
       context,
       ref,
-      () => repo.report(profile.userId, reason),
+      () => repo.report(
+            profile.userId,
+            reason,
+            alertId: alertId,
+            photoPath: photoPath,
+          ),
       'Thanks. We got your report.',
     );
   }

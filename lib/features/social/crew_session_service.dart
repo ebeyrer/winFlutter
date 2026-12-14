@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
+import '../../app/errors.dart' show isObjectionableContentError;
 import '../../app/theme.dart' show sharedPreferencesProvider;
 import '../../data/social/social_models.dart';
 import '../../data/social/social_providers.dart';
@@ -230,7 +231,22 @@ class CrewSessionService {
       try {
         await start(choice);
       } catch (e) {
-        if (!_isMemberNotAllowed(e)) {
+        if (isObjectionableContentError(e) && choice.stake != null) {
+          // The content filter rejected the stake charity (guideline 1.2).
+          // Start the crew without the stake, so the crew still knows.
+          debugPrint('Crew stake rejected by the content filter.');
+          choice = CrewChoice(
+            memberIds: choice.memberIds,
+            hideTaskName: choice.hideTaskName,
+          );
+          await prefs.save(choice);
+          try {
+            await start(choice);
+          } catch (e) {
+            debugPrint('Crew session start failed: ${_describe(e)}');
+            return;
+          }
+        } else if (!_isMemberNotAllowed(e)) {
           if (_isServerRejection(e)) {
             // The server rejected the start and saved nothing.
             debugPrint('Crew session start failed: ${_describe(e)}');

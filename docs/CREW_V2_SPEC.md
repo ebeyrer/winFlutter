@@ -31,7 +31,7 @@ client and the iOS native code. Change it first if a contract must change.
 | R11 | Optional money stake: $5, $10, $20 or a custom amount (USD 1-100), a charity name and a referee (a crew member). On an early exit the server makes a pledge "owed". The owner marks it paid, the referee confirms or forgives. The app never moves money (honor system; App Store rules). |
 | R12 | Pushes to a user who is in an active focus session (crew or solo) are held until that session's planned end. Time-critical pushes (`crew_started`, `exit_request`) are dropped instead of held. |
 | R13 | "Start solo": when the crew is empty, the start card offers "Start solo" and "Add crew" (or "Invite a friend" with no friends). |
-| R14 | Capped escalation: `escalation_level` = number of early exits by the owner in the last 7 days, max 3. Level 1: crew, normal copy. Level 2: crew, copy says "2nd quit this week". Level 3: crew plus all accepted friends, copy says "3rd quit this week". Never more than level 3. Per recipient: at most 6 social pushes for each actor per hour; reactions to one alert collapse into one push per 10 minutes. |
+| R14 | Capped escalation: `escalation_level` = number of early exits by the owner in the last 7 days, max 3. Level 1: crew, normal copy. Level 2: crew, copy says "2nd quit this week". Level 3: crew plus all accepted friends, copy says "3rd quit this week". Never more than level 3; from the 4th quit the copy uses the real count ("4th quit this week") while the level stays 3. Per recipient: at most 6 social pushes for each actor per hour; over the cap a push waits in `push_outbox` until the hour resets (only `crew_started`, `exit_request` and `exit_response` are dropped). Reactions to one alert collapse into one push (`apns-collapse-id` `reactions.<alert_id>`) that names every reactor; the first in each 10 minutes makes a sound, later ones update it silently. |
 | R15 | A crash or a lost local session ends the crew session as `interrupted`. The first interruption in 7 days makes an `interrupted` alert (feed only, no push, no streak reset). A second interruption in 7 days counts as an early exit. |
 | R16 | Phone call: the owner can pause the crew session for a call (max 2 pauses, 10 min each). The planned end moves by the pause time. The end report carries the pause time that the device measured, and the server credits at most that much (a failed resume call or the 10 minute auto-resume must not turn an on-time end into an early exit). A failed resume call is retried (2 s, 10 s, 30 s). iOS auto-detects an active call (CXCallObserver) while the app runs and offers the pause. |
 | R17 | Emergency exit: the owner asks the crew to excuse them (optional reason). The first crew member who taps "Let go" approves it. The session ends as `approved_exit`: no alert, no streak reset, no stake. Max 3 approved emergency exits for each 30 days. The request expires after 5 minutes. The end counts as `approved_exit` only if it comes within 5 minutes after the newest approval (`exit_requests.approved_at`); a later end is an early exit. |
@@ -102,11 +102,26 @@ Body: `{ "type": <type>, "id": <ref> }`.
 | `exit_request` | exit_requests.id | crew members | `EXIT_REQUEST` | `/crew/exit/<id>` |
 | `exit_response` | `<request_id>:<member_id>` | owner | none | `/focus` |
 | `stake_owed` | stake_pledges.id | referee | none | `/crew` |
+| `exit_closed` | exit_requests.id | crew members | none | `/crew/exit/<id>` |
 | `outbox` | push_outbox.id | stored recipient | as stored | as stored |
 
 Payload adds: `aps.category` (when set), `aps.interruption-level`
-(`time-sensitive` for `exit_request`, else `active`), and top-level ids
-`alert_id`, `request_id`, `friendship_id` when they apply.
+(`time-sensitive` only for an emergency `exit_request`, `passive` for
+`exit_closed`, else `active`), and top-level ids `alert_id`, `request_id`,
+`friendship_id` when they apply. Pushes are text only: no clown photo or
+photo URL (the photo expires after 24 h; the app shows it while valid). The
+emergency reason never goes into push text.
+
+Exit requests: `apns-expiration` = `expires_at`, `apns-collapse-id` =
+`exit.<id>`. When the request stops being pending, a trigger sends
+`exit_closed` with the same collapse id, which replaces it on the lock screen.
+A lock screen answer that fails with `request_closed` posts a local notice
+("That exit request is already over. Your answer was not sent.").
+
+Quiet hours: 22:00 to 08:00 in the recipient's `day_settings.timezone`.
+`friend_request`, `friend_accepted`, `quit_alert`, `photo_added`, `reaction`
+and `stake_owed` are held in `push_outbox` until 08:00; `crew_started` is
+dropped. Exit pushes ignore quiet hours. No time zone: no quiet hours.
 
 R12 hold: before sending, the function checks each recipient. Active focus =
 an open `crew_sessions` row they own with `planned_end_at > now()`, or a

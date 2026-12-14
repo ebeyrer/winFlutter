@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../app/errors.dart'
+    show isObjectionableContentError, objectionableContentMessage;
 import '../../../data/social/social_models.dart';
 import '../../../ui/spacing.dart';
 
@@ -32,6 +34,7 @@ String crewExitErrorMessage(Object e) {
   if (has('rate_limited')) {
     return 'You just asked your crew. Try again in 2 minutes.';
   }
+  if (isObjectionableContentError(e)) return objectionableContentMessage(e);
   if (has('session_ended') || has('session_not_running')) {
     return 'This focus session is already over.';
   }

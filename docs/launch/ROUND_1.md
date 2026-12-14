@@ -63,7 +63,7 @@ Pitch page, Feature request (PRD) tile with a broken route, Projects (an interna
 ### Account and legal
 
 - Settings > Account > Delete account. The user types DELETE. The `delete_my_account()` function removes all user data (15 pgTAP tests).
-- Privacy policy and terms rows show in Settings > About when the URLs are set (`PRIVACY_POLICY_URL`, `TERMS_URL`).
+- Privacy policy and terms links show in Settings, on the welcome screen and on the sign-in screen. `PRIVACY_POLICY_URL` is required in release builds (else the app shows "can't start"); `TERMS_URL` defaults to Apple's standard EULA.
 - New `PrivacyInfo.xcprivacy`. The icons have no alpha channel. The NFC entitlement and the unused photo library read string are removed.
 
 ### Welcome, sign-in and onboarding

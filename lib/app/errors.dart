@@ -35,6 +35,32 @@ const Set<String> kUserFacingStateErrorMessages = {
   'Policy not found',
 };
 
+/// The server content filter (App Review guideline 1.2) rejected a text.
+/// The server raises `objectionable_content` with the field in `detail`.
+bool isObjectionableContentError(Object error) =>
+    error.toString().contains('objectionable_content');
+
+/// Friendly copy for an `objectionable_content` error, by field.
+String objectionableContentMessage(Object error) {
+  final text = error.toString();
+  if (text.contains('display_name')) {
+    return "Your name has words we don't allow. Change it, then try again.";
+  }
+  if (text.contains('username')) {
+    return "That username has words we don't allow. Pick another one.";
+  }
+  if (text.contains('stake_charity')) {
+    return "That charity name has words we don't allow. Use another name.";
+  }
+  if (text.contains('reason')) {
+    return "Your reason has words we don't allow. Use different words.";
+  }
+  return kObjectionableContentMessage;
+}
+
+const String kObjectionableContentMessage =
+    "That text has words we don't allow. Use different words.";
+
 /// Returns true if [error] looks like a network, socket or timeout failure.
 bool isNetworkError(Object error) {
   if (error is TimeoutException) return true;
@@ -109,6 +135,10 @@ String friendlyError(Object error, {bool? debug}) {
     final details = (error.details?.toString() ?? '').toLowerCase();
     final hint = (error.hint?.toString() ?? '').toLowerCase();
     final combined = '$msg $details $hint';
+
+    if (msg.contains('objectionable_content')) {
+      return objectionableContentMessage(error);
+    }
 
     // Feedback constraints (keep these aligned with supabase migrations).
     if (combined.contains('user_feedback_description_length')) {

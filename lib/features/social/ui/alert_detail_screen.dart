@@ -57,6 +57,7 @@ class AlertDetailScreen extends ConsumerWidget {
 
     Widget body;
     Profile? sender;
+    QuitAlert? reported;
     if (alertAsync.hasError || meAsync.hasError) {
       // F17: a failed load is not a missing alert.
       body = _Message(
@@ -75,7 +76,10 @@ class AlertDetailScreen extends ConsumerWidget {
       } else {
         final isOwner = meAsync.value?.userId == alert.owner.userId;
         body = _AlertBody(alert: alert, isOwner: isOwner);
-        if (!isOwner) sender = alert.owner;
+        if (!isOwner) {
+          sender = alert.owner;
+          reported = alert;
+        }
       }
     }
 
@@ -89,7 +93,12 @@ class AlertDetailScreen extends ConsumerWidget {
             IconButton(
               tooltip: 'Report or block',
               icon: const Icon(Icons.flag_outlined),
-              onPressed: () => UserProfileSheet.show(context, sender!),
+              onPressed: () => UserProfileSheet.show(
+                context,
+                sender!,
+                alertId: reported?.id,
+                photoPath: reported?.photoPath,
+              ),
             ),
         ],
       ),

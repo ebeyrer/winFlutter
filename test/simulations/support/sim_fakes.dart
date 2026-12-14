@@ -454,7 +454,19 @@ class SimSocialRepository implements SocialRepository {
   Future<void> unblock(String userId) async => _net('unblock');
 
   @override
-  Future<void> report(String userId, String reason) async => _net('report');
+  Future<void> report(
+    String userId,
+    String reason, {
+    String? alertId,
+    String? photoPath,
+  }) async =>
+      _net('report');
+
+  @override
+  Future<bool> isContentAllowed(String text) async {
+    _net('isContentAllowed');
+    return true;
+  }
 
   @override
   Future<List<Profile>> matchContacts(List<String> normalizedEmails) async {

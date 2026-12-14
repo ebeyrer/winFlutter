@@ -176,8 +176,26 @@ class FakeSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<void> report(String userId, String reason) async {
-    _enter('report:$userId:$reason');
+  Future<void> report(
+    String userId,
+    String reason, {
+    String? alertId,
+    String? photoPath,
+  }) async {
+    _enter(
+      alertId == null
+          ? 'report:$userId:$reason'
+          : 'report:$userId:$reason:$alertId:${photoPath ?? ''}',
+    );
+  }
+
+  /// Texts that [isContentAllowed] rejects (lowercase substrings).
+  final Set<String> blockedContent = {};
+
+  @override
+  Future<bool> isContentAllowed(String text) async {
+    final t = text.toLowerCase();
+    return !blockedContent.any(t.contains);
   }
 
   @override

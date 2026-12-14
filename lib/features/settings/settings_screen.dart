@@ -308,6 +308,7 @@ class SettingsScreen extends ConsumerWidget {
                 '/settings/feedback?entryPoint=${Uri.encodeComponent('settings')}',
               ),
             ),
+            // Release builds always have both links (Env.missingReleaseConfig).
             if (env.privacyPolicyUrl.isNotEmpty) ...[
               const Divider(),
               ListTile(
