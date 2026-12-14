@@ -640,8 +640,8 @@ select pg_temp.login_as('bbbbbbbb-0000-0000-0000-000000000000');
 select results_eq(
   $$select friend_id, username, current, best, broken_by from public.my_crew_streaks()$$,
   $$values ('aaaaaaaa-0000-0000-0000-000000000000'::uuid, 'alice'::text, 2, 2,
-            'aaaaaaaa-0000-0000-0000-000000000000'::uuid)$$,
-  'my_crew_streaks shows the streak of B with A'
+            null::uuid)$$,
+  'my_crew_streaks shows the streak of B with A (live: not broken)'
 );
 select pg_temp.login_as('dddddddd-0000-0000-0000-000000000000');
 select is((select count(*)::int from public.my_crew_streaks()), 0, 'D has no streak');

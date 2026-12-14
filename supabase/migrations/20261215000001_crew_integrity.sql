@@ -16,7 +16,8 @@
 --    completes.
 -- 4. Unfriend: remove_friend deletes the removed friend from the crew of
 --    each open session of both users. is_session_crew and the streak need
---    an accepted friendship.
+--    an accepted friendship, and so does crew_activity. A counted streak day
+--    clears broken_at and broken_by.
 -- 5. Exit requests (R8, R17): one request of each kind for each session in
 --    2 minutes (else rate_limited). A retry while the same kind is pending
 --    returns the pending request and sends no new push. An approved
@@ -77,6 +78,7 @@ revoke all on function public.crew_streak_eligible(public.crew_sessions) from pu
 -- - last_day = day - 1: one more day. last_day older (or null): the streak
 --   starts again at 1. last_day = day or later: no change.
 -- - A member that is no longer an accepted friend of the owner is skipped.
+-- - A counted day clears broken_at and broken_by (the streak is live again).
 create or replace function public.apply_crew_streaks(
   p_session_id text,
   p_owner uuid,
@@ -150,7 +152,10 @@ begin
             else 1
           end
         ),
-        last_day = excluded.last_day
+        last_day = excluded.last_day,
+        -- A live streak is not broken: clear the old break.
+        broken_at = null,
+        broken_by = null
     where public.crew_streaks.last_day is null
        or public.crew_streaks.last_day < excluded.last_day;
 end;
@@ -719,5 +724,62 @@ begin
   end if;
 
   return v_row;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- RPC: crew_activity (accepted friends only)
+-- ---------------------------------------------------------------------------
+
+-- Same as 20261213000001_crew_v2.sql. Change: the owner must be an accepted
+-- friend of the caller. remove_friend deletes the crew rows of open
+-- sessions; this also covers a friendship that ends in another way.
+create or replace function public.crew_activity()
+returns table (
+  session_id text,
+  owner_id uuid,
+  username text,
+  display_name text,
+  started_at timestamptz,
+  planned_end_at timestamptz,
+  task_title text,
+  paused boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_me uuid := auth.uid();
+begin
+  if v_me is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+
+  return query
+    select
+      s.session_id,
+      s.owner_id,
+      p.username::text,
+      p.display_name,
+      s.started_at,
+      s.planned_end_at,
+      s.task_title,
+      s.paused_at is not null
+    from public.crew_sessions s
+    join public.crew_members m on m.session_id = s.session_id and m.member_id = v_me
+    join public.profiles p on p.user_id = s.owner_id
+    where s.ended_at is null
+      and s.planned_end_at > now()
+      -- are_friends is security invoker. Here it runs as the function owner and sees all rows.
+      and public.are_friends(v_me, s.owner_id)
+      and not exists (
+        select 1
+        from public.blocks b
+        where (b.blocker_id = v_me and b.blocked_id = s.owner_id)
+           or (b.blocker_id = s.owner_id and b.blocked_id = v_me)
+      )
+    order by s.planned_end_at;
 end;
 $$;

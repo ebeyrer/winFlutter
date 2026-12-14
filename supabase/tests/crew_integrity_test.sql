@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(44);
+select plan(47);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -325,6 +325,13 @@ select is(
   false,
   'is_session_crew needs an accepted friendship'
 );
+select pg_temp.login_as('cccccccc-0000-0000-0000-000000000000');
+select is(
+  (select count(*)::int from public.crew_activity() where session_id = 'u1'),
+  0,
+  'crew_activity hides the open session of a former friend'
+);
+reset role;
 select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
 select lives_ok($$select public.request_exit('u1', 'emergency')$$, 'A asks the crew of u1');
 select pg_temp.login_as('cccccccc-0000-0000-0000-000000000000');
@@ -410,6 +417,26 @@ select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
 select is(public.end_crew_session('e2', 'approved_exit'), null, 'a recent approval is an approved exit');
 reset role;
 select is((select end_reason from public.crew_sessions where session_id = 'e2'), 'approved_exit', 'e2 ends as approved_exit');
+
+-- ---------------------------------------------------------------------------
+-- Sim follow-up: a counted day after a break clears broken_at and broken_by
+-- ---------------------------------------------------------------------------
+
+update public.crew_streaks
+set current = 0, last_day = null, broken_at = now() - interval '1 day',
+    broken_by = 'aaaaaaaa-0000-0000-0000-000000000000'
+where user_high = 'cccccccc-0000-0000-0000-000000000000';
+select pg_temp.session('r1', array['cccccccc-0000-0000-0000-000000000000']::uuid[],
+  interval '-20 minutes', interval '0');
+select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
+select lives_ok($$select public.end_crew_session('r1', 'completed')$$, 'A completes r1 after a break');
+reset role;
+select results_eq(
+  $$select current, broken_at, broken_by from public.crew_streaks
+    where user_high = 'cccccccc-0000-0000-0000-000000000000'$$,
+  $$values (1, null::timestamptz, null::uuid)$$,
+  'a restarted streak is no longer marked broken'
+);
 
 -- ---------------------------------------------------------------------------
 -- Fix 7: auto-completed sessions are unverified and earn no streak day
