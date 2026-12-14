@@ -47,6 +47,7 @@ import '../score/score_providers.dart';
 import 'dashboard/dashboard_layout_controller.dart';
 import 'dashboard/dashboard_section_id.dart';
 import 'reflection_field_sync.dart';
+import 'controllers/today_tasks_controller.dart' show ComebackDay;
 import 'today_controller.dart';
 import 'today_models.dart';
 import 'today_date_label.dart';
@@ -78,7 +79,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   String? _loadedReflectionForYmd;
   final Set<String> _expandedTaskIds = {};
   String? _rolloverCheckForYmd;
-  Future<List<TodayTask>>? _rolloverYesterdayIncompleteFuture;
+  Future<ComebackDay?>? _comebackFuture;
   bool _rolloverInFlight = false;
 
   /// True while a focus session start from this screen is in progress.
@@ -524,7 +525,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       _reflectionController.text = today.reflection;
       _expandedTaskIds.clear();
       _rolloverCheckForYmd = null;
-      _rolloverYesterdayIncompleteFuture = null;
+      _comebackFuture = null;
       _rolloverInFlight = false;
     }
 
@@ -558,8 +559,73 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         isToday && mustWins.isEmpty && niceTodos.isEmpty && !_rolloverInFlight;
     if (shouldOfferRollover && _rolloverCheckForYmd != ymd) {
       _rolloverCheckForYmd = ymd;
-      _rolloverYesterdayIncompleteFuture =
-          controller.getYesterdayIncompleteTasks();
+      _comebackFuture = controller.findComebackDay();
+    }
+
+    /// The comeback card: the open tasks of the last active day.
+    ///
+    /// After 2+ days away ([ComebackDay.isReturning]) it shows at the top,
+    /// above the score card, as a welcome back. Else it shows in Must-Wins.
+    Widget buildComebackCard({required bool returning}) {
+      if (!(isToday && mustWins.isEmpty && niceTodos.isEmpty)) {
+        return const SizedBox.shrink();
+      }
+      return FutureBuilder<ComebackDay?>(
+        future: _comebackFuture,
+        builder: (context, snap) {
+          final day = snap.data;
+          if (snap.connectionState != ConnectionState.done ||
+              day == null ||
+              day.openTasks.isEmpty ||
+              day.isReturning != returning) {
+            return const SizedBox.shrink();
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (returning) Gap.h8,
+              RolloverCard(
+                day: day,
+                today: now,
+                loading: _rolloverInFlight,
+                onPressed: _rolloverInFlight
+                    ? null
+                    : () async {
+                        setState(() => _rolloverInFlight = true);
+                        try {
+                          final moved =
+                              await controller.rolloverTasksFrom(day.ymd);
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                moved == 0
+                                    ? 'No tasks to bring over'
+                                    : 'Brought over $moved task${moved == 1 ? '' : 's'}',
+                              ),
+                            ),
+                          );
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(friendlyError(e))),
+                          );
+                        } finally {
+                          if (mounted) {
+                            setState(() {
+                              _rolloverInFlight = false;
+                              _rolloverCheckForYmd = null;
+                              _comebackFuture = null;
+                            });
+                          }
+                        }
+                      },
+              ),
+              if (!returning) Gap.h12,
+            ],
+          );
+        },
+      );
     }
 
     Widget buildHeader(
@@ -675,6 +741,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   ),
                 ),
                 if (isToday) ...[
+                  // After days away, the welcome back comes before any L.
+                  buildComebackCard(returning: true),
                   Gap.h8,
                   ScoreCard(todayYmd: todayYmd),
                 ],
@@ -972,72 +1040,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (isToday && mustWins.isEmpty && niceTodos.isEmpty)
-                        FutureBuilder<List<TodayTask>>(
-                          future: _rolloverYesterdayIncompleteFuture,
-                          builder: (context, snap) {
-                            final tasks = snap.data ?? const [];
-                            if (snap.connectionState != ConnectionState.done) {
-                              return const SizedBox.shrink();
-                            }
-                            if (tasks.isEmpty) return const SizedBox.shrink();
-
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _RolloverYesterdayCard(
-                                  count: tasks.length,
-                                  loading: _rolloverInFlight,
-                                  onPressed: _rolloverInFlight
-                                      ? null
-                                      : () async {
-                                          setState(
-                                            () => _rolloverInFlight = true,
-                                          );
-                                          try {
-                                            final moved = await controller
-                                                .rolloverYesterdayTasks();
-                                            if (!context.mounted) return;
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  moved == 0
-                                                      ? 'No tasks to roll over'
-                                                      : 'Rolled over $moved task${moved == 1 ? '' : 's'}',
-                                                ),
-                                              ),
-                                            );
-                                          } catch (e) {
-                                            if (!context.mounted) return;
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              SnackBar(
-                                                content: Text(friendlyError(e)),
-                                              ),
-                                            );
-                                          } finally {
-                                            if (mounted) {
-                                              setState(() {
-                                                _rolloverInFlight = false;
-                                                _rolloverCheckForYmd = null;
-                                                _rolloverYesterdayIncompleteFuture =
-                                                    null;
-                                              });
-                                            }
-                                          }
-                                        },
-                                ),
-                                Gap.h12,
-                              ],
-                            );
-                          },
-                        ),
+                      buildComebackCard(returning: false),
                       EmptyStateCard(
                         icon: Icons.flag_outlined,
                         title: 'Pick 1–3 Must-Wins',
-                        description:
-                            'Must-Wins are the few things that make now a win. Keep it small.',
+                        description: isToday
+                            ? 'Must-Wins are the few things that make today a win. Keep it small.'
+                            : 'Must-Wins are the few things that make a day a win. Keep it small.',
                         ctaLabel: 'Add a Must-Win',
                         onCtaPressed: () {
                           setState(() => _quickAddType = TodayTaskType.mustWin);
@@ -1916,21 +1925,44 @@ class _TasksCard extends StatelessWidget {
   }
 }
 
-class _RolloverYesterdayCard extends StatelessWidget {
-  const _RolloverYesterdayCard({
-    required this.count,
+/// Offers to bring the open tasks of the last active day to today.
+///
+/// After 2+ days away it reads as a welcome back, with no word about the
+/// days in between.
+@visibleForTesting
+class RolloverCard extends StatelessWidget {
+  const RolloverCard({
+    super.key,
+    required this.day,
+    required this.today,
     required this.loading,
     required this.onPressed,
   });
 
-  final int count;
+  final ComebackDay day;
+  final DateTime today;
   final bool loading;
   final VoidCallback? onPressed;
+
+  static String title(ComebackDay day) => day.isReturning
+      ? 'Welcome back. Here’s what’s still open.'
+      : 'Pick up where you left off?';
+
+  static String body(ComebackDay day, DateTime today) {
+    final count = day.openTasks.length;
+    final label = count == 1 ? '1 open task' : '$count open tasks';
+    if (!day.isReturning) return 'You have $label from yesterday.';
+    final from = DateTime.tryParse(day.ymd);
+    if (from == null) return 'You have $label from your last day.';
+    final when = day.daysAgo < 7
+        ? DateFormat.EEEE().format(from)
+        : DateFormat.MMMd().format(from);
+    return 'You have $label from $when. Bring them over, or start fresh.';
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final label = count == 1 ? '1 unfinished task' : '$count unfinished tasks';
 
     return Card(
       child: Padding(
@@ -1939,13 +1971,13 @@ class _RolloverYesterdayCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Pick up where you left off?',
+              title(day),
               style: theme.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             Gap.h8,
             Text(
-              'You have $label from yesterday.',
+              body(day, today),
               style: theme.textTheme.bodyMedium,
             ),
             Gap.h16,
@@ -1958,7 +1990,7 @@ class _RolloverYesterdayCard extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.call_made),
-              label: Text(loading ? 'Bringing…' : 'Bring to now'),
+              label: Text(loading ? 'Bringing…' : 'Bring to today'),
             ),
           ],
         ),

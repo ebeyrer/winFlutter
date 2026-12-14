@@ -85,10 +85,16 @@ List<({DateTime date, DayState state})> lastSevenDays({
   ];
 }
 
-/// Returns the number of W days in a row that end today or yesterday.
+/// The longest gap that [currentStreak] and [friendStreak] look back over.
+///
+/// A streak cannot be longer than the results we load (about a year).
+const int kStreakLookbackDays = 400;
+
+/// Returns the current streak: the W days since the last L.
 ///
 /// Today adds 1 only when it is a W. An open today does not break the
-/// streak. A past day with no W (an L or no plan) ends the streak.
+/// streak. A past day with no plan (no Must-Wins, or the user was away) is
+/// neutral: it neither extends nor breaks the streak. Only an L ends it.
 /// For yesterday, a server result wins over [yesterday] (the local tasks).
 int currentStreak({
   required DateTime today,
@@ -98,21 +104,26 @@ int currentStreak({
 }) {
   final byDate = {for (final r in settled) _dateOnly(r.date): r};
   final t = _dateOnly(today);
+  final y = shiftCalendarDays(t, -1);
   var n = todayTally.todayState == DayState.won ? 1 : 0;
-  var d = shiftCalendarDays(t, -1);
 
-  bool wonOn(DateTime date) {
+  DayState stateOn(DateTime date) {
     final r = byDate[date];
-    if (r != null) return r.won;
-    if (date == shiftCalendarDays(t, -1) && yesterday != null) {
-      return yesterday.pastState == DayState.won;
-    }
-    return false;
+    if (r != null) return r.won ? DayState.won : DayState.lost;
+    if (date == y && yesterday != null) return yesterday.pastState;
+    return DayState.noPlan;
   }
 
-  // Stop after 400 days. A streak cannot be longer than the results we load.
-  for (var i = 0; i < 400 && wonOn(d); i++) {
-    n++;
+  // Results older than the oldest one cannot extend the streak.
+  final oldest = byDate.keys.fold<DateTime>(
+    y,
+    (a, b) => b.isBefore(a) ? b : a,
+  );
+  var d = y;
+  for (var i = 0; i < kStreakLookbackDays && !d.isBefore(oldest); i++) {
+    final s = stateOn(d);
+    if (s == DayState.lost) break;
+    if (s == DayState.won) n++;
     d = shiftCalendarDays(d, -1);
   }
   return n;
@@ -120,18 +131,23 @@ int currentStreak({
 
 /// Returns the streak of a friend from the server results only.
 ///
-/// The newest result must be for yesterday or the day before (the local day
-/// of the friend can be behind or ahead of mine). Else the streak is 0.
+/// Same rule as [currentStreak]: the W days since the last L. Days with no
+/// result (no plan, or away) are neutral. Results for today or later (the
+/// local day of the friend can be ahead of mine) count too.
 int friendStreak(List<DayResult> results, {required DateTime today}) {
   if (results.isEmpty) return 0;
-  final byDate = {for (final r in results) _dateOnly(r.date): r};
   final t = _dateOnly(today);
-  var d = shiftCalendarDays(t, -1);
-  if (!byDate.containsKey(d)) d = shiftCalendarDays(d, -1);
+  final floor = shiftCalendarDays(t, -kStreakLookbackDays);
+  final sorted = [
+    for (final r in results)
+      if (!_dateOnly(r.date).isBefore(floor)) r,
+  ]..sort((a, b) => b.date.compareTo(a.date));
   var n = 0;
-  for (var i = 0; i < 400 && (byDate[d]?.won ?? false); i++) {
+  final seen = <DateTime>{};
+  for (final r in sorted) {
+    if (!seen.add(_dateOnly(r.date))) continue;
+    if (!r.won) break;
     n++;
-    d = shiftCalendarDays(d, -1);
   }
   return n;
 }

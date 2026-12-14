@@ -72,13 +72,46 @@ void main() {
       expect(n, 2);
     });
 
-    test('a day with no result ends the streak', () {
+    test('a day with no result is neutral: it skips, not breaks', () {
       final n = currentStreak(
         today: today,
         todayTally: open,
         settled: [_r(day(-1), true), _r(day(-3), true)],
       );
+      expect(n, 2);
+    });
+
+    test('several away days in a row do not break the streak', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: won,
+        settled: [_r(day(-6), true), _r(day(-7), true), _r(day(-8), false)],
+      );
+      expect(n, 3);
+    });
+
+    test('a no-plan yesterday from local tasks is neutral', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-2), true), _r(day(-3), true)],
+        yesterday: const DayTally(total: 0, done: 0),
+      );
+      expect(n, 2);
+    });
+
+    test('only an L ends the streak', () {
+      final n = currentStreak(
+        today: today,
+        todayTally: open,
+        settled: [_r(day(-2), true), _r(day(-4), false), _r(day(-5), true)],
+      );
       expect(n, 1);
+    });
+
+    test('no results gives 0, or 1 with a W today', () {
+      expect(currentStreak(today: today, todayTally: open, settled: const []), 0);
+      expect(currentStreak(today: today, todayTally: won, settled: const []), 1);
     });
 
     test('local tasks fill an unsettled yesterday', () {
@@ -156,8 +189,16 @@ void main() {
       );
     });
 
-    test('an old last result gives 0', () {
-      expect(friendStreak([_r(day(-3), true)], today: today), 0);
+    test('days away are neutral; an L ends the streak', () {
+      expect(friendStreak([_r(day(-3), true)], today: today), 1);
+      expect(
+        friendStreak(
+          [_r(day(-1), true), _r(day(-5), true), _r(day(-6), false)],
+          today: today,
+        ),
+        2,
+      );
+      expect(friendStreak([_r(day(-1), false)], today: today), 0);
       expect(friendStreak(const [], today: today), 0);
     });
   });

@@ -26,10 +26,10 @@ void main() {
         DateTime(2026, 1, 4): true,
         DateTime(2026, 1, 5): true,
         DateTime(2026, 1, 6): true,
-        // A gap with no result also ends a run.
+        // A gap with no result (no plan, or away) is neutral.
         DateTime(2026, 1, 8): true,
       };
-      expect(bestStreak(results), 3);
+      expect(bestStreak(results), 4);
     });
 
     test('counts across a month and a DST change', () {

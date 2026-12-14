@@ -4,8 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/errors.dart';
 import '../../data/social/social_providers.dart';
 
-/// My setting "Tell friends when I lose a day". Null while it loads, or if
-/// no server is available.
+/// The label of the share setting, in Settings and in onboarding.
+const String kShareDayResultsLabel = 'Tell friends when I miss a day';
+
+/// My setting "Tell friends when I miss a day". Off by default (opt-in).
+/// Null while it loads, or if no server is available.
 final shareDayResultsProvider = FutureProvider.autoDispose<bool?>((ref) async {
   ref.watch(socialUserIdProvider);
   final repo = ref.watch(socialRepositoryProvider);
@@ -13,9 +16,18 @@ final shareDayResultsProvider = FutureProvider.autoDispose<bool?>((ref) async {
   return repo.shareDayResults();
 });
 
-/// The Settings switch for the lost-day alert and the shared day results.
+/// The switch for the lost-day alert and the shared day results.
+///
+/// Settings and the onboarding friends step both use it. Both read and write
+/// the same server setting, so they always agree.
 class ShareResultsTile extends ConsumerStatefulWidget {
-  const ShareResultsTile({super.key});
+  const ShareResultsTile({
+    super.key,
+    this.subtitle = 'Friends get an alert and see your streak. '
+        'Off by default: your days stay private.',
+  });
+
+  final String subtitle;
 
   @override
   ConsumerState<ShareResultsTile> createState() => _ShareResultsTileState();
@@ -50,12 +62,9 @@ class _ShareResultsTileState extends ConsumerState<ShareResultsTile> {
     }
     return SwitchListTile.adaptive(
       contentPadding: EdgeInsets.zero,
-      title: const Text('Tell friends when I lose a day'),
-      subtitle: const Text(
-        'Friends get an alert and see your streak. '
-        'Turn this off to keep your days private.',
-      ),
-      value: value ?? true,
+      title: const Text(kShareDayResultsLabel),
+      subtitle: Text(widget.subtitle),
+      value: value ?? false,
       onChanged: value == null || _pending != null ? null : _set,
     );
   }
