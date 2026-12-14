@@ -138,6 +138,9 @@ select throws_ok(
   '42501', null::text,
   'a client cannot write day_settings directly'
 );
+-- Sharing a lost day is opt-in since 20261214000010_forgiving_defaults.sql:
+-- A turns it on (the tests below need A to share).
+select public.set_share_day_results(true);
 
 select pg_temp.login_as('f0000000-0000-0000-0000-000000000000');
 select lives_ok(
