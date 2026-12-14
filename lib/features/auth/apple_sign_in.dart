@@ -278,7 +278,11 @@ bool isAppleSignInAvailable({
   required bool backendReady,
 }) {
   if (demoMode || isWeb) return false;
-  if (platform != TargetPlatform.iOS) return false;
+  // The Mac app has the same bundle id as the iPhone app, so the identity
+  // token has the same "aud" and the same Supabase Apple provider works.
+  if (platform != TargetPlatform.iOS && platform != TargetPlatform.macOS) {
+    return false;
+  }
   return backendReady;
 }
 
