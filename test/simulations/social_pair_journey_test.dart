@@ -87,12 +87,9 @@ void main() {
     });
 
     test('J2.3 the shared invite text has the /add/ link', () {
-      // BUG: inviteShareText() says "Then add me: @alex" plus the TestFlight
-      // link. inviteLinkFor() (the /add/:username link that the router
-      // handles) is not used anywhere, so the invite deep link is never
-      // shared and the friend must type the username.
+      // Fixed (F3): the share text has the /add/:username deep link.
       expect(inviteShareText('alex'), contains(inviteLinkFor('alex').toString()));
-    }, skip: 'BUG: invite share text has no /add/<username> link',);
+    });
   });
 
   group('J2 accept, quit, react', () {
@@ -159,12 +156,10 @@ void main() {
   });
 
   group('J2 edge cases', () {
-    testWidgets('J2.7 a request to a user who blocked you shows '
-        '"That is not allowed."', (tester) async {
-      // WEIRD: Sam blocked Alex. Alex can still find Sam by username, taps
-      // "Add friend" and gets "That is not allowed." The copy reads like an
-      // app error, and it tells Alex that a block exists (the server raises
-      // request_not_allowed 42501 for a block in either direction).
+    testWidgets('J2.7 a request to a user who blocked you shows neutral '
+        'copy', (tester) async {
+      // Fixed (F16): "You can't add this person." instead of the old
+      // "That is not allowed.", which read like an app error.
       useDevice(tester, iphoneProMax);
       final server = _server()..block(b, a);
       await tester.pumpWidget(await simApp(userId: a, repo: server.repoFor(a)));
@@ -172,7 +167,8 @@ void main() {
       await goTo(tester, '/add/sam');
       await tapAndSettle(tester, find.text('Add friend'));
       await shot(tester, 'j2-blocked-request');
-      expect(find.text('That is not allowed.'), findsOneWidget);
+      expect(find.text("You can't add this person."), findsOneWidget);
+      expect(find.text('That is not allowed.'), findsNothing);
     });
 
     testWidgets('J2.8 decline, then cancel and re-request within 7 days: the '
@@ -209,10 +205,9 @@ void main() {
       expect(server.pushes.length, pushesBefore + 1);
     });
 
-    testWidgets('J2.9 Sam removes Alex with one tap: no confirmation',
+    testWidgets('J2.9 removing a friend asks to confirm first',
         (tester) async {
-      // WEIRD: "Block" asks to confirm, "Remove friend" does not. One stray
-      // tap ends the friendship (and the shared history of alerts).
+      // Fixed (F20): one stray tap no longer ends the friendship.
       useDevice(tester, iphoneProMax);
       final server = _server(friends: true);
       await tester.pumpWidget(await simApp(userId: b, repo: server.repoFor(b)));
@@ -220,7 +215,9 @@ void main() {
       await goTo(tester, '/social/friends');
       await tapAndSettle(tester, find.text('Alex'));
       await tapAndSettle(tester, find.text('Remove friend'));
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(server.areFriends(a, b), isTrue, reason: 'nothing yet');
+      await tapAndSettle(tester, find.text('Remove'));
       expect(server.areFriends(a, b), isFalse);
     });
 

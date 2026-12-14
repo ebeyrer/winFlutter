@@ -457,7 +457,7 @@ class _AlertTile extends ConsumerWidget {
       contentPadding: EdgeInsets.zero,
       leading: _AlertThumb(alert: alert, expired: expired),
       title: Text(
-        alertHeaderText(alert),
+        alertHeaderText(alert, mine: mine),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),

@@ -77,10 +77,8 @@ void main() {
     test(
         'J3.1 a session that ends while the app is in the background is '
         'recorded with its planned end, not with the next app open', () async {
-      // BUG: reconcileIfExpired() ends the session with endedAt =
-      // DateTime.now(), the time the user next opens Today or Focus. A
-      // 25-minute session opened 3 hours later counts as 205 focus minutes
-      // in the history and the stats (focus_session_controller.dart:232).
+      // Fixed (F7): the session ends at its planned end, not at the next
+      // app open (was: a 25-minute session counted as 205 minutes).
       final server = _friends();
       final prefs = await _freshPrefs();
       await _leaveRunningSession(prefs, server,
@@ -95,16 +93,13 @@ void main() {
       expect(history.single.endReason, FocusSessionEndReason.completed);
       expect(stats.totalFocusMinutes, 25);
       alex.kill();
-    }, skip: 'BUG: a session that ended in the background counts until the next app open',);
+    });
 
     test(
         'J3.2 a session that completes while the phone is in a pocket for '
-        '30+ min makes a "never checked in" alert for the crew', () async {
-      // BUG (high): nothing reports the natural end of a crew session until
-      // the app runs reconcileIfExpired() on Today or Focus. iOS suspends
-      // the app, so the heartbeat stops. detect_went_dark runs each minute
-      // and, 30 min after the planned end, pushes "Alex never checked in
-      // from focus" to Sam, for a session that Alex completed.
+        '30+ min makes no "never checked in" alert for the crew', () async {
+      // Fixed (F1, 20261213000002_no_false_went_dark.sql): the job
+      // auto-completes the session at its planned end with no alert.
       final server = _friends();
       final prefs = await _freshPrefs();
       final s = await _leaveRunningSession(prefs, server,
@@ -118,15 +113,19 @@ void main() {
       expect(server.alertsFor(b), isEmpty,
           reason: 'a completed session must not alert the crew',);
       alex.kill();
-    }, skip: 'BUG: a completed crew session whose app stays closed 30 min gets a went_dark alert',);
+    });
 
-    test('J3.2b (actual) the went_dark alert reaches Sam', () async {
+    test('J3.2b the job sends Sam nothing and completes the session',
+        () async {
       final server = _friends();
       final prefs = await _freshPrefs();
-      await _leaveRunningSession(prefs, server, ago: const Duration(minutes: 60));
+      final s = await _leaveRunningSession(prefs, server,
+          ago: const Duration(minutes: 60),);
       server.runWentDarkJob();
-      expect(server.alertsFor(b).single.kind, AlertKind.wentDark);
-      expect(server.pushes.last.text, contains('never checked in'));
+      expect(server.alertsFor(b), isEmpty);
+      expect(server.pushes.where((p) => p.text.contains('never checked in')),
+          isEmpty,);
+      expect(server.endReasonOf(s.id), 'completed');
     });
 
     test(
@@ -230,8 +229,8 @@ void main() {
       alex.kill();
     });
 
-    test('J3.8 orphan: a crew session with no local session is ended as '
-        '"completed" and the server decides', () async {
+    test('J3.8 orphan: a crew session with no local session ends as '
+        '"interrupted", not as a quit (R15)', () async {
       final server = _friends();
       final prefs = await _freshPrefs();
       final s = await _leaveRunningSession(prefs, server,
@@ -245,8 +244,9 @@ void main() {
       // sign-out reach this path; else the went_dark job does it.
       await alex.focus.endSession(reason: FocusSessionEndReason.userEarlyExit);
       await alex.drain();
-      expect(server.endReasonOf(s.id), 'early_exit',
-          reason: '20 min early: the server turns "completed" into a quit',);
+      expect(server.endReasonOf(s.id), 'interrupted',
+          reason: 'a lost local session is not a quit the first time',);
+      expect(server.pushes.where((p) => p.type == 'quit_alert'), isEmpty);
       alex.kill();
     });
 
@@ -299,14 +299,10 @@ void main() {
 
   group('J3 account', () {
     test(
-        'J3.11 sign-out mid-session counts as a quit for the crew, and a slow '
-        'network loses the end', () async {
-      // WEIRD: SignOutService ends the focus session as userEarlyExit, so a
-      // sign-out alerts the crew "Alex quit early". With a slow network the
-      // end call is still in flight when the token goes away; the queued end
-      // is written after the local wipe or wiped with it. The next user's
-      // sign-in clears it again, so the server session stays open until
-      // went_dark.
+        'J3.11 sign-out mid-session: on a slow network the end still reaches '
+        'the server before the token goes away', () async {
+      // Fixed (F5): sign-out awaits the crew end (up to 4 s) before it
+      // signs out, and the log-out dialog warns that the crew sees a quit.
       FlutterSecureStorage.setMockInitialValues({});
       final server = _friends();
       final repo = server.repoFor(a)..endLatency = const Duration(milliseconds: 50);
@@ -327,8 +323,9 @@ void main() {
       );
       await service.signOut();
       await Future<void>.delayed(const Duration(milliseconds: 120));
-      expect(server.isOpen(s.id), isTrue,
-          reason: 'the end never reached the server',);
+      expect(server.isOpen(s.id), isFalse,
+          reason: 'the end reached the server before sign-out',);
+      expect(server.endReasonOf(s.id), 'early_exit');
       // Then Sam's friend Jo signs in on this phone: a different user.
       final jo = await SimDevice.boot(
           prefs: prefs, userId: 'jo-id', repo: server.repoFor('jo-id'),);
@@ -380,13 +377,9 @@ void main() {
       final alex = await SimDevice.boot(
           prefs: prefs, userId: a, repo: server.repoFor(a),);
       final s = await alex.start(crew: [b]);
-      final dir = await Directory.systemTemp.createTemp('del');
-      final cleaner = LocalUserDataCleaner(
-        prefs: prefs,
-        secureStorage: const FlutterSecureStorage(),
-        photoStore: ClownPhotoStore(directory: () async => dir),
-        releaseRestrictions: () => releaseFocusRestrictions(alex.engine),
-      );
+      // The cleaner of the app (with the F23 fix: it cancels the
+      // "Focus session complete" notification).
+      final cleaner = alex.container.read(localUserDataCleanerProvider);
       final deletion = AccountDeletionService.withSteps(
         deleteRemote: () async => server.deleteAccount(a),
         signOut: () async {},
@@ -398,6 +391,6 @@ void main() {
       expect(alex.notifications.pending.keys,
           isNot(contains(notificationIdForFocusSession(s.id))),);
       alex.kill();
-    }, skip: 'BUG: account deletion leaves the focus-complete notification scheduled',);
+    });
   });
 }

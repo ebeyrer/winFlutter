@@ -100,8 +100,9 @@ class _AlertList extends ConsumerWidget {
               separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 final a = alerts[i];
+                final me = ref.watch(socialUserIdProvider);
                 return ListTile(
-                  title: Text(alertHeaderText(a)),
+                  title: Text(alertHeaderText(a, mine: a.owner.userId == me)),
                   subtitle: Text(_shortDate(a.createdAt)),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/social/alerts/${a.id}'),

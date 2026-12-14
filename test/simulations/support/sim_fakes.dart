@@ -70,6 +70,9 @@ class _CrewSession {
   DateTime? endedAt;
   String? endReason;
   String? alertId;
+
+  /// Set by the auto-complete job (20261213000002_no_false_went_dark.sql).
+  bool autoCompleted = false;
 }
 
 /// In-memory model of the social backend shared by several users.
@@ -237,14 +240,42 @@ class SimServer {
       DateTime? endedAt,) {
     final s = _sessions[sessionId];
     if (s == null || s.owner != me) throw pgError('session_not_found', 'P0002');
+    // A late early-exit report opens an auto-completed session again
+    // (no_false_went_dark.sql, wrapper of end_crew_session).
+    if (s.autoCompleted &&
+        reason == 'early_exit' &&
+        endedAt != null &&
+        s.alertId == null &&
+        now().isBefore(s.plannedEndAt.add(const Duration(days: 1))) &&
+        endedAt.isBefore(s.plannedEndAt.subtract(const Duration(seconds: 60)))) {
+      s
+        ..endedAt = null
+        ..endReason = null
+        ..autoCompleted = false;
+    }
     if (s.endedAt != null) return null;
     var end = endedAt ?? now();
     if (end.isAfter(now())) end = now();
     if (end.isBefore(s.startedAt)) end = s.startedAt;
     var r = reason;
-    if (r == 'completed' &&
-        end.isBefore(s.plannedEndAt.subtract(const Duration(seconds: 60)))) {
+    final nearEnd =
+        !end.isBefore(s.plannedEndAt.subtract(const Duration(seconds: 60)));
+    if ((r == 'completed' || r == 'interrupted' || r == 'approved_exit') &&
+        nearEnd) {
+      r = 'completed';
+    } else if (r == 'completed') {
       r = 'early_exit';
+    }
+    // crew_v2.sql: the first interruption in 7 days makes no push; a second
+    // counts as an early exit. approved_exit is modelled as a clean end.
+    if (r == 'interrupted') {
+      final again = _sessions.values.any((o) =>
+          o.owner == me &&
+          o.id != s.id &&
+          o.endReason == 'interrupted' &&
+          o.endedAt != null &&
+          o.endedAt!.isAfter(now().subtract(const Duration(days: 7))));
+      if (again) r = 'early_exit';
     }
     s
       ..endedAt = end
@@ -270,27 +301,17 @@ class SimServer {
     return alert;
   }
 
-  /// detect_went_dark (went_dark_check_in.sql:33-81), run once.
+  /// detect_went_dark (20261213000002_no_false_went_dark.sql), run once.
+  /// 30 min after the planned end, an open session with no report ends as
+  /// completed at the planned end. No alert and no push.
   void runWentDarkJob() {
     for (final s in _sessions.values) {
       if (s.endedAt != null || s.alertId != null) continue;
       if (now().isBefore(s.plannedEndAt.add(const Duration(minutes: 30)))) continue;
-      final alert = QuitAlert(
-        id: 'alert${++_seq}',
-        sessionId: s.id,
-        owner: profiles[s.owner]!,
-        kind: AlertKind.wentDark,
-        minutesLeft: null,
-        minutesIn: s.plannedEndAt.difference(s.startedAt).inMinutes,
-        taskTitle: s.taskTitle,
-        createdAt: now(),
-      );
-      s.alertId = alert.id;
-      _alerts.add(alert);
-      for (final m in s.members) {
-        if (_blocked(s.owner, m)) continue;
-        pushes.add(SimPush(m, 'quit_alert', '${_label(s.owner)} never checked in'));
-      }
+      s
+        ..endedAt = s.plannedEndAt
+        ..endReason = 'completed'
+        ..autoCompleted = true;
     }
   }
 
@@ -466,13 +487,13 @@ class SimSocialRepository implements SocialRepository {
   Future<void> endCrewSession(String sessionId,
       {required bool completed, DateTime? endedAt, CrewEndReason? reason,}) async {
     if (endLatency > Duration.zero) await Future<void>.delayed(endLatency);
+    final wire = reason?.wire ?? (completed ? 'completed' : 'early_exit');
     _net('end:$sessionId:${completed ? 'completed' : 'early'}');
     // The app sends p_client_now = DateTime.now(); the server shifts the
     // end by (server now - client now) (day_results.sql:594-597).
     final corrected =
         endedAt?.add(server.now().difference(DateTime.now()));
-    server.endCrew(
-        me, sessionId, completed ? 'completed' : 'early_exit', corrected,);
+    server.endCrew(me, sessionId, wire, corrected);
   }
 
   @override

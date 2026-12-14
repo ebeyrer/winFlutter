@@ -93,7 +93,7 @@ void main() {
 
   testWidgets(
       'J1.3 a new user with no username: taps from Today to "Add friend"; '
-      'the username is not shown anywhere after it is claimed',
+      'the username shows on the Crew tab and in Settings after the claim',
       (tester) async {
     useDevice(tester, iphoneProMax);
     final server = SimServer()..addUser('sam-id', 'sam');
@@ -104,63 +104,67 @@ void main() {
     await settle(tester);
 
     final taps = <String>[];
-    await tapAndSettle(tester, find.text('Settings').last,
-        taps: taps, label: 'Settings tab',);
-    await tapAndSettle(tester, find.text('Add friends and answer requests'),
-        taps: taps, label: 'Friends row',);
-    // A user with no profile lands on the username screen first.
-    expect(find.text('Choose a username'), findsWidgets);
+    // Crew v2: the Crew tab is in the bottom bar (was Settings > Friends).
+    await tapAndSettle(tester, find.text('Crew').last,
+        taps: taps, label: 'Crew tab',);
+    await tapAndSettle(
+        tester, find.widgetWithText(FilledButton, 'Choose your username'),
+        taps: taps, label: 'Choose your username',);
     await tester.enterText(
         find.widgetWithText(TextField, 'Username'), 'nina_writes',);
     taps.add('type username');
     await tester.pump();
     await tapAndSettle(tester, find.text('Save'), taps: taps, label: 'Save');
-    expect(find.text('Friends'), findsWidgets);
-    await tester.enterText(find.byKey(const Key('friend_search_field')), 'sam');
+    // R2: the notification primer may follow the claim. It is not a tap
+    // toward "Add friend", so it is not counted.
+    if (find.text('Not now').evaluate().isNotEmpty) {
+      await tapAndSettle(tester, find.text('Not now').last);
+    }
+    await goTo(tester, '/crew');
+    final search = find.byKey(const Key('friend_search_field'));
+    final field = search.evaluate().isNotEmpty
+        ? search
+        : find.widgetWithText(TextField, 'Search by username');
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'sam');
     taps.add('type search');
     await tester.pump(const Duration(milliseconds: 400));
     await settle(tester);
-    // POLISH: a user with no display name shows "@sam" twice (title and
-    // subtitle) in the result row.
-    expect(find.text('@sam'), findsNWidgets(2));
-    await shot(tester, 'j1-search-duplicate-handle');
+    // Fixed (F27): the handle shows once when there is no display name.
+    await tester.ensureVisible(find.text('@sam').first);
     await tapAndSettle(tester, find.text('@sam').first,
         taps: taps, label: 'result',);
     expect(find.text('Add friend'), findsOneWidget);
-    await shot(tester, 'j1-add-friend-sheet');
     await tapAndSettle(tester, find.text('Add friend'),
         taps: taps, label: 'Add friend',);
     expect(server.pushes.single.type, 'friend_request');
 
-    // 7 actions (5 taps + 2 typing steps) from Today to a sent request.
+    // 7 actions (5 taps + 2 typing steps), the same count as build 9, but
+    // the path now starts at a visible tab instead of Settings.
     expect(taps, hasLength(7), reason: taps.join(' > '));
 
-    // Where would Nina find her own @username to tell a friend? Not on
-    // Friends, not on Settings (Settings shows the email).
-    await tester.pageBack();
-    await settle(tester);
-    final onFriends = find.textContaining('nina_writes').evaluate().isNotEmpty;
+    // Fixed (F10 / R4): the own @username is visible after the claim.
+    if (find.text('Not now').evaluate().isNotEmpty) {
+      await tapAndSettle(tester, find.text('Not now').last);
+    }
+    await goTo(tester, '/crew');
+    expect(find.textContaining('nina_writes'), findsWidgets);
     await goTo(tester, '/settings');
-    final onSettings = find.textContaining('nina_writes').evaluate().isNotEmpty;
-    expect(onFriends || onSettings, isFalse,
-        reason: 'documents the current gap (see J1.3b)',);
+    expect(find.textContaining('nina_writes'), findsWidgets);
   });
 
   testWidgets(
-      'J1.3b my @username shows on Friends or Settings after the claim',
+      'J1.3b my @username shows on the Crew tab',
       (tester) async {
-    // WEIRD (CREW_V2_SPEC R4 is not built here): after the claim, the app
-    // never shows "@nina_writes" again. "Share invite link" is the only way
-    // to pass it on.
+    // Fixed (R4): My card on the Crew tab shows the handle.
     useDevice(tester, iphoneProMax);
     final server = SimServer()..addUser('nina', 'nina_writes');
     await tester.pumpWidget(
         await simApp(userId: 'nina', repo: server.repoFor('nina')),);
     await settle(tester);
-    await goTo(tester, '/social/friends');
-    await shot(tester, 'j1-friends-no-own-username');
+    await goTo(tester, '/crew');
     expect(find.textContaining('nina_writes'), findsWidgets);
-  }, skip: true,); // BUG: own @username is shown nowhere (R4 not built)
+  });
 
   testWidgets(
       'J1.4 first focus session from Today, ended early: what Nina sees',

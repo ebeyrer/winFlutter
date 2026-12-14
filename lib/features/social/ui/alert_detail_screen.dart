@@ -11,8 +11,10 @@ const String _loadErrorText =
     'Could not load this alert. Check your connection and try again.';
 
 /// Returns the header sentence of [alert]. It has the same words as the push.
-String alertHeaderText(QuitAlert alert) {
-  final name = alert.owner.label;
+///
+/// With [mine], the viewer is the owner: the sentence says "You" / "Your".
+String alertHeaderText(QuitAlert alert, {bool mine = false}) {
+  final name = mine ? 'You' : alert.owner.label;
   switch (alert.kind) {
     case AlertKind.earlyExit:
       final left = alert.minutesLeft;
@@ -26,7 +28,9 @@ String alertHeaderText(QuitAlert alert) {
       final noun = total == 1 ? 'Must-Win' : 'Must-Wins';
       return '$name lost the day: $done of $total $noun done.';
     case AlertKind.interrupted:
-      return "$name's session was interrupted (the app closed).";
+      return mine
+          ? 'Your session was interrupted (the app closed).'
+          : "$name's session was interrupted (the app closed).";
   }
 }
 
@@ -133,7 +137,8 @@ class _AlertBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(AppSpace.s16),
       children: [
-        Text(alertHeaderText(alert), style: theme.textTheme.titleLarge),
+        Text(alertHeaderText(alert, mine: isOwner),
+            style: theme.textTheme.titleLarge),
         if (task != null && task.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s8),
           Text('Task: $task', style: theme.textTheme.bodyLarge),

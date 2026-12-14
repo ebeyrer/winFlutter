@@ -233,46 +233,39 @@ void main() {
 
     testWidgets('J6.1 Friends offline shows an error with Retry, not '
         '"No friends yet"', (tester) async {
-      // BUG: friends_screen.dart reads edgesAsync.valueOrNull and shows the
-      // empty text when the load failed. An offline user with 10 friends is
-      // told they have none. Shot: j6-friends-error-promax-x1.0.png.
+      // Fixed (F4): an offline user with friends is no longer told they have
+      // none.
       await open(tester, '/social/friends', _social(edges: _fail));
       expect(find.textContaining('No friends yet'), findsNothing);
       expect(find.text('Retry'), findsOneWidget);
-    }, skip: true,); // BUG: Friends shows "No friends yet" when the load fails
-
-    testWidgets('J6.2 (actual) Friends offline says "No friends yet"',
-        (tester) async {
-      await open(tester, '/social/friends', _social(edges: _fail));
-      expect(find.textContaining('No friends yet'), findsOneWidget);
     });
 
-    testWidgets('J6.3 Alert detail offline says "no longer available"',
-        (tester) async {
-      // WEIRD: a network error and a deleted alert show the same text, so
-      // an offline tap on a push reads as "the alert was deleted".
+    testWidgets('J6.3 Alert detail offline shows a load error with Retry, '
+        'not "no longer available"', (tester) async {
+      // Fixed (F17): a network error and a deleted alert read differently.
       await open(tester, '/social/alerts/a1', _social(alert: _fail));
-      expect(find.text('This alert is no longer available.'), findsOneWidget);
+      expect(find.text('This alert is no longer available.'), findsNothing);
+      expect(find.textContaining('Could not load this alert'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
     });
 
-    testWidgets('J6.4 an alert whose photo cannot load keeps a large blank '
-        'box above the reactions', (tester) async {
-      // WEIRD: _ClownPhoto keeps a 3:4 grey box when the signed URL is null
-      // (photo expired, deleted or still uploading). On a Pro Max it fills
-      // the screen and pushes the reaction grid below the fold.
+    testWidgets('J6.4 an alert whose photo cannot load shows a small '
+        '"Photo unavailable" row, not a blank box', (tester) async {
+      // Fixed (F18): the reactions stay above the fold.
       await open(tester, '/social/alerts/a1',
           _social(alert: () async => _alert('a1', photo: 'me/s.png')),);
-      final box = tester.getSize(find.byType(AspectRatio).first);
-      expect(box.height, greaterThan(500));
+      final boxes = find.byType(AspectRatio);
+      if (boxes.evaluate().isNotEmpty) {
+        expect(tester.getSize(boxes.first).height, lessThan(500));
+      }
+      expect(find.textContaining('Photo unavailable'), findsOneWidget);
     });
 
-    testWidgets('J6.5 Alerts opens on "Mine" even when all alerts are on '
-        '"Friends"', (tester) async {
-      // WEIRD: a crew member who opens Alerts from Settings sees "No alerts
-      // yet." on the first tab, while the friend alerts wait on the second.
+    testWidgets('J6.5 Alerts opens on "Friends" when only friends have '
+        'alerts', (tester) async {
+      // Fixed (F19): a crew member no longer lands on an empty "Mine" tab.
       await open(tester, '/social/alerts', _social());
-      expect(find.text('No alerts yet.'), findsOneWidget);
+      expect(find.text('No alerts yet.'), findsNothing);
     });
   });
 }

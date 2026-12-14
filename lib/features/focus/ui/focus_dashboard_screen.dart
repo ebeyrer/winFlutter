@@ -37,6 +37,7 @@ import 'widgets/task_unlock_picker_sheet.dart';
 import '../../../ui/components/clown_cam_gate_sheet.dart';
 import '../../../ui/components/shame_delay_sheet.dart';
 import '../../social/ui/crew_picker_sheet.dart';
+import '../../../data/social/social_providers.dart' show socialRepositoryProvider;
 import '../../../app/errors.dart';
 import '../../../ui/components/error_state.dart';
 import '../../../ui/components/fit_segments.dart';
@@ -401,16 +402,26 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Started ${DateFormat.jm().format(session.startedAt)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            // Flexible: on a narrow phone with some times ("10:58 PM") the
+            // two labels were a fraction of a pixel too wide.
+            Flexible(
+              child: Text(
+                'Started ${DateFormat.jm().format(session.startedAt)}',
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
-            Text(
-              'Ends ${DateFormat.jm().format(plannedEndAt)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            Gap.w8,
+            Flexible(
+              child: Text(
+                'Ends ${DateFormat.jm().format(plannedEndAt)}',
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
           ],
@@ -827,16 +838,9 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
             ),
           ),
         ],
-        CrewRow(
-          onStartSolo: startDisabled || selected == null
-              ? null
-              : () => _start(
-                    selected: selected,
-                    presetFriction: presetFriction,
-                    requiredUnlockCount: requiredUnlockCount,
-                    solo: true,
-                  ),
-        ),
+        // R13: the main button below says "Start solo" or "Start with crew",
+        // so the crew row needs no second start button.
+        const CrewRow(),
         Gap.h8,
         // This setting was in Settings before. It writes the same stored
         // value as before. (Today shows this session itself, so there is
@@ -882,7 +886,16 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                         ),
                 icon: const Icon(Icons.play_arrow, size: 18),
                 label: Text(
-                  policies.isEmpty ? 'Create a policy' : 'Start session',
+                  policies.isEmpty
+                      ? 'Create a policy'
+                      : _startLabel(
+                          hasSocial: ref.watch(socialRepositoryProvider) != null,
+                          crewIds: ref
+                              .watch(effectiveCrewProvider)
+                              .valueOrNull
+                              ?.choice
+                              .memberIds,
+                        ),
                 ),
               ),
             ),
@@ -890,6 +903,16 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
         ),
       ],
     );
+  }
+
+  /// The label of the start button (R13). Without social (demo mode) or
+  /// while the crew loads, it stays "Start session".
+  static String _startLabel({
+    required bool hasSocial,
+    required List<String>? crewIds,
+  }) {
+    if (!hasSocial || crewIds == null) return 'Start session';
+    return crewIds.isEmpty ? 'Start solo' : 'Start with crew';
   }
 
   /// Starts the session. With [solo], the session has no crew (R13).

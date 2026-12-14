@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:win_flutter/platform/push/push_notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/features/account/sign_out_service.dart';
 import 'package:win_flutter/features/social/clown_photo_store.dart';
@@ -27,9 +28,8 @@ void main() {
   setUpAll(loadAuditFonts);
 
   testWidgets('J5.1 reminder on with notifications denied: a message, the '
-      'switch flips back, no way to open iOS Settings', (tester) async {
-    // POLISH: the copy says "Turn them on in the iOS Settings app" but the
-    // sheet has no button for it (the onboarding step has the same gap).
+      'switch flips back, and an Open Settings button', (tester) async {
+    // Fixed (F25): the sheet offers a way to the iOS Settings app.
     useDevice(tester, iphoneProMax);
     final n = SimNotifications(granted: false);
     await tester.pumpWidget(await simApp(
@@ -41,7 +41,7 @@ void main() {
     expect(n.permissionRequests, 1);
     expect(find.textContaining('Notifications are off'), findsOneWidget);
     expect(tester.widget<Switch>(_sheetSwitch).value, isFalse);
-    expect(find.textContaining('Open Settings'), findsNothing);
+    expect(find.textContaining('Open Settings'), findsWidgets);
     // A second try asks iOS again, which shows nothing after the first
     // "Don't Allow"; the user gets the same message again.
     await tapAndSettle(tester, _sheetSwitch);
@@ -50,36 +50,23 @@ void main() {
 
   testWidgets('J5.2 permission revoked later in iOS Settings: the tile '
       'should not say "Every day at 8:00 AM"', (tester) async {
-    // BUG (minor): the tile reads only the saved pref. After the user turns
-    // notifications off in iOS Settings, Settings still says the reminder
-    // is on, and the bootstrap reschedule fails silently
-    // (scheduleDailyReminder returns false).
+    // Fixed (F22): the tile reads the iOS permission, not only the pref.
     useDevice(tester, iphoneProMax);
     await tester.pumpWidget(await simApp(
       userId: 'jo',
       repo: SimServer().repoFor('jo'),
       notifications: SimNotifications(granted: false),
       prefs: {'reminder.enabled': true, 'reminder.hour': 8, 'reminder.minute': 0},
+      overrides: [
+        notificationAuthStatusProvider
+            .overrideWith((ref) async => NotificationAuthStatus.denied),
+      ],
     ),);
     await settle(tester);
     await goTo(tester, '/settings');
-    await shot(tester, 'j5-reminder-stale');
+    await shot(tester, 'j5-reminder-off-in-ios');
     expect(find.textContaining('Every day at'), findsNothing);
-  }, skip: true,); // BUG: reminder tile shows "on" when iOS notifications are off
-
-  testWidgets('J5.2b (actual) the tile says "Every day at 8:00 AM" with '
-      'notifications off', (tester) async {
-    useDevice(tester, iphoneProMax);
-    await tester.pumpWidget(await simApp(
-      userId: 'jo',
-      repo: SimServer().repoFor('jo'),
-      notifications: SimNotifications(granted: false),
-      prefs: {'reminder.enabled': true, 'reminder.hour': 8, 'reminder.minute': 0},
-    ),);
-    await settle(tester);
-    await goTo(tester, '/settings');
-    await shot(tester, 'j5-reminder-stale');
-    expect(find.textContaining('Every day at'), findsOneWidget);
+    expect(find.textContaining('Off in iOS Settings'), findsOneWidget);
   });
 
   test('J5.3 rescheduling never duplicates: one id for the reminder', () async {
@@ -120,16 +107,27 @@ void main() {
     expect(n.pending.keys, contains(morningPromptNotificationId));
   });
 
-  test('J5.5 sign-out does not remove the APNs device row', () {
-    // BUG (privacy): SignOutService has no step that deletes this device's
-    // row in user_devices (only delete_my_account does). After Alex signs
-    // out and Jo signs in on the same phone, the server still has Alex's
-    // row for this token, so Alex's quit alerts, reactions and friend
-    // requests are pushed to Jo's lock screen. Code evidence:
-    // lib/features/account/sign_out_service.dart (signOut) and
-    // lib/platform/push/push_notification_service.dart:161 (upsert only).
-    final source =
-        File('lib/features/account/sign_out_service.dart').readAsStringSync();
-    expect(source.contains('user_devices'), isTrue);
-  }, skip: 'BUG: sign-out keeps this phone in user_devices for the old user',);
+  test('J5.5 sign-out removes the APNs device row before the auth session '
+      'ends', () async {
+    // Fixed (F2, privacy): the next user of this phone no longer gets the
+    // pushes of the old user. The row must go while the session still
+    // exists (RLS lets a user delete only the own rows).
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final dir = await Directory.systemTemp.createTemp('j55');
+    final order = <String>[];
+    await SignOutService(
+      signOut: () async => order.add('signOut'),
+      isSignedIn: () => false,
+      unregisterDevice: () async => order.add('unregisterDevice'),
+      cleaner: LocalUserDataCleaner(
+        prefs: prefs,
+        secureStorage: const FlutterSecureStorage(),
+        photoStore: ClownPhotoStore(directory: () async => dir),
+      ),
+      resetUserState: () {},
+    ).signOut();
+    expect(order, ['unregisterDevice', 'signOut']);
+  });
 }
