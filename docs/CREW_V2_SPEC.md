@@ -97,11 +97,26 @@ Body: `{ "type": <type>, "id": <ref> }`.
 | `exit_request` | exit_requests.id | crew members | `EXIT_REQUEST` | `/crew/exit/<id>` |
 | `exit_response` | `<request_id>:<member_id>` | owner | none | `/focus` |
 | `stake_owed` | stake_pledges.id | referee | none | `/crew` |
+| `exit_closed` | exit_requests.id | crew members | none | `/crew/exit/<id>` |
 | `outbox` | push_outbox.id | stored recipient | as stored | as stored |
 
 Payload adds: `aps.category` (when set), `aps.interruption-level`
-(`time-sensitive` for `exit_request`, else `active`), and top-level ids
-`alert_id`, `request_id`, `friendship_id` when they apply.
+(`time-sensitive` only for an emergency `exit_request`, `passive` for
+`exit_closed`, else `active`), and top-level ids `alert_id`, `request_id`,
+`friendship_id` when they apply. Pushes are text only: no clown photo or
+photo URL (the photo expires after 24 h; the app shows it while valid). The
+emergency reason never goes into push text.
+
+Exit requests: `apns-expiration` = `expires_at`, `apns-collapse-id` =
+`exit.<id>`. When the request stops being pending, a trigger sends
+`exit_closed` with the same collapse id, which replaces it on the lock screen.
+A lock screen answer that fails with `request_closed` posts a local notice
+("That exit request is already over. Your answer was not sent.").
+
+Quiet hours: 22:00 to 08:00 in the recipient's `day_settings.timezone`.
+`friend_request`, `friend_accepted`, `quit_alert`, `photo_added`, `reaction`
+and `stake_owed` are held in `push_outbox` until 08:00; `crew_started` is
+dropped. Exit pushes ignore quiet hours. No time zone: no quiet hours.
 
 R12 hold: before sending, the function checks each recipient. Active focus =
 an open `crew_sessions` row they own with `planned_end_at > now()`, or a

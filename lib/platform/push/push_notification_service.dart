@@ -125,8 +125,25 @@ class PushNotificationService {
   // Crew v2: lock screen actions (R10) and the call observer (R16)
   // ---------------------------------------------------------------------------
 
-  late final NotificationActionRouter _actionRouter =
-      NotificationActionRouter(() => _ref.read(socialRepositoryProvider));
+  late final NotificationActionRouter _actionRouter = NotificationActionRouter(
+    () => _ref.read(socialRepositoryProvider),
+    onRequestClosed: _showRequestClosedNotice,
+  );
+
+  /// The copy when a lock screen answer to an exit request came too late.
+  static const String requestClosedNoticeText =
+      'That exit request is already over. Your answer was not sent.';
+
+  /// Tells the user that a lock screen answer did not go out. The native
+  /// side posts a local notification that replaces the request (same id as
+  /// its apns-collapse-id), so a stale request is never answered silently.
+  Future<void> _showRequestClosedNotice(String requestId) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    await _safeInvoke<void>('showRequestClosedNotice', {
+      'request_id': requestId,
+      'body': requestClosedNoticeText,
+    });
+  }
 
   final StreamController<bool> _callStates = StreamController.broadcast();
   bool _draining = false;

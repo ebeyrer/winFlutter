@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,8 +11,13 @@ class Env {
     required this.demoMode,
     this.inviteBaseUrl = defaultInviteBaseUrl,
     this.privacyPolicyUrl = '',
-    this.termsUrl = '',
+    this.termsUrl = defaultTermsUrl,
   });
+
+  /// Apple's standard license agreement. The app uses it as its terms of
+  /// use unless TERMS_URL names a custom page.
+  static const String defaultTermsUrl =
+      'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 
   /// The owner must replace this placeholder with the real invite domain.
   static const String defaultInviteBaseUrl = 'https://example.invalid/add/';
@@ -23,14 +29,34 @@ class Env {
   /// The start of an invite link. The username follows it.
   final String inviteBaseUrl;
 
-  /// The public privacy policy page. Empty hides the link.
+  /// The public privacy policy page (PRIVACY_POLICY_URL). There is no
+  /// default: a release build without it does not start (see
+  /// [isReleaseConfigComplete]), because App Review requires the link.
   final String privacyPolicyUrl;
 
-  /// The public terms of use page. Empty hides the link.
+  /// The public terms of use page (TERMS_URL). Default: [defaultTermsUrl].
   final String termsUrl;
 
   bool get isSupabaseConfigured =>
       supabaseUrl.trim().isNotEmpty && supabaseAnonKey.trim().isNotEmpty;
+
+  /// True if both legal links are set.
+  bool get hasLegalLinks =>
+      privacyPolicyUrl.trim().isNotEmpty && termsUrl.trim().isNotEmpty;
+
+  /// The settings that a release build must have. A release build that
+  /// misses one shows the setup screen ("can't start") instead of running
+  /// without a privacy policy link (App Review guideline 5.1.1).
+  List<String> missingReleaseConfig() => [
+        if (!isSupabaseConfigured) 'SUPABASE_URL/SUPABASE_ANON_KEY',
+        if (privacyPolicyUrl.trim().isEmpty) 'PRIVACY_POLICY_URL',
+        if (termsUrl.trim().isEmpty) 'TERMS_URL',
+      ];
+
+  /// See [missingReleaseConfig]. In debug and profile builds only the
+  /// Supabase settings are required.
+  bool isReleaseConfigComplete({bool release = kReleaseMode}) =>
+      release ? missingReleaseConfig().isEmpty : isSupabaseConfigured;
 
   static Env fromSources() {
     // Prefer compile-time defines, then dotenv.
@@ -69,8 +95,9 @@ class Env {
             ? privacyDefine
             : dotenvGet('PRIVACY_POLICY_URL'))
         .trim();
-    final termsUrl =
+    final termsRaw =
         (termsDefine.isNotEmpty ? termsDefine : dotenvGet('TERMS_URL')).trim();
+    final termsUrl = termsRaw.isEmpty ? defaultTermsUrl : termsRaw;
 
     return Env(
       supabaseUrl: supabaseUrl,

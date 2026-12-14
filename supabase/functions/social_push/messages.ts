@@ -57,7 +57,12 @@ export type MessageInput =
     actorName: string;
     kind: ExitKind;
     minutesLeft: number;
-    reason?: string | null;
+  }
+  | {
+    /// The follow-up of an exit_request when it is no longer pending.
+    type: "exit_closed";
+    actorName: string;
+    status: string;
   }
   | {
     type: "exit_response";
@@ -110,12 +115,17 @@ export function buildMessage(input: MessageInput): string {
       return `${name} reacted to your quit: ${label}`;
     }
     case "exit_request": {
+      // The free-text reason of an emergency is private. It never goes on
+      // the lock screen; the app shows it to the crew.
       if (input.kind === "emergency") {
-        const reason = (input.reason ?? "").trim();
-        const why = reason.length > 0 ? `: ${reason}` : "";
-        return `${name} asks to leave focus for an emergency${why}. Let them go?`;
+        return `${name} asks to leave focus for an emergency. Let them go?`;
       }
       return `${name} wants to quit focus with ${unit(input.minutesLeft)} left. Stay or let go?`;
+    }
+    case "exit_closed": {
+      if (input.status === "withdrawn") return `${name} withdrew the exit request. Nothing to answer.`;
+      if (input.status === "expired") return `${name}'s exit request expired. Nothing to answer.`;
+      return `${name}'s exit request is settled. Nothing to answer.`;
     }
     case "exit_response": {
       if (input.response === "stay") return `${name} says: stay. You can finish this.`;

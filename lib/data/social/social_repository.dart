@@ -22,7 +22,19 @@ abstract interface class SocialRepository {
   Future<void> removeFriend(String userId);
   Future<void> block(String userId);
   Future<void> unblock(String userId);
-  Future<void> report(String userId, String reason);
+  /// Reports a user. With [alertId] (and the alert's [photoPath]), the
+  /// report names the content: the server stores the alert text and keeps
+  /// the photo for review after it expires.
+  Future<void> report(
+    String userId,
+    String reason, {
+    String? alertId,
+    String? photoPath,
+  });
+
+  /// True if the server content filter allows [text] (App Review 1.2).
+  /// The server checks again on save; this is for early feedback.
+  Future<bool> isContentAllowed(String text);
 
   Future<List<Profile>> matchContacts(List<String> normalizedEmails);
 

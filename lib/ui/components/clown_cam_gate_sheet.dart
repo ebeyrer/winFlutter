@@ -84,6 +84,10 @@ class ClownCamGateSheet extends StatefulWidget {
     return 'QUIT $minutesLeft MIN EARLY · $date';
   }
 
+  /// The guidance under the preview when no face is found.
+  static const String noFaceText =
+      'No face found. Hold the phone at eye level, in good light.';
+
   /// The face warp of the camera plugin path (no ARKit).
   static const FaceWarp fallbackWarp = FaceWarp(eyeScale: 1.0);
 
@@ -131,6 +135,18 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
   }
 
   bool get _hasFace => _lensMode ? _lensFace : _face != null;
+
+  /// True while the camera plugin streams frames to face detection.
+  bool _tracking = false;
+
+  /// True if this device can tell whether a face is in the frame: the ARKit
+  /// lens, or the iOS frame stream. Android has no face detection here.
+  bool get _canDetectFace => _lensMode || _tracking;
+
+  /// The photo goes to the crew. It must show a face (App Review 1.2: the
+  /// clown photo is a selfie, not any picture). The button waits for a face
+  /// where the device can detect one.
+  bool get _canCapture => _ready && (!_canDetectFace || _hasFace);
 
   bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -214,14 +230,17 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
     if (!_isIOS || c == null || c.value.isStreamingImages) return;
     try {
       await c.startImageStream(_onFrame);
+      if (mounted) setState(() => _tracking = true);
     } catch (_) {
-      // Tracking is optional. The mask then uses the center position.
+      // Tracking failed to start. The mask then uses the center position,
+      // and the capture cannot wait for a face.
     }
   }
 
   Future<void> _stopTracking() async {
     final c = _controller;
     if (c == null || !c.value.isStreamingImages) return;
+    _tracking = false;
     try {
       await c.stopImageStream();
     } catch (_) {
@@ -285,7 +304,8 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
   }
 
   Future<void> _capture(BuildContext context) async {
-    if (!_ready) return;
+    if (!_canCapture) return;
+    final requireFace = _canDetectFace;
 
     setState(() {
       _busy = true;
@@ -316,6 +336,21 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
         // image data, and Vision and the decoder both apply it. The filter
         // uses mirror false because the points are in the space of the still.
         final face = await _landmarks.detectInImage(bytes);
+        if (requireFace && face == null) {
+          // The still has no face (the face moved away). Try again.
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text(ClownCamGateSheet.noFaceText)),
+          );
+          if (mounted) {
+            setState(() {
+              _busy = false;
+              _face = null;
+            });
+            await _startTracking();
+          }
+          return;
+        }
         png = await _renderPng(
           bytes,
           face: face,
@@ -456,7 +491,11 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
             if (hasPreview && _initError == null) ...[
               Gap.h8,
               Text(
-                _hasFace ? 'Face found' : 'Move your face into the frame',
+                _hasFace
+                    ? 'Face found'
+                    : _canDetectFace
+                        ? ClownCamGateSheet.noFaceText
+                        : 'Move your face into the frame',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -474,7 +513,7 @@ class _ClownCamGateSheetState extends State<ClownCamGateSheet> {
                 ),
                 Expanded(
                   child: FilledButton(
-                    onPressed: _ready ? () => _capture(context) : null,
+                    onPressed: _canCapture ? () => _capture(context) : null,
                     child: const Text('Take photo and end'),
                   ),
                 ),

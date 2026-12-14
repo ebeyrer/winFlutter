@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../data/social/social_models.dart';
@@ -53,10 +55,20 @@ class NotificationActionRouter {
   NotificationActionRouter(
     this._repository, {
     bool Function(Object error)? isPermanentError,
+    this.onRequestClosed,
   }) : _isPermanentError = isPermanentError ?? _defaultPermanent;
 
   final SocialRepository? Function() _repository;
   final bool Function(Object error) _isPermanentError;
+
+  /// Called when an EXIT_* answer fails because the request is no longer
+  /// open (`request_closed`: it expired, was withdrawn or was settled). The
+  /// app tells the user that the answer did not go out.
+  final FutureOr<void> Function(String requestId)? onRequestClosed;
+
+  /// True if [e] is the `request_closed` error of `respond_exit_request`.
+  static bool isRequestClosed(Object e) =>
+      e.toString().contains('request_closed');
 
   static const String reactClown = 'REACT_CLOWN';
   static const String reactSkull = 'REACT_SKULL';
@@ -119,6 +131,14 @@ class NotificationActionRouter {
       }
       return true;
     } catch (e) {
+      if (exit != null && isRequestClosed(e)) {
+        try {
+          await onRequestClosed?.call(id);
+        } catch (_) {
+          // The notice is best effort. The action is done either way.
+        }
+        return true;
+      }
       return _isPermanentError(e);
     }
   }

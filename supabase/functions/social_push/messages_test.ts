@@ -220,25 +220,25 @@ Deno.test("R8, R17: exit requests and answers", () => {
     buildMessage({ type: "exit_request", actorName: "Sam", kind: "talk_down", minutesLeft: 12 }),
     "Sam wants to quit focus with 12 min left. Stay or let go?",
   );
+  // The emergency reason never goes on the lock screen.
+  const emergency = buildMessage({
+    type: "exit_request",
+    actorName: "Sam",
+    kind: "emergency",
+    minutesLeft: 12,
+  });
+  assertEquals(emergency, "Sam asks to leave focus for an emergency. Let them go?");
   assertEquals(
-    buildMessage({
-      type: "exit_request",
-      actorName: "Sam",
-      kind: "emergency",
-      minutesLeft: 12,
-      reason: " Kid is sick ",
-    }),
-    "Sam asks to leave focus for an emergency: Kid is sick. Let them go?",
+    buildMessage({ type: "exit_closed", actorName: "Sam", status: "expired" }),
+    "Sam's exit request expired. Nothing to answer.",
   );
   assertEquals(
-    buildMessage({
-      type: "exit_request",
-      actorName: "Sam",
-      kind: "emergency",
-      minutesLeft: 12,
-      reason: null,
-    }),
-    "Sam asks to leave focus for an emergency. Let them go?",
+    buildMessage({ type: "exit_closed", actorName: "Sam", status: "withdrawn" }),
+    "Sam withdrew the exit request. Nothing to answer.",
+  );
+  assertEquals(
+    buildMessage({ type: "exit_closed", actorName: "Sam", status: "approved" }),
+    "Sam's exit request is settled. Nothing to answer.",
   );
   assertEquals(
     buildMessage({ type: "exit_response", actorName: "Alex", kind: "talk_down", response: "stay" }),

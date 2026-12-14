@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -31,7 +31,9 @@ class SupabaseController extends StateNotifier<SupabaseState> {
   SupabaseController() : super(SupabaseState.unconfigured);
 
   Future<void> initIfConfigured(Env env) async {
-    if (!env.isSupabaseConfigured) {
+    if (!env.isReleaseConfigComplete()) {
+      // Fail loudly: the app shows the setup screen ("can't start").
+      debugPrint('Missing release config: ${env.missingReleaseConfig()}');
       state = const SupabaseState(isInitialized: false, isConfigured: false);
       return;
     }

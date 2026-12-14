@@ -173,14 +173,47 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<void> report(String userId, String reason) async {
+  Future<void> report(
+    String userId,
+    String reason, {
+    String? alertId,
+    String? photoPath,
+  }) async {
     final me = _requireUserId();
-    await _client.from('user_feedback').insert({
-      'user_id': me,
-      'kind': 'user_report',
-      'description': reason,
-      'context': {'reported_user_id': userId},
-    });
+    try {
+      await _client.rpc<dynamic>(
+        'report_content',
+        params: {
+          'p_reported_user': userId,
+          'p_reason': reason,
+          'p_alert_id': alertId,
+          'p_photo_path': photoPath,
+        },
+      );
+    } on PostgrestException catch (e) {
+      // An older database has no report_content. Keep the plain report.
+      if (e.code != 'PGRST202') rethrow;
+      await _client.from('user_feedback').insert({
+        'user_id': me,
+        'kind': 'user_report',
+        'description': reason,
+        'context': {
+          'reported_user_id': userId,
+          if (alertId != null) 'alert_id': alertId,
+          if (photoPath != null) 'photo_path': photoPath,
+        },
+      });
+    }
+  }
+
+  @override
+  Future<bool> isContentAllowed(String text) async {
+    _requireUserId();
+    final data = await _client.rpc<dynamic>(
+      'content_is_objectionable',
+      params: {'p_text': text},
+    );
+    return data != true;
   }
 
   @override

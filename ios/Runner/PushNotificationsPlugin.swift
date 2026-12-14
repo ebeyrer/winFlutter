@@ -373,6 +373,25 @@ extension PushNotificationsPlugin {
     }
   }
 
+  // MARK: Stale exit request notice
+
+  /// Posts a local notification that says a lock screen answer did not go
+  /// out. Its identifier is the request's apns-collapse-id ("exit.<id>"), so
+  /// it replaces the request in Notification Center. It has no actions.
+  static func showRequestClosedNotice(requestId: String, body: String) {
+    let content = UNMutableNotificationContent()
+    content.title = "Win the Year"
+    content.body = body
+    content.threadIdentifier = "exit.\(requestId)"
+    content.userInfo = ["route": "/crew/exit/\(requestId)", "request_id": requestId]
+    if #available(iOS 15.0, *) {
+      content.interruptionLevel = .active
+    }
+    let request = UNNotificationRequest(
+      identifier: "exit.\(requestId)", content: content, trigger: nil)
+    UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+  }
+
   // MARK: Call observer (R16)
 
   private static var callObserver: CallStateObserver?
@@ -409,6 +428,17 @@ extension PushNotificationsPlugin {
       } else {
         PushNotificationsPlugin.savePendingActions([])
       }
+      result(nil)
+      return true
+
+    case "showRequestClosedNotice":
+      let args = call.arguments as? [String: Any]
+      guard let requestId = args?["request_id"] as? String, !requestId.isEmpty else {
+        result(nil)
+        return true
+      }
+      let body = (args?["body"] as? String) ?? "That exit request is already over."
+      PushNotificationsPlugin.showRequestClosedNotice(requestId: requestId, body: body)
       result(nil)
       return true
 

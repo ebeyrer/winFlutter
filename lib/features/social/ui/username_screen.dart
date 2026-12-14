@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/auth.dart';
+import '../../../app/errors.dart'
+    show isObjectionableContentError, objectionableContentMessage;
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/components/info_banner.dart';
@@ -107,7 +109,9 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
         _saving = false;
         _error = e is PostgrestException && e.code == '23505'
             ? 'That username is taken.'
-            : 'Could not save the username. Try again.';
+            : isObjectionableContentError(e)
+                ? objectionableContentMessage(e)
+                : 'Could not save the username. Try again.';
       });
       return;
     }

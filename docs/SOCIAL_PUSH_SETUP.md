@@ -169,7 +169,7 @@ Use two TestFlight builds with two accounts (A and B).
 2. B accepts. A gets "B accepted. You are crew now." (`friend_accepted`)
 3. A starts a crew session with B. B gets "A started N min of focus." (`crew_started`)
 4. A taps End early. B gets the exit request on the lock screen with
-   "Stay" and "Let go" (`exit_request`, time-sensitive). B taps Stay.
+   "Stay" and "Let go" (`exit_request`; time-sensitive only for an emergency). B taps Stay.
    A gets "B says: stay." (`exit_response`)
 5. A quits. B gets the quit alert (`quit_alert`). A late clown photo sends
    `photo_added`.

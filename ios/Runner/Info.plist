@@ -57,6 +57,9 @@
 	<string>Win the Year sends the email addresses in your contacts to its server to find friends who already use the app. The server does not keep them.</string>
 	<key>NSFamilyControlsUsageDescription</key>
 	<string>Win the Year uses Screen Time to block the apps you choose during a focus session.</string>
+	<!-- NSBonjourServices and NSLocalNetworkUsageDescription are for Flutter
+	     debugging only. The Runner build phase "Strip Debug Info.plist Keys"
+	     deletes both from the built Info.plist in Release builds. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Win The Year uses the local network for debugging during development.</string>
 	<key>NSMicrophoneUsageDescription</key>

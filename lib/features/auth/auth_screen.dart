@@ -7,6 +7,7 @@ import '../../app/errors.dart';
 import '../../app/supabase.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/components/info_banner.dart';
+import '../../ui/components/legal_links.dart';
 import '../../ui/spacing.dart';
 import 'apple_sign_in.dart';
 import 'apple_sign_in_button.dart';
@@ -423,6 +424,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 : 'Create an account',
           ),
         ),
+        Gap.h16,
+        const LegalLinks(),
       ],
     );
   }

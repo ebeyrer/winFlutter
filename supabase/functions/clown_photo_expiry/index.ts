@@ -6,6 +6,9 @@
 /// - This function removes the expired files through the Storage API, then
 ///   clears quit_alerts.photo_path. photo_expires_at stays, so the app shows
 ///   "Photo expired".
+/// - A reported photo (quit_alerts.photo_reported_at, set by report_content)
+///   is moved to "review/<path>" instead, for moderation. Clients cannot read
+///   that folder. quit_alerts.review_photo_path stores the new path.
 /// - The pg_cron job expire_clown_photos (each 15 minutes) calls this
 ///   function through pg_net when one or more photos are due.
 ///
@@ -23,7 +26,7 @@
 /// - SUPABASE_SERVICE_ROLE_KEY
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { expiredPhotoBatches, PHOTO_BUCKET } from "./plan.ts";
+import { expiredPhotoBatches, PHOTO_BUCKET, reviewPathFor, splitReported } from "./plan.ts";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -67,7 +70,7 @@ Deno.serve(async (req: Request) => {
 
   const { data, error } = await db
     .from("quit_alerts")
-    .select("id, photo_path")
+    .select("id, photo_path, photo_reported_at")
     .not("photo_path", "is", null)
     .lte("photo_expires_at", nowIso)
     .order("photo_expires_at", { ascending: true })
@@ -78,7 +81,34 @@ Deno.serve(async (req: Request) => {
   let cleared = 0;
   const failures: string[] = [];
 
-  for (const batch of expiredPhotoBatches(data ?? [])) {
+  const { reported, expired } = splitReported(data ?? []);
+  let kept = 0;
+
+  // Reported photos: move them to the review folder, then clear photo_path.
+  for (const row of reported) {
+    const from = row.photo_path as string;
+    const to = reviewPathFor(from);
+    const moved = await db.storage.from(PHOTO_BUCKET).move(from, to);
+    if (moved.error) {
+      // The file is gone (for example, the owner deleted it) or the move
+      // failed. Remove it as usual so the job does not retry forever.
+      failures.push(`review move ${row.id}: ${moved.error.message}`);
+      expired.push(row);
+      continue;
+    }
+    const upd = await db
+      .from("quit_alerts")
+      .update({ photo_path: null, review_photo_path: to })
+      .eq("id", row.id)
+      .select("id");
+    if (upd.error) {
+      failures.push(upd.error.message);
+      continue;
+    }
+    kept += (upd.data ?? []).length;
+  }
+
+  for (const batch of expiredPhotoBatches(expired)) {
     // remove() does not fail for a file that is already gone. Thus a
     // missing file still clears photo_path.
     const res = await db.storage.from(PHOTO_BUCKET).remove(batch.paths);
@@ -106,6 +136,7 @@ Deno.serve(async (req: Request) => {
   return jsonResponse(failures.length > 0 ? 207 : 200, {
     removed,
     cleared,
+    kept,
     failures: failures.length,
   });
 });

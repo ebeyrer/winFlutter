@@ -231,7 +231,8 @@ void main() {
     await tester.tap(find.text('Inappropriate photo'));
     await tester.pumpAndSettle();
 
-    expect(repo.calls, contains('report:evan-id:Inappropriate photo'));
+    // The report names the alert (guideline 1.2). This alert has no photo.
+    expect(repo.calls, contains('report:evan-id:Inappropriate photo:a1:'));
   });
 
   testWidgets('owner_has_no_report_action', (tester) async {

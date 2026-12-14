@@ -103,6 +103,9 @@ String? stakeError({
   return null;
 }
 
+const String charityNotAllowedText =
+    "That charity name has words we don't allow. Use another name.";
+
 const String stakeHonorCopy =
     'Win the Year never charges you. If you quit early, you owe this to the '
     'charity and your referee checks.';
@@ -418,7 +421,9 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
     );
   }
 
-  void _done(List<Profile> friends) {
+  bool _checking = false;
+
+  Future<void> _done(List<Profile> friends) async {
     final crew = _crew(friends);
     final ids = [for (final f in crew) f.userId];
     CrewStake? stake;
@@ -429,6 +434,29 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
         refereeId: _referee(crew)!,
       );
     }
+    if (stake != null) {
+      // The crew sees the charity name in a push. The server filter rejects
+      // objectionable names (guideline 1.2); check early for a clear message.
+      final repo = ref.read(socialRepositoryProvider);
+      if (repo != null) {
+        setState(() => _checking = true);
+        var allowed = true;
+        try {
+          allowed = await repo.isContentAllowed(stake.charity);
+        } catch (_) {
+          // Offline: the server checks again when the session starts.
+        }
+        if (!mounted) return;
+        setState(() => _checking = false);
+        if (!allowed) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(content: Text(charityNotAllowedText)),
+          );
+          return;
+        }
+      }
+    }
+    if (!mounted) return;
     Navigator.of(context).pop(
       CrewChoice(
         memberIds: ids,
@@ -525,7 +553,9 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
                 width: double.infinity,
                 child: FilledButton(
                   key: const Key('crew_picker_done'),
-                  onPressed: problem == null ? () => _done(list) : null,
+                  onPressed: problem == null && !_checking
+                      ? () => _done(list)
+                      : null,
                   child: const Text('Done'),
                 ),
               ),

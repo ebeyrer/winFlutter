@@ -7,7 +7,39 @@ export const PHOTO_BUCKET = "clown-photos";
 /// The Storage API removes at most this many files in one call (we keep a margin).
 export const REMOVE_BATCH_SIZE = 100;
 
-export type ExpiredRow = { id: string; photo_path: string | null };
+export type ExpiredRow = {
+  id: string;
+  photo_path: string | null;
+  /// Set when a user reported the alert (report_content). The photo is kept
+  /// for review instead of deleted.
+  photo_reported_at?: string | null;
+};
+
+/// The folder of the photos kept for review. No storage policy lets a client
+/// read it: the select policy matches only quit_alerts.photo_path and the
+/// owner's own "<user_id>/" folder.
+export const REVIEW_FOLDER = "review";
+
+/// "<owner>/<session>.png" -> "review/<owner>/<session>.png".
+export function reviewPathFor(photoPath: string): string {
+  return `${REVIEW_FOLDER}/${photoPath}`;
+}
+
+/// Splits the expired rows into reported rows (kept for review) and the
+/// others (deleted). Rows with no path are skipped.
+export function splitReported(rows: ExpiredRow[]): { reported: ExpiredRow[]; expired: ExpiredRow[] } {
+  const reported: ExpiredRow[] = [];
+  const expired: ExpiredRow[] = [];
+  for (const r of rows) {
+    if (typeof r.photo_path !== "string" || r.photo_path.length === 0) continue;
+    if (typeof r.photo_reported_at === "string" && r.photo_reported_at.length > 0) {
+      reported.push(r);
+    } else {
+      expired.push(r);
+    }
+  }
+  return { reported, expired };
+}
 
 export type PhotoBatch = { alertIds: string[]; paths: string[] };
 

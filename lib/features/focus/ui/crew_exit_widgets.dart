@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../app/errors.dart'
+    show isObjectionableContentError, objectionableContentMessage;
 import '../../../data/social/social_models.dart';
 import '../../../ui/spacing.dart';
 
@@ -29,6 +31,7 @@ String crewExitErrorMessage(Object e) {
   if (has('emergency_limit')) return emergencyLimitText;
   if (has('pause_limit')) return 'No call pauses left in this session.';
   if (has('request_closed')) return 'This request is already over.';
+  if (isObjectionableContentError(e)) return objectionableContentMessage(e);
   if (has('session_ended') || has('session_not_running')) {
     return 'This focus session is already over.';
   }

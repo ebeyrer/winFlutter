@@ -1,5 +1,5 @@
-/// Pure push rules of social_push: types, categories, the R12 hold and the
-/// R14 rate caps. This file has no network or database code. Deno tests
+/// Pure push rules of social_push: types, categories, APNs headers, the R12
+/// hold, quiet hours and the R14 rate caps. This file has no network or database code. Deno tests
 /// cover it (policy_test.ts).
 
 export const PUSH_TYPES = [
@@ -11,6 +11,7 @@ export const PUSH_TYPES = [
   "reaction",
   "exit_request",
   "exit_response",
+  "exit_closed",
   "stake_owed",
 ] as const;
 
@@ -42,9 +43,61 @@ export function categoryFor(type: PushType): string | null {
   }
 }
 
-/// aps["interruption-level"]: exit_request breaks through a Focus mode.
-export function interruptionLevelFor(type: PushType): "active" | "time-sensitive" {
-  return type === "exit_request" ? "time-sensitive" : "active";
+export type ExitKind = "talk_down" | "emergency";
+
+/// aps["interruption-level"].
+/// - Only an emergency exit_request breaks through a Focus mode
+///   (time-sensitive). A talk_down request is "active".
+/// - exit_closed replaces the request on the lock screen without a sound
+///   ("passive").
+export function interruptionLevelFor(
+  type: PushType,
+  exitKind?: ExitKind | string | null,
+): "passive" | "active" | "time-sensitive" {
+  if (type === "exit_request" && exitKind === "emergency") return "time-sensitive";
+  if (type === "exit_closed") return "passive";
+  return "active";
+}
+
+// ---------------------------------------------------------------------------
+// APNs headers: apns-expiration and apns-collapse-id
+// ---------------------------------------------------------------------------
+
+/// exit_closed stays in the APNs store this long when the phone is offline.
+export const EXIT_CLOSED_TTL_SECONDS = 24 * 3600;
+
+export type ApnsHeaderOptions = {
+  /// apns-expiration (UNIX seconds). APNs drops the push after this time.
+  expiration?: number;
+  /// apns-collapse-id. A later push with the same id replaces the shown one.
+  collapseId?: string;
+};
+
+/// The collapse id of an exit request and of its exit_closed follow-up.
+/// Thus the follow-up replaces the request on the lock screen.
+export function exitCollapseId(requestId: string): string {
+  return `exit.${requestId}`;
+}
+
+export function apnsHeaderOptions(args: {
+  type: PushType;
+  requestId?: string | null;
+  /// exit_request: the expires_at of the request.
+  expiresAt?: string | null;
+  now: Date;
+}): ApnsHeaderOptions {
+  const out: ApnsHeaderOptions = {};
+  if ((args.type === "exit_request" || args.type === "exit_closed") && args.requestId) {
+    out.collapseId = exitCollapseId(args.requestId);
+  }
+  if (args.type === "exit_request" && args.expiresAt) {
+    const t = Date.parse(args.expiresAt);
+    if (!Number.isNaN(t)) out.expiration = Math.floor(t / 1000);
+  }
+  if (args.type === "exit_closed") {
+    out.expiration = Math.floor(args.now.getTime() / 1000) + EXIT_CLOSED_TTL_SECONDS;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -56,7 +109,12 @@ export const HOLD_GRACE_SECONDS = 60;
 
 /// Time-critical pushes: they are useless after the session, so they are
 /// dropped instead of held.
-const DROP_WHEN_FOCUSING: ReadonlySet<PushType> = new Set(["crew_started", "exit_request"]);
+/// exit_closed follows an exit_request, which was dropped too.
+const DROP_WHEN_FOCUSING: ReadonlySet<PushType> = new Set([
+  "crew_started",
+  "exit_request",
+  "exit_closed",
+]);
 
 /// exit_response goes to the owner of the session that asked the crew. That
 /// owner waits for the answer inside the session. Thus it is never held.
@@ -91,6 +149,102 @@ export function activeFocusEnds(rows: FocusRow[], now: Date): Map<string, Date> 
 }
 
 // ---------------------------------------------------------------------------
+// Quiet hours: 22:00 to 08:00 in the time zone of the recipient
+// ---------------------------------------------------------------------------
+
+export const QUIET_START_HOUR = 22;
+export const QUIET_END_HOUR = 8;
+
+/// Friend-facing pushes that can wait: in quiet hours they go out at 08:00.
+const DEFER_IN_QUIET_HOURS: ReadonlySet<PushType> = new Set([
+  "friend_request",
+  "friend_accepted",
+  "quit_alert",
+  "photo_added",
+  "reaction",
+  "stake_owed",
+]);
+
+/// Time-critical and useless in the morning: dropped in quiet hours.
+const DROP_IN_QUIET_HOURS: ReadonlySet<PushType> = new Set(["crew_started"]);
+
+// exit_request (the crew answers during the session; an emergency must be
+// immediate), exit_response (the owner waits for it) and exit_closed (it only
+// replaces the request) ignore quiet hours.
+
+/// The local hour and minute at `at` in `timeZone`, or null when the time
+/// zone is unknown or not valid.
+export function localTime(at: Date, timeZone: string | null | undefined):
+  | { hour: number; minute: number }
+  | null {
+  if (typeof timeZone !== "string" || timeZone.trim().length === 0) return null;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timeZone.trim(),
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(at);
+    const hour = Number(parts.find((p) => p.type === "hour")?.value);
+    const minute = Number(parts.find((p) => p.type === "minute")?.value);
+    if (Number.isNaN(hour) || Number.isNaN(minute)) return null;
+    return { hour: hour % 24, minute };
+  } catch (_) {
+    return null;
+  }
+}
+
+/// True when `at` is in quiet hours for `timeZone`. An unknown time zone
+/// has no quiet hours (we cannot know the night of the recipient).
+export function inQuietHours(at: Date, timeZone: string | null | undefined): boolean {
+  const t = localTime(at, timeZone);
+  if (!t) return false;
+  return t.hour >= QUIET_START_HOUR || t.hour < QUIET_END_HOUR;
+}
+
+/// The next 08:00 local time after `at`.
+export function quietHoursEnd(at: Date, timeZone: string): Date {
+  const t = localTime(at, timeZone);
+  if (!t) return at;
+  const nowMinutes = t.hour * 60 + t.minute;
+  const minutes = (QUIET_END_HOUR * 60 - nowMinutes + 1440) % 1440;
+  const startOfMinute = at.getTime() - (at.getTime() % 60000);
+  let end = new Date(startOfMinute + minutes * 60000);
+  // A DST change in the night moves the result by one hour. Fix it.
+  const check = localTime(end, timeZone);
+  if (check?.hour === QUIET_END_HOUR - 1) end = new Date(end.getTime() + 3600000);
+  if (check?.hour === QUIET_END_HOUR + 1) end = new Date(end.getTime() - 3600000);
+  return end;
+}
+
+export type DeliveryDecision =
+  | { kind: "send" }
+  | { kind: "drop" }
+  | { kind: "hold"; releaseAt: Date };
+
+/// R12 and quiet hours for one recipient.
+/// - R12 first: a recipient in focus gets the push at the planned end + 60 s
+///   (or never, for a time-critical type).
+/// - Then quiet hours, at the time when the push would go out.
+export function deliveryDecision(args: {
+  type: PushType;
+  focusEndsAt: Date | null;
+  timeZone: string | null | undefined;
+  now: Date;
+}): DeliveryDecision {
+  const focus = holdDecision(args.type, args.focusEndsAt);
+  if (focus === "drop") return { kind: "drop" };
+  const at = focus === "hold" ? releaseAfter(args.focusEndsAt!) : args.now;
+  if (inQuietHours(at, args.timeZone)) {
+    if (DROP_IN_QUIET_HOURS.has(args.type)) return { kind: "drop" };
+    if (DEFER_IN_QUIET_HOURS.has(args.type)) {
+      return { kind: "hold", releaseAt: quietHoursEnd(at, args.timeZone!) };
+    }
+  }
+  return focus === "hold" ? { kind: "hold", releaseAt: at } : { kind: "send" };
+}
+
+// ---------------------------------------------------------------------------
 // R14: rate caps (public.rate_limit_check)
 // ---------------------------------------------------------------------------
 
@@ -115,6 +269,8 @@ export function rateRules(args: {
   alertId?: string | null;
 }): RateRule[] {
   const rules: RateRule[] = [];
+  // exit_closed only replaces a request that the recipient already got.
+  if (args.type === "exit_closed") return rules;
   if (args.type === "reaction" && args.alertId) {
     rules.push({
       key: `social_push:reaction:${args.alertId}`,
