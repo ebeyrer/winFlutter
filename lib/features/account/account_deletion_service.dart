@@ -158,7 +158,8 @@ const FlutterSecureStorage _appSecureStorage = FlutterSecureStorage(
 /// SharedPreferences is cleared.
 Future<void> clearAllLocalData([SignOutService? signOutService]) async {
   if (signOutService != null) {
-    await signOutService.clearUserData();
+    // The account is gone: its queued crew ends cannot be sent.
+    await signOutService.clearUserData(keepCrewOutbox: false);
   } else {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();

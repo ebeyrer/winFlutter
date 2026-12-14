@@ -203,6 +203,9 @@ class FakeSocialRepository implements SocialRepository {
     lastStartPlannedEndAt = plannedEndAt;
   }
 
+  /// The pausedSeconds of the last endCrewSession call.
+  int? lastPausedSeconds;
+
   @override
   Future<void> heartbeat(String sessionId) async {
     _enter('heartbeat:$sessionId');
@@ -214,7 +217,9 @@ class FakeSocialRepository implements SocialRepository {
     required bool completed,
     DateTime? endedAt,
     CrewEndReason? reason,
+    int? pausedSeconds,
   }) async {
+    lastPausedSeconds = pausedSeconds;
     final tag = switch (reason) {
       null => completed ? 'completed' : 'early',
       CrewEndReason.completed => 'completed',

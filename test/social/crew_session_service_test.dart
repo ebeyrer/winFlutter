@@ -603,6 +603,69 @@ void main() {
     expect(repo.lastEndedAt!.isBefore(before), isFalse);
   });
 
+  test('end_sends_the_pause_time_of_the_device', () async {
+    await setUpContainer();
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+    await service().onSessionStarted(session());
+
+    // Two pauses: 60 s ended, and one that runs for about 30 s now.
+    final paused = session().copyWith(
+      pausedSeconds: 60,
+      pauseCount: 2,
+      pausedAt: DateTime.now().subtract(const Duration(seconds: 30)),
+    );
+    await service().onSessionEnded(paused, FocusSessionEndReason.completed);
+
+    expect(repo.calls.last, 'end:s1:completed');
+    expect(repo.lastPausedSeconds, inInclusiveRange(89, 91));
+  });
+
+  test('queued_end_keeps_the_pause_time', () async {
+    await setUpContainer();
+    container.read(pendingCrewChoiceProvider.notifier).state = _crew;
+    await service().onSessionStarted(session());
+
+    repo.offline = true;
+    await service().onSessionEnded(
+      session().copyWith(pausedSeconds: 45),
+      FocusSessionEndReason.completed,
+    );
+    expect(pendingEnds().single['pausedSeconds'], 45);
+
+    repo.offline = false;
+    await service().onAppResumed();
+    expect(repo.calls.last, 'end:s1:completed');
+    expect(repo.lastPausedSeconds, 45);
+  });
+
+  test('an_end_queued_before_sign_out_is_sent_at_the_next_sign_in', () async {
+    // Sign-out keeps social.pendingEnds.<uid> (isCrewOutboxKey). A new
+    // service for the same user sends it when bootstrap calls
+    // flushPendingEnds after the sign-in.
+    await setUpContainer(
+      initialPrefs: {
+        'social.pendingEnds.me': jsonEncode([
+          {
+            'id': 's1',
+            'completed': false,
+            'reason': 'early_exit',
+            'queuedAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        ]),
+        // The queue of another user stays untouched.
+        'social.pendingEnds.other': jsonEncode([
+          {'id': 's9', 'completed': false, 'reason': 'early_exit'},
+        ]),
+      },
+    );
+
+    await service().flushPendingEnds();
+
+    expect(repo.calls, ['end:s1:early']);
+    expect(pendingEnds(), isEmpty);
+    expect(prefs.getString('social.pendingEnds.other'), isNotNull);
+  });
+
   test('queued_end_sends_the_original_end_time', () async {
     // A whole second: the ISO text keeps the value exact.
     final now = DateTime.now().toUtc();
@@ -766,6 +829,7 @@ class _RejectingRepository extends FakeSocialRepository {
     required bool completed,
     DateTime? endedAt,
     CrewEndReason? reason,
+    int? pausedSeconds,
   }) {
     throw const PostgrestException(message: 'session_not_found', code: 'P0002');
   }
@@ -780,6 +844,7 @@ class _FailingEndRepository extends FakeSocialRepository {
     required bool completed,
     DateTime? endedAt,
     CrewEndReason? reason,
+    int? pausedSeconds,
   }) {
     final e = endError;
     if (e != null) throw e;
@@ -788,6 +853,7 @@ class _FailingEndRepository extends FakeSocialRepository {
       completed: completed,
       endedAt: endedAt,
       reason: reason,
+      pausedSeconds: pausedSeconds,
     );
   }
 }

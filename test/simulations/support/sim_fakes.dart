@@ -485,7 +485,10 @@ class SimSocialRepository implements SocialRepository {
 
   @override
   Future<void> endCrewSession(String sessionId,
-      {required bool completed, DateTime? endedAt, CrewEndReason? reason,}) async {
+      {required bool completed,
+      DateTime? endedAt,
+      CrewEndReason? reason,
+      int? pausedSeconds,}) async {
     if (endLatency > Duration.zero) await Future<void>.delayed(endLatency);
     final wire = reason?.wire ?? (completed ? 'completed' : 'early_exit');
     _net('end:$sessionId:${completed ? 'completed' : 'early'}');

@@ -25,17 +25,33 @@ enum CallPauseResult {
 }
 
 final crewCallPauseProvider = Provider<CrewCallPause>((ref) {
-  return CrewCallPause(ref);
+  final pauser = CrewCallPause(ref);
+  ref.onDispose(pauser.dispose);
+  return pauser;
 });
 
 /// Pauses a crew session for a phone call (crew v2 R16).
 ///
 /// The server must accept the pause first: else the crew would see a quit.
-/// The resume is local first (the server auto-resumes after 10 min anyway).
+/// The resume is local first. A failed server resume is tried again
+/// ([resumeRetryDelays]). If all tries fail, the end report still carries
+/// the pause time of the device, and the server credits no more than that.
 class CrewCallPause {
-  CrewCallPause(this._ref);
+  CrewCallPause(this._ref, {List<Duration>? retryDelays})
+      : _retryDelays = retryDelays ?? resumeRetryDelays;
 
   final Ref _ref;
+  final List<Duration> _retryDelays;
+
+  /// The waits before each new try of a failed server resume.
+  static const List<Duration> resumeRetryDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 10),
+    Duration(seconds: 30),
+  ];
+
+  Timer? _retry;
+  bool _disposed = false;
 
   /// The error of the last failed pause, for the copy.
   Object? lastError;
@@ -65,16 +81,57 @@ class CrewCallPause {
     return ok ? CallPauseResult.paused : CallPauseResult.notAllowed;
   }
 
+  /// Resumes the session on the device, then on the server. A failed
+  /// server call is tried again in the background; this method does not
+  /// wait for the later tries.
   Future<void> resume(FocusSession session) async {
+    _retry?.cancel();
+    _retry = null;
     await _ref.read(activeFocusSessionProvider.notifier).resumeFromPause();
+    if (!await _sendResume(session.id)) _scheduleRetry(session.id, 0);
+  }
+
+  /// Returns true if the server got the resume (or no server exists).
+  Future<bool> _sendResume(String sessionId) async {
     final repo = _ref.read(socialRepositoryProvider);
-    if (repo == null) return;
+    if (repo == null) return true;
     try {
-      await repo.resumeCrewSession(session.id);
+      await repo.resumeCrewSession(sessionId);
+      return true;
     } catch (e) {
-      // The server ends the pause on its own after 10 minutes.
       debugPrint('Crew resume failed: ${e.runtimeType}');
+      return false;
     }
+  }
+
+  void _scheduleRetry(String sessionId, int attempt) {
+    if (_disposed || attempt >= _retryDelays.length) return;
+    _retry = Timer(_retryDelays[attempt], () async {
+      _retry = null;
+      if (_disposed || !_stillResumed(sessionId)) return;
+      if (!await _sendResume(sessionId)) _scheduleRetry(sessionId, attempt + 1);
+    });
+  }
+
+  /// True while the session of [sessionId] runs, is not paused again, and
+  /// its crew session is active. Else a late resume has no use.
+  bool _stillResumed(String sessionId) {
+    final s = _ref.read(activeFocusSessionProvider).valueOrNull;
+    return s != null &&
+        s.id == sessionId &&
+        s.isActive &&
+        !s.isPaused &&
+        crewActive(sessionId);
+  }
+
+  /// True while a failed server resume waits for its next try.
+  @visibleForTesting
+  bool get resumeRetryPending => _retry != null;
+
+  void dispose() {
+    _disposed = true;
+    _retry?.cancel();
+    _retry = null;
   }
 }
 

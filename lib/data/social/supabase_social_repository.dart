@@ -237,6 +237,7 @@ class SupabaseSocialRepository implements SocialRepository {
     required bool completed,
     DateTime? endedAt,
     CrewEndReason? reason,
+    int? pausedSeconds,
   }) async {
     await _client.rpc<dynamic>(
       'end_crew_session',
@@ -250,6 +251,7 @@ class SupabaseSocialRepository implements SocialRepository {
           // The server corrects the device clock with this value.
           'p_client_now': DateTime.now().toUtc().toIso8601String(),
         },
+        if (pausedSeconds != null) 'p_client_paused_seconds': pausedSeconds,
       },
     );
   }

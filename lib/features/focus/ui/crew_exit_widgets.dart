@@ -29,6 +29,9 @@ String crewExitErrorMessage(Object e) {
   if (has('emergency_limit')) return emergencyLimitText;
   if (has('pause_limit')) return 'No call pauses left in this session.';
   if (has('request_closed')) return 'This request is already over.';
+  if (has('rate_limited')) {
+    return 'You just asked your crew. Try again in 2 minutes.';
+  }
   if (has('session_ended') || has('session_not_running')) {
     return 'This focus session is already over.';
   }

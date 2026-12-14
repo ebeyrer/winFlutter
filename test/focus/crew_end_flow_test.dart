@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -47,7 +48,10 @@ void main() {
   late ProviderContainer container;
   late _FakePush push;
 
-  Future<void> setUpContainer({FakeSocialRepository? repository}) async {
+  Future<void> setUpContainer({
+    FakeSocialRepository? repository,
+    List<Duration>? resumeRetryDelays,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -86,6 +90,12 @@ void main() {
         crewTaskTitleReaderProvider.overrideWithValue(() => 'Write report'),
         clownPhotoStoreProvider.overrideWithValue(_MemPhotoStore()),
         pushNotificationServiceProvider.overrideWithValue(push),
+        if (resumeRetryDelays != null)
+          crewCallPauseProvider.overrideWith((ref) {
+            final pauser = CrewCallPause(ref, retryDelays: resumeRetryDelays);
+            ref.onDispose(pauser.dispose);
+            return pauser;
+          }),
       ],
     );
     addTearDown(container.dispose);
@@ -427,6 +437,73 @@ void main() {
       expect(repo.calls.where((c) => c.startsWith('pause:')), hasLength(2));
     });
 
+    test('the resume records the pause time; the end report sends it',
+        () async {
+      await setUpContainer();
+      final s = await startCrewSession();
+      final pauser = container.read(crewCallPauseProvider);
+      expect(await pauser.pause(active()), CallPauseResult.paused);
+      sessions.active = active().copyWith(
+        pausedAt: DateTime.now().subtract(const Duration(minutes: 2)),
+      );
+      container.invalidate(activeFocusSessionProvider);
+      await container.read(activeFocusSessionProvider.future);
+
+      await pauser.resume(active());
+      expect(active().pausedSeconds, inInclusiveRange(119, 121));
+
+      await container
+          .read(activeFocusSessionProvider.notifier)
+          .endSession(reason: FocusSessionEndReason.completed);
+      await container
+          .read(activeFocusSessionProvider.notifier)
+          .lastCrewEnd;
+      expect(repo.calls.last, startsWith('end:${s.id}:'));
+      expect(repo.lastPausedSeconds, inInclusiveRange(119, 121));
+    });
+
+    test('a failed server resume is tried again', () async {
+      final failing = _ResumeFailRepository(failures: 2);
+      await setUpContainer(
+        repository: failing,
+        resumeRetryDelays: const [
+          Duration(milliseconds: 10),
+          Duration(milliseconds: 10),
+          Duration(milliseconds: 10),
+        ],
+      );
+      final s = await startCrewSession();
+      final pauser = container.read(crewCallPauseProvider);
+      expect(await pauser.pause(active()), CallPauseResult.paused);
+
+      await pauser.resume(active());
+      expect(active().isPaused, isFalse);
+      expect(pauser.resumeRetryPending, isTrue);
+
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(failing.resumeTries, 3);
+      expect(repo.calls.last, 'resume:${s.id}');
+      expect(pauser.resumeRetryPending, isFalse);
+    });
+
+    test('a resume retry stops when the session pauses again', () async {
+      final failing = _ResumeFailRepository(failures: 100);
+      await setUpContainer(
+        repository: failing,
+        resumeRetryDelays: const [Duration(milliseconds: 20)],
+      );
+      await startCrewSession();
+      final pauser = container.read(crewCallPauseProvider);
+      expect(await pauser.pause(active()), CallPauseResult.paused);
+      await pauser.resume(active());
+      expect(failing.resumeTries, 1);
+      // A second call pauses the session before the retry.
+      expect(await pauser.pause(active()), CallPauseResult.paused);
+
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(failing.resumeTries, 1);
+    });
+
     test('a pause adds 10 minutes at most', () async {
       await setUpContainer();
       final s = await startCrewSession();
@@ -484,7 +561,9 @@ void main() {
         pauseCount: 1,
         pausedAt: at.add(const Duration(minutes: 5)),
       );
-      final back = FocusSession.fromJson(s.toJson());
+      final back =
+          FocusSession.fromJson(s.copyWith(pausedSeconds: 75).toJson());
+      expect(back.pausedSeconds, 75);
       expect(back.pauseCount, 1);
       expect(back.pausedAt, s.pausedAt);
       // Old json has no pause fields.
@@ -496,6 +575,7 @@ void main() {
         'status': 'active',
       });
       expect(old.pauseCount, 0);
+      expect(old.pausedSeconds, 0);
       expect(old.isPaused, isFalse);
     });
   });
@@ -561,6 +641,21 @@ class _LimitRepository extends FakeSocialRepository {
     String? reason,
   }) async {
     throw const PostgrestException(message: 'emergency_limit', code: 'P0001');
+  }
+}
+
+/// The first [failures] resume calls fail (no network).
+class _ResumeFailRepository extends FakeSocialRepository {
+  _ResumeFailRepository({required this.failures});
+
+  final int failures;
+  int resumeTries = 0;
+
+  @override
+  Future<void> resumeCrewSession(String sessionId) async {
+    resumeTries++;
+    if (resumeTries <= failures) throw const SocketException('offline');
+    return super.resumeCrewSession(sessionId);
   }
 }
 
@@ -709,6 +804,7 @@ class _SlowEndRepository extends FakeSocialRepository {
     required bool completed,
     DateTime? endedAt,
     CrewEndReason? reason,
+    int? pausedSeconds,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     return super.endCrewSession(
@@ -716,6 +812,7 @@ class _SlowEndRepository extends FakeSocialRepository {
       completed: completed,
       endedAt: endedAt,
       reason: reason,
+      pausedSeconds: pausedSeconds,
     );
   }
 }
