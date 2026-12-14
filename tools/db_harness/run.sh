@@ -12,9 +12,10 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-PG_BIN="${PG_BIN:-/opt/homebrew/opt/postgresql@17/bin}"
+PG_BIN="${PG_BIN:-/opt/homebrew/opt/postgresql@17/bin}"  # CI: /usr/lib/postgresql/17/bin
 PORT="${PGPORT_HARNESS:-54329}"
-DATA="$(mktemp -d -t wty_db_harness)"
+# A template with X's works with both BSD (macOS) and GNU (Linux) mktemp.
+DATA="$(mktemp -d "${TMPDIR:-/tmp}/wty_db_harness.XXXXXX")"
 LOG="$DATA/server.log"
 DB=harness
 

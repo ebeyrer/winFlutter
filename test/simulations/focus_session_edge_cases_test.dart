@@ -14,7 +14,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/data/focus/local_focus_session_repository.dart';
-import 'package:win_flutter/data/social/social_models.dart';
 import 'package:win_flutter/domain/focus/focus_friction.dart';
 import 'package:win_flutter/domain/focus/focus_session.dart';
 import 'package:win_flutter/features/account/account_deletion_service.dart';

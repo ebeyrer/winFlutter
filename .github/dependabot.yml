@@ -1,0 +1,20 @@
+# Weekly update PRs. CI runs on each one before it can merge.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Patch and minor updates come as one PR; major updates come alone.
+      pub-minor:
+        update-types: [minor, patch]
