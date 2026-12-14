@@ -1064,13 +1064,23 @@ class _FiltersCard extends StatelessWidget {
             },
           ),
           separator(),
-          ActionChip(
-            tooltip: sortDescending ? 'Descending' : 'Ascending',
-            avatar: Icon(
-              sortDescending ? Icons.arrow_downward : Icons.arrow_upward,
+          // A button that opens the sort sheet. On web a chip reads as a
+          // checkbox, so give it plain button semantics.
+          Semantics(
+            container: true,
+            button: true,
+            label: 'Sort: ${_sortLabel(sortField)}, '
+                '${sortDescending ? 'descending' : 'ascending'}',
+            onTap: () => _openSortSheet(context),
+            excludeSemantics: true,
+            child: ActionChip(
+              tooltip: sortDescending ? 'Descending' : 'Ascending',
+              avatar: Icon(
+                sortDescending ? Icons.arrow_downward : Icons.arrow_upward,
+              ),
+              label: Text('Sort: ${_sortLabel(sortField)}'),
+              onPressed: () => _openSortSheet(context),
             ),
-            label: Text('Sort: ${_sortLabel(sortField)}'),
-            onPressed: () => _openSortSheet(context),
           ),
         ]),
         if (selectMode) ...[

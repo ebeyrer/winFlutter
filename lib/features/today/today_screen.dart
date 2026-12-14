@@ -90,7 +90,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   final _quickAddController = TextEditingController();
   final _quickAddFocus = FocusNode();
   var _quickAddType = TodayTaskType.mustWin;
-  bool _quickAddInFlight = false;
 
   /// "Added to Must-Wins" under the quick add field, for a few seconds. A
   /// snackbar would cover the field and the voice button.
@@ -981,23 +980,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                             // not cover it.
                             Padding(
                               padding: const EdgeInsets.all(AppSpace.s4),
-                              child: _quickAddInFlight
-                                  ? const Padding(
-                                      padding: EdgeInsets.all(AppSpace.s12),
-                                      child: SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      ),
-                                    )
-                                  : IconButton.filled(
-                                      tooltip: 'Add task',
-                                      onPressed: () =>
-                                          _submitQuickAdd(controller),
-                                      icon: const Icon(Icons.arrow_upward),
-                                    ),
+                              // Always ready: a task typed while another
+                              // saves is its own add.
+                              child: IconButton.filled(
+                                tooltip: 'Add task',
+                                onPressed: () => _submitQuickAdd(controller),
+                                icon: const Icon(Icons.arrow_upward),
+                              ),
                             ),
                           ],
                         ),
@@ -1038,9 +1027,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                 ),
                               ],
                               selected: {_quickAddType},
-                              onSelectionChanged: _quickAddInFlight
-                                  ? null
-                                  : (s) {
+                              onSelectionChanged: (s) {
                                       Haptics.selection();
                                       setState(() => _quickAddType = s.first);
                                     },
@@ -1656,10 +1643,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   }
 
   Future<void> _submitQuickAdd(TodayController controller) async {
-    // Guard against double-submission (e.g. user presses Enter + taps Add button,
-    // or double-taps the button before the first addTask completes).
-    if (_quickAddInFlight) return;
-
+    // No in-flight guard: the field clears before the save starts, so a
+    // second Enter or tap finds it empty and does nothing. A new task typed
+    // meanwhile is its own add, not dropped.
     final title = _quickAddController.text;
     if (title.trim().isEmpty) return;
     final type = _quickAddType;
@@ -1668,7 +1654,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     // while this one saves.
     _quickAddController.clear();
     _quickAddFocus.requestFocus();
-    setState(() => _quickAddInFlight = true);
     try {
       final ok = await controller.addTask(title: title, type: type);
       if (!ok) {
@@ -1699,10 +1684,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         SnackBar(content: Text(friendlyError(e))),
       );
     } finally {
-      if (mounted) {
-        setState(() => _quickAddInFlight = false);
-        _quickAddFocus.requestFocus();
-      }
+      if (mounted && !_quickAddFocus.hasFocus) _quickAddFocus.requestFocus();
     }
   }
 
