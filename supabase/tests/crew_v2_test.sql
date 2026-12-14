@@ -17,6 +17,11 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(145);
 
+-- Crew consent (20261215000003_crew_consent.sql) has its own tests in
+-- crew_consent_test.sql. This file tests the older rules, so each invited
+-- friend counts as "I'm in" here (the change rolls back with the file).
+alter table public.crew_members alter column status set default 'in';
+
 -- ---------------------------------------------------------------------------
 -- Helpers
 -- ---------------------------------------------------------------------------
@@ -252,6 +257,8 @@ select lives_ok(
   'A starts s1 with a 10 dollar stake and B as referee'
 );
 reset role;
+-- The referee accepts (R22). crew_consent_test.sql tests the answer itself.
+update public.crew_sessions set stake_status = 'live' where session_id = 's1';
 
 select results_eq(
   $$select stake_cents, stake_charity, stake_referee_id, pause_count, paused_seconds
@@ -825,10 +832,12 @@ select results_eq(
   'the counted interruption resets the streak and keeps best (4 + s10)'
 );
 
--- R14: a level 3 alert is visible to all accepted friends.
+-- R14: a level 3 alert is visible to accepted friends who opted in (R25,
+-- crew_consent_test.sql tests a friend who did not).
 create temp table t_alert as select alert_id from public.crew_sessions where session_id = 's9';
 grant select on t_alert to authenticated;
 select pg_temp.login_as('eeeeeeee-0000-0000-0000-000000000000');
+select public.set_notify_friend_struggles(true);
 select is(
   (select count(*)::int from public.quit_alerts where id = (select alert_id from t_alert)),
   1,

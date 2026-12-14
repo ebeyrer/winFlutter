@@ -15,6 +15,11 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(85);
 
+-- Crew consent (20261215000003_crew_consent.sql) has its own tests in
+-- crew_consent_test.sql. This file tests the older rules, so each invited
+-- friend counts as "I'm in" here (the change rolls back with the file).
+alter table public.crew_members alter column status set default 'in';
+
 -- ---------------------------------------------------------------------------
 -- Helpers
 -- ---------------------------------------------------------------------------
