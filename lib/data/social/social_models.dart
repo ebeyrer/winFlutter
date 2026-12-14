@@ -499,6 +499,59 @@ class CrewActivity {
   }
 }
 
+/// My own crew session, as the server has it.
+///
+/// The Mac reads it to show the crew of a session that the iPhone runs.
+class OwnCrewSession {
+  const OwnCrewSession({
+    required this.sessionId,
+    required this.memberIds,
+    required this.plannedEndAt,
+    this.taskTitle,
+    this.hideTaskName = false,
+    this.stakeCents,
+    this.stakeCharity,
+    this.pausedAt,
+    this.endedAt,
+  });
+
+  final String sessionId;
+  final List<String> memberIds;
+  final DateTime plannedEndAt;
+  final String? taskTitle;
+  final bool hideTaskName;
+  final int? stakeCents;
+  final String? stakeCharity;
+
+  /// The start of the call pause that runs now, or null.
+  final DateTime? pausedAt;
+  final DateTime? endedAt;
+
+  bool get isPaused => pausedAt != null;
+  bool get hasStake => stakeCents != null && stakeCharity != null;
+
+  factory OwnCrewSession.fromJson(Map<String, dynamic> json) {
+    DateTime? dt(Object? v) =>
+        v is String ? DateTime.parse(v).toLocal() : null;
+    final members = json['crew_members'];
+    return OwnCrewSession(
+      sessionId: json['session_id'] as String,
+      memberIds: [
+        if (members is List)
+          for (final m in members.cast<Map<String, dynamic>>())
+            m['member_id'] as String,
+      ],
+      plannedEndAt: dt(json['planned_end_at']) ?? DateTime.now(),
+      taskTitle: json['task_title'] as String?,
+      hideTaskName: (json['hide_task_name'] as bool?) ?? false,
+      stakeCents: (json['stake_cents'] as num?)?.toInt(),
+      stakeCharity: json['stake_charity'] as String?,
+      pausedAt: dt(json['paused_at']),
+      endedAt: dt(json['ended_at']),
+    );
+  }
+}
+
 enum StakeStatus {
   owed('owed'),
   paidClaimed('paid_claimed'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/focus/pomodoro_timer.dart';
+import '../../features/focus/focus_session_controller.dart';
 import '../../features/focus/focus_ticker_provider.dart';
 import '../../features/focus/pomodoro_timer_controller.dart';
 import '../../features/focus/remote_focus_session_provider.dart';
@@ -64,18 +65,34 @@ class ActiveTimersDisplay extends ConsumerWidget {
       ),);
     }
 
-    // Focus session (local or remote from another device)
-    final combinedSession = ref.watch(combinedFocusSessionProvider);
-    if (combinedSession != null && combinedSession.isActive) {
-      final remaining = combinedSession.remaining;
+    // Focus session: this device's, or else the iPhone's (Mac companion).
+    final local = ref.watch(activeFocusSessionProvider).valueOrNull;
+    final companion = ref.watch(companionSessionProvider).valueOrNull;
+    if (local != null && local.isActive) {
+      final remaining = local.effectivePlannedEndAt(now).difference(now);
       if (remaining > Duration.zero) {
         activeTimers.add(_TimerInfo(
-          label: combinedSession.displayLabel,
+          label: 'Focus Session',
           remaining: remaining,
-          isPaused: false,
-          icon: combinedSession.isRemote ? Icons.phone_iphone : Icons.lock,
+          isPaused: local.isPaused,
+          icon: Icons.lock,
           color: scheme.primary,
-          isRemote: combinedSession.isRemote,
+        ),);
+      }
+    } else if (companion != null) {
+      final pausedAt = companion.crew?.pausedAt;
+      final remaining =
+          companion.session.plannedEndAt.difference(pausedAt ?? now);
+      if (remaining > Duration.zero) {
+        activeTimers.add(_TimerInfo(
+          label: companion.isCrew
+              ? 'Crew focus • ${companion.session.platformLabel}'
+              : 'Focus • ${companion.session.platformLabel}',
+          remaining: remaining,
+          isPaused: companion.isPaused,
+          icon: Icons.phone_iphone,
+          color: scheme.primary,
+          isRemote: true,
         ),);
       }
     }

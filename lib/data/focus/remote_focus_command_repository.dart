@@ -9,6 +9,7 @@ class RemoteFocusCommand {
     required this.durationMinutes,
     required this.status,
     required this.createdAt,
+    this.crew,
   });
 
   final String id;
@@ -18,6 +19,10 @@ class RemoteFocusCommand {
   final int? durationMinutes;
   final String status; // "pending" | "processing" | "completed" | "failed" | "expired"
   final DateTime createdAt;
+
+  /// The crew of a start command from the Mac (see `crewChoiceFromWire`).
+  /// Null: the iPhone uses its last crew.
+  final Map<String, Object?>? crew;
 
   static RemoteFocusCommand fromRow(Map<String, Object?> row) {
     final createdAtRaw = row['created_at'] as String?;
@@ -31,6 +36,7 @@ class RemoteFocusCommand {
       createdAt: createdAtRaw != null
           ? DateTime.parse(createdAtRaw).toLocal()
           : DateTime.now(),
+      crew: (row['crew'] as Map?)?.cast<String, Object?>(),
     );
   }
 }
@@ -41,6 +47,34 @@ class RemoteFocusCommandRepository {
   final SupabaseClient _client;
 
   static const _table = 'remote_focus_commands';
+
+  /// Sends a command from this Mac to the iPhone and returns its row id.
+  ///
+  /// [crew] is only for a start (see `crewChoiceToWire`). Null keeps the
+  /// iPhone's last crew.
+  Future<String?> send({
+    required String userId,
+    required String command,
+    int? durationMinutes,
+    String? policyId,
+    Map<String, Object?>? crew,
+  }) async {
+    final row = await _client
+        .from(_table)
+        .insert({
+          'user_id': userId,
+          'command': command,
+          'source_platform': 'macos',
+          'target_platform': 'ios',
+          if (durationMinutes != null) 'duration_minutes': durationMinutes,
+          if (policyId != null && policyId.trim().isNotEmpty)
+            'policy_id': policyId.trim(),
+          if (crew != null && command == 'start') 'crew': crew,
+        })
+        .select('id')
+        .single();
+    return (row['id'] as String?)?.trim();
+  }
 
   Future<RemoteFocusCommand?> getById(String id) async {
     final row =

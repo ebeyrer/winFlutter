@@ -120,6 +120,10 @@ abstract interface class SocialRepository {
   /// Open sessions of friends where I am a crew member.
   Future<List<CrewActivity>> crewActivity();
 
+  /// My crew session for the focus session [sessionId], or null if that
+  /// session has no crew. The Mac uses it for a session the iPhone runs.
+  Future<OwnCrewSession?> myCrewSession(String sessionId);
+
   /// Pledges where I am the owner or the referee (R11).
   Future<List<StakePledge>> stakePledges();
   Future<void> markStakePaid(String pledgeId);

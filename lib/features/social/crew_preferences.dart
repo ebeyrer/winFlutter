@@ -44,6 +44,51 @@ class CrewChoice {
   }
 }
 
+/// The wire form of [choice] for a remote start command (the Mac sends it to
+/// the iPhone). An empty member list means a solo session.
+Map<String, Object?> crewChoiceToWire(CrewChoice choice) {
+  final stake = choice.stake;
+  return {
+    'member_ids': List<String>.of(choice.memberIds),
+    'hide_task_name': choice.hideTaskName,
+    if (stake != null && stake.isValid)
+      'stake': {
+        'amount_cents': stake.amountCents,
+        'charity': stake.charity.trim(),
+        'referee_id': stake.refereeId,
+      },
+  };
+}
+
+/// Reads the crew of a remote start command. Returns null if [wire] is null
+/// or has no member list; the iPhone then uses its last crew.
+CrewChoice? crewChoiceFromWire(Map<String, Object?>? wire) {
+  if (wire == null) return null;
+  final raw = wire['member_ids'];
+  if (raw is! List) return null;
+  final ids = List<String>.unmodifiable(raw.whereType<String>());
+  CrewStake? stake;
+  final s = wire['stake'];
+  if (s is Map) {
+    final cents = s['amount_cents'];
+    final charity = s['charity'];
+    final referee = s['referee_id'];
+    if (cents is num && charity is String && referee is String) {
+      final candidate = CrewStake(
+        amountCents: cents.toInt(),
+        charity: charity,
+        refereeId: referee,
+      );
+      if (candidate.isValid && ids.contains(referee)) stake = candidate;
+    }
+  }
+  return CrewChoice(
+    memberIds: ids,
+    hideTaskName: wire['hide_task_name'] == true,
+    stake: stake,
+  );
+}
+
 /// The stake form values that the crew picker shows next time (R11).
 class StakeDraft {
   const StakeDraft({

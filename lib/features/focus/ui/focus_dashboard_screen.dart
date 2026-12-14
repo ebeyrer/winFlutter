@@ -26,9 +26,11 @@ import '../focus_policy_controller.dart';
 import 'focus_policy_editor_screen.dart';
 import '../focus_session_controller.dart';
 import '../focus_ticker_provider.dart';
+import '../remote_focus_session_provider.dart';
 import '../w_celebration_decider.dart';
 import '../task_unlock/active_session_task_unlock_controller.dart';
 import 'choose_blocked_apps_dialog.dart';
+import 'companion_session_card.dart';
 import 'crew_end_flow.dart';
 import 'session_ended_sheet.dart';
 import 'focus_block_copy.dart';
@@ -36,6 +38,7 @@ import 'widgets/hold_to_confirm_button.dart';
 import 'widgets/task_unlock_picker_sheet.dart';
 import '../../../ui/components/clown_cam_gate_sheet.dart';
 import '../../../ui/components/shame_delay_sheet.dart';
+import '../../social/crew_preferences.dart';
 import '../../social/ui/crew_picker_sheet.dart';
 import '../../../data/social/social_providers.dart' show socialRepositoryProvider;
 import '../../../app/errors.dart';
@@ -88,6 +91,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
     );
 
     final active = ref.watch(activeFocusSessionProvider);
+    final companion = ref.watch(companionSessionProvider).valueOrNull;
     final startError = ref.watch(focusStartErrorProvider);
     final policies = ref.watch(focusPolicyListProvider);
 
@@ -112,7 +116,12 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
             padding: const EdgeInsets.all(AppSpace.s16),
             children: [
               // "Start on iPhone" card: show on macOS so the user can start Focus on the iPhone from the Mac.
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) ...[
+              // On the Mac: the iPhone session, live, while one runs.
+              if (companion != null) ...[
+                CompanionSessionCard(companion: companion),
+                Gap.h12,
+              ] else if (!kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.macOS) ...[
                 const RemoteStartOnIPhoneCard(),
                 Gap.h12,
               ],
@@ -147,6 +156,21 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
               Builder(
                 builder: (context) {
                   final sessionActive = active.valueOrNull?.isActive == true;
+                  if (!sessionActive && companion != null) {
+                    // One session at a time for the account: the synced
+                    // session is the iPhone's until it ends.
+                    return Card(
+                      key: const Key('focus_start_blocked_by_iphone'),
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.s12),
+                        child: Text(
+                          'You can start a session here when the one on your '
+                          'iPhone ends.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                    );
+                  }
                   if (sessionActive) {
                     return Card(
                       child: Padding(
@@ -1196,8 +1220,15 @@ class _RemoteStartOnIPhoneCardState
         'target_platform': 'ios',
       };
 
+      // The crew of the session: the crew row choice, or solo. Null keeps
+      // the iPhone's last crew (no social account, or still loading).
+      CrewChoice? crew;
       if (command == 'start') {
         insertPayload['duration_minutes'] = _minutes;
+        crew = ref.read(effectiveCrewProvider).valueOrNull?.choice;
+        if (ref.read(socialRepositoryProvider) != null && crew != null) {
+          insertPayload['crew'] = crewChoiceToWire(crew);
+        }
       }
 
       final effectivePolicyId = _policyId?.trim();
@@ -1210,6 +1241,12 @@ class _RemoteStartOnIPhoneCardState
           .insert(insertPayload)
           .select('id, status, command, error_message, created_at')
           .single();
+
+      if (crew != null && insertPayload.containsKey('crew')) {
+        // Keep the crew for next time, as a local start does.
+        await ref.read(crewPreferencesProvider).save(crew);
+        ref.read(pendingCrewChoiceProvider.notifier).state = null;
+      }
 
       final id = (inserted['id'] as String?)?.trim();
       final status = (inserted['status'] as String?)?.trim();
@@ -1254,10 +1291,6 @@ class _RemoteStartOnIPhoneCardState
 
   Future<void> _sendStartCommand() async {
     await _sendCommand(command: 'start');
-  }
-
-  Future<void> _sendStopCommand() async {
-    await _sendCommand(command: 'stop');
   }
 
   void _startPollingCommandStatus(String id) {
@@ -1313,7 +1346,7 @@ class _RemoteStartOnIPhoneCardState
             'completed' => nextCommand == 'stop'
                 ? 'iPhone stopped Focus.'
                 : 'iPhone started Focus.',
-            'failed' => 'The iPhone could not run the request.',
+            'failed' => _failureText(row['error_message']),
             'expired' => 'The iPhone did not answer in time. Try again.',
             _ => null,
           };
@@ -1327,6 +1360,12 @@ class _RemoteStartOnIPhoneCardState
     } catch (_) {
       // Ignore polling errors; keep polling for a bit.
     }
+  }
+
+  static String _failureText(Object? error) {
+    final text = error is String ? error.trim() : '';
+    if (text.isEmpty) return 'The iPhone could not run the request.';
+    return 'The iPhone could not run the request: $text';
   }
 
   @override
@@ -1381,14 +1420,11 @@ class _RemoteStartOnIPhoneCardState
                   icon: const Icon(Icons.send),
                   label: Text(_sending ? 'Sending…' : 'Start on iPhone'),
                 ),
-                Gap.w12,
-                OutlinedButton.icon(
-                  onPressed: _sending ? null : _sendStopCommand,
-                  icon: const Icon(Icons.stop_circle_outlined),
-                  label: const Text('Stop'),
-                ),
               ],
             ),
+            // The crew for the iPhone session (the same choice as a local
+            // start). The start button sends it.
+            const CrewRow(),
             Gap.h8,
             DropdownButtonFormField<String?>(
               value: _policyId,

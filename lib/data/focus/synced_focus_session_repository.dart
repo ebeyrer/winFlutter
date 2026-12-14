@@ -10,9 +10,13 @@ import 'supabase_focus_session_sync.dart';
 
 /// A [FocusSessionRepository] that syncs active sessions to Supabase.
 ///
-/// - Reads from both local storage and Supabase remote.
-/// - For active session: local is authoritative for the device that started it,
-///   but other devices can see the session via Supabase.
+/// - The active session of this device is local. Each device reads only its
+///   own session here. A session of another device (for example, the iPhone
+///   session on the Mac) comes from `remoteFocusSessionProvider` and is
+///   read-only. Thus the Mac never runs the end or the crew logic of a
+///   session that the iPhone owns.
+/// - This device publishes its session to Supabase so that the other devices
+///   can show it.
 /// - History is local-only (not synced to Supabase).
 class SyncedFocusSessionRepository implements FocusSessionRepository {
   SyncedFocusSessionRepository({
@@ -23,12 +27,6 @@ class SyncedFocusSessionRepository implements FocusSessionRepository {
 
   final LocalFocusSessionRepository _local;
   final SupabaseFocusSessionSync _remote;
-
-  /// The last fetched remote session (cached for quick access).
-  RemoteFocusSession? _cachedRemoteSession;
-
-  /// Get the cached remote session metadata (e.g., for showing platform label).
-  RemoteFocusSession? get cachedRemoteSession => _cachedRemoteSession;
 
   /// Get the current platform name for source_platform metadata.
   String get _currentPlatform {
@@ -45,38 +43,7 @@ class SyncedFocusSessionRepository implements FocusSessionRepository {
   }
 
   @override
-  Future<FocusSession?> getActiveSession() async {
-    // First check local storage (authoritative for this device).
-    final local = await _local.getActiveSession();
-    if (local != null && local.isActive) {
-      _cachedRemoteSession = null;
-      return local;
-    }
-
-    // No local session - check remote for sessions from other devices.
-    final remote = await _remote.getActiveSession();
-    if (remote != null && remote.isActive) {
-      _cachedRemoteSession = remote;
-      return remote.toFocusSession();
-    }
-
-    _cachedRemoteSession = null;
-    return null;
-  }
-
-  /// Fetch only the remote session without checking local.
-  ///
-  /// Useful for macOS to poll for iPhone sessions without interfering
-  /// with local session state.
-  Future<RemoteFocusSession?> getRemoteSession() async {
-    final remote = await _remote.getActiveSession();
-    if (remote != null && remote.isActive) {
-      _cachedRemoteSession = remote;
-      return remote;
-    }
-    _cachedRemoteSession = null;
-    return null;
-  }
+  Future<FocusSession?> getActiveSession() => _local.getActiveSession();
 
   @override
   Future<void> saveActiveSession(FocusSession session) async {
@@ -95,13 +62,13 @@ class SyncedFocusSessionRepository implements FocusSessionRepository {
 
   @override
   Future<void> clearActiveSession() async {
-    // Clear locally first.
+    final local = await _local.getActiveSession();
     await _local.clearActiveSession();
 
-    // Clear from Supabase.
-    await _remote.clearActiveSession();
-
-    _cachedRemoteSession = null;
+    // Clear only this device's row. With no local session there is nothing
+    // of ours to clear, and the row can belong to another device.
+    if (local == null) return;
+    await _remote.clearActiveSession(sessionId: local.id);
   }
 
   // History operations remain local-only.

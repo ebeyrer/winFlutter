@@ -415,6 +415,15 @@ class FakeSocialRepository implements SocialRepository {
     return List.of(activityList);
   }
 
+  /// The crew sessions that [myCrewSession] returns, by session id.
+  final Map<String, OwnCrewSession> ownCrewSessions = {};
+
+  @override
+  Future<OwnCrewSession?> myCrewSession(String sessionId) async {
+    _enter(null);
+    return ownCrewSessions[sessionId];
+  }
+
   @override
   Future<List<StakePledge>> stakePledges() async {
     _enter(null);

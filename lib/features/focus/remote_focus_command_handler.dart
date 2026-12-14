@@ -12,6 +12,7 @@ import '../../data/social/social_providers.dart';
 import '../../domain/focus/focus_session.dart';
 import '../../platform/notifications/notification_service.dart';
 import '../../platform/push/push_notification_service.dart';
+import '../social/crew_preferences.dart';
 import '../social/crew_session_service.dart';
 import 'focus_providers.dart';
 import 'focus_session_controller.dart';
@@ -22,6 +23,10 @@ final remoteFocusCommandHandlerProvider =
     Provider<RemoteFocusCommandHandler>((ref) {
   return RemoteFocusCommandHandler(ref);
 });
+
+/// The error of a stop command for a crew session. The Mac shows it.
+const String crewStopRefusedMessage =
+    'Crew sessions end on the iPhone, so your crew sees how it ends.';
 
 class RemoteFocusCommandHandler {
   RemoteFocusCommandHandler(this._ref) {
@@ -122,6 +127,12 @@ class RemoteFocusCommandHandler {
         }
 
         final mins = cmd.durationMinutes ?? 25;
+        // The crew that the Mac picked. The crew service takes it at start,
+        // as if the user picked it on this iPhone.
+        final crew = crewChoiceFromWire(cmd.crew);
+        if (crew != null) {
+          _ref.read(pendingCrewChoiceProvider.notifier).state = crew;
+        }
         final started = await _ref.read(activeFocusSessionProvider.notifier).startSession(
               policyId: policyId,
               duration: Duration(minutes: mins),
@@ -140,6 +151,12 @@ class RemoteFocusCommandHandler {
       if (cmd.command == 'stop') {
         if (active == null || !active.isActive) {
           await repo.markCompleted(id);
+          return;
+        }
+        // A crew session ends only on this iPhone, through the end-early
+        // flow (talk-down, clown cam). A remote stop would skip it.
+        if (_ref.read(crewSessionServiceProvider).activeSessionId == active.id) {
+          await repo.markFailed(id, crewStopRefusedMessage);
           return;
         }
         await _ref

@@ -10,6 +10,7 @@ import '../platform/notifications/notification_service.dart';
 import '../platform/deep_link/deep_link_handler.dart';
 import '../platform/push/push_notification_service.dart';
 import '../features/focus/remote_focus_command_handler.dart';
+import '../features/social/mac_crew_alerts.dart';
 import '../features/social/crew_session_service.dart';
 import '../features/focus/crew_call_pause.dart';
 import '../data/tasks/tasks_providers.dart';
@@ -102,6 +103,14 @@ Future<void> bootstrap(ProviderContainer container) async {
 
   // Start listening for remote focus commands (iOS).
   container.read(remoteFocusCommandHandlerProvider);
+
+  // Mac: show crew events as notifications (crew pushes reach only the
+  // iPhone). It follows the signed-in user and rebuilds after a change.
+  container.listen<MacCrewAlerts?>(
+    macCrewAlertsProvider,
+    (_, __) {},
+    fireImmediately: true,
+  );
 
   // Crew v2 R16: pause a crew session while a phone call is active (iOS).
   container.read(crewCallWatcherProvider).start();

@@ -505,6 +505,21 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   @override
+  Future<OwnCrewSession?> myCrewSession(String sessionId) async {
+    final uid = _requireUserId();
+    final row = await _client
+        .from('crew_sessions')
+        .select(
+          'session_id,planned_end_at,task_title,hide_task_name,stake_cents,'
+          'stake_charity,paused_at,ended_at,crew_members(member_id)',
+        )
+        .eq('session_id', sessionId)
+        .eq('owner_id', uid)
+        .maybeSingle();
+    return row == null ? null : OwnCrewSession.fromJson(row);
+  }
+
+  @override
   Future<List<StakePledge>> stakePledges() async {
     _requireUserId();
     final data = await _client.rpc<dynamic>('my_stake_pledges');
