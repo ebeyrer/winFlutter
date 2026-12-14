@@ -16,7 +16,8 @@ class PasswordRecoveryScreen extends ConsumerStatefulWidget {
       _PasswordRecoveryScreenState();
 }
 
-class _PasswordRecoveryScreenState extends ConsumerState<PasswordRecoveryScreen> {
+class _PasswordRecoveryScreenState
+    extends ConsumerState<PasswordRecoveryScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   final _passwordFocus = FocusNode();
@@ -119,52 +120,70 @@ class _PasswordRecoveryScreenState extends ConsumerState<PasswordRecoveryScreen>
             message: 'Request a new password reset email and try again.',
           ),
         Gap.h16,
-        TextField(
-          controller: _password,
-          focusNode: _passwordFocus,
-          enabled: !readOnly,
-          obscureText: _obscurePassword,
-          textInputAction: TextInputAction.next,
-          decoration: InputDecoration(
-            labelText: 'New password',
-            errorText: passwordError,
-            suffixIcon: IconButton(
-              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-              onPressed:
-                  readOnly ? null : () => setState(() => _obscurePassword = !_obscurePassword),
-              icon: Icon(
-                _obscurePassword ? Icons.visibility : Icons.visibility_off,
+        AutofillGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _password,
+                focusNode: _passwordFocus,
+                enabled: !readOnly,
+                obscureText: _obscurePassword,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.newPassword],
+                decoration: InputDecoration(
+                  labelText: 'New password',
+                  errorText: passwordError,
+                  suffixIcon: IconButton(
+                    tooltip:
+                        _obscurePassword ? 'Show password' : 'Hide password',
+                    onPressed: readOnly
+                        ? null
+                        : () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility
+                          : Icons.visibility_off,
+                    ),
+                  ),
+                ),
+                onSubmitted: (_) {
+                  if (readOnly) return;
+                  _confirmFocus.requestFocus();
+                },
               ),
-            ),
-          ),
-          onSubmitted: (_) {
-            if (readOnly) return;
-            _confirmFocus.requestFocus();
-          },
-        ),
-        Gap.h12,
-        TextField(
-          controller: _confirm,
-          focusNode: _confirmFocus,
-          enabled: !readOnly,
-          obscureText: _obscureConfirm,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(
-            labelText: 'Confirm password',
-            errorText: confirmError,
-            suffixIcon: IconButton(
-              tooltip: _obscureConfirm ? 'Show password' : 'Hide password',
-              onPressed:
-                  readOnly ? null : () => setState(() => _obscureConfirm = !_obscureConfirm),
-              icon: Icon(
-                _obscureConfirm ? Icons.visibility : Icons.visibility_off,
+              Gap.h12,
+              TextField(
+                controller: _confirm,
+                focusNode: _confirmFocus,
+                enabled: !readOnly,
+                obscureText: _obscureConfirm,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.newPassword],
+                decoration: InputDecoration(
+                  labelText: 'Confirm password',
+                  errorText: confirmError,
+                  suffixIcon: IconButton(
+                    tooltip:
+                        _obscureConfirm ? 'Show password' : 'Hide password',
+                    onPressed: readOnly
+                        ? null
+                        : () =>
+                            setState(() => _obscureConfirm = !_obscureConfirm),
+                    icon: Icon(
+                      _obscureConfirm ? Icons.visibility : Icons.visibility_off,
+                    ),
+                  ),
+                ),
+                onSubmitted: (_) {
+                  if (readOnly) return;
+                  _submit();
+                },
               ),
-            ),
+            ],
           ),
-          onSubmitted: (_) {
-            if (readOnly) return;
-            _submit();
-          },
         ),
         if (_error != null) ...[
           Gap.h12,
@@ -172,6 +191,7 @@ class _PasswordRecoveryScreenState extends ConsumerState<PasswordRecoveryScreen>
             title: 'Couldn’t update password',
             tone: InfoBannerTone.error,
             message: _error,
+            liveRegion: true,
           ),
         ],
         if (_info != null) ...[
@@ -180,6 +200,7 @@ class _PasswordRecoveryScreenState extends ConsumerState<PasswordRecoveryScreen>
             title: 'Done',
             tone: InfoBannerTone.neutral,
             message: _info,
+            liveRegion: true,
           ),
         ],
         Gap.h12,
@@ -197,4 +218,3 @@ class _PasswordRecoveryScreenState extends ConsumerState<PasswordRecoveryScreen>
     );
   }
 }
-

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
+import 'auth_link_notice.dart';
 import 'env.dart';
 import 'supabase.dart';
 
@@ -43,11 +44,22 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
   // Emit current session immediately.
   emit(session: client.auth.currentSession, needsPasswordReset: false);
 
-  final sub = client.auth.onAuthStateChange.listen((data) {
-    final needsPasswordReset =
-        data.event == sb.AuthChangeEvent.passwordRecovery;
-    emit(session: data.session, needsPasswordReset: needsPasswordReset);
-  });
+  final sub = client.auth.onAuthStateChange.listen(
+    (data) {
+      final needsPasswordReset =
+          data.event == sb.AuthChangeEvent.passwordRecovery;
+      emit(session: data.session, needsPasswordReset: needsPasswordReset);
+    },
+    // The SDK reports a failed auth deep link (for example a code exchange
+    // with no PKCE verifier) as a stream error. Show a calm message on the
+    // sign-in screen instead of an unhandled error.
+    onError: (Object error, StackTrace _) {
+      if (error is! sb.AuthException) return;
+      if (client.auth.currentSession != null) return;
+      ref.read(authLinkNoticeProvider.notifier).state =
+          AuthLinkNotice.linkFailed;
+    },
+  );
 
   ref.onDispose(() async {
     await sub.cancel();

@@ -13,6 +13,7 @@ import '../score/share_results_tile.dart';
 import '../today/controllers/today_tasks_controller.dart';
 import '../today/today_models.dart';
 import 'onboarding_store.dart';
+import '../../ui/platform_copy.dart';
 
 /// The first-run flow after a new account signs in.
 ///
@@ -501,7 +502,7 @@ class _ReminderStepState extends ConsumerState<_ReminderStep> {
             Gap.h12,
             Text(
               'Notifications are off for Win the Year. You can turn them on '
-              'in the iOS Settings app at any time.',
+              '$notificationSettingsPlace at any time.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,

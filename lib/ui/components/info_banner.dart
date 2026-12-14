@@ -20,6 +20,7 @@ class InfoBanner extends StatelessWidget {
     this.tone = InfoBannerTone.neutral,
     this.action,
     this.onDismiss,
+    this.liveRegion = false,
   });
 
   final String title;
@@ -31,6 +32,10 @@ class InfoBanner extends StatelessWidget {
 
   /// If provided, shows a dismiss button.
   final VoidCallback? onDismiss;
+
+  /// True for a banner that appears after an action (an error, "Check your
+  /// email"). Screen readers then announce it when it shows.
+  final bool liveRegion;
 
   @override
   Widget build(BuildContext context) {
@@ -60,56 +65,62 @@ class InfoBanner extends StatelessWidget {
         ),
     };
 
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(kRadiusMedium),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      padding: const EdgeInsets.all(AppSpace.s12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: fg),
-          Gap.w12,
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: fg,
-                  ),
-                ),
-                if (message != null && message!.trim().isNotEmpty) ...[
-                  Gap.h4,
+    // One node for the banner, so the title and message read together and
+    // the banner is in the semantics tree as a unit.
+    return Semantics(
+      container: true,
+      liveRegion: liveRegion,
+      child: Container(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(kRadiusMedium),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        padding: const EdgeInsets.all(AppSpace.s12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 20, color: fg),
+            Gap.w12,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    message!,
-                    style: theme.textTheme.bodySmall?.copyWith(color: fg),
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: fg,
+                    ),
                   ),
+                  if (message != null && message!.trim().isNotEmpty) ...[
+                    Gap.h4,
+                    Text(
+                      message!,
+                      style: theme.textTheme.bodySmall?.copyWith(color: fg),
+                    ),
+                  ],
+                  if (action != null) ...[
+                    Gap.h8,
+                    action!,
+                  ],
                 ],
-                if (action != null) ...[
-                  Gap.h8,
-                  action!,
-                ],
-              ],
-            ),
-          ),
-          if (onDismiss != null) ...[
-            Gap.w8,
-            IconButton(
-              onPressed: onDismiss,
-              icon: Icon(Icons.close, size: 18, color: fg),
-              constraints: const BoxConstraints(
-                minWidth: 44,
-                minHeight: 44,
               ),
-              padding: EdgeInsets.zero,
             ),
+            if (onDismiss != null) ...[
+              Gap.w8,
+              IconButton(
+                onPressed: onDismiss,
+                icon: Icon(Icons.close, size: 18, color: fg),
+                constraints: const BoxConstraints(
+                  minWidth: 44,
+                  minHeight: 44,
+                ),
+                padding: EdgeInsets.zero,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

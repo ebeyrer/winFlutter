@@ -24,6 +24,11 @@ bool get isDesktopOS =>
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux);
 
+/// True when the app uses the sidebar shell: always on a desktop OS, and
+/// on web when the window is at least [AppBreakpoints.desktop] wide.
+bool useDesktopShell(BuildContext context) =>
+    isDesktopOS || (kIsWeb && isDesktop(context));
+
 /// Returns true if running on iOS or Android.
 bool get isMobileOS =>
     !kIsWeb &&
