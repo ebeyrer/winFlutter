@@ -15,6 +15,10 @@ class DismissKeyboardOnTap extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      // Touch only. In the semantics tree this was an unlabeled tap action
+      // over the whole screen; screen readers have their own way to close
+      // the keyboard.
+      excludeFromSemantics: true,
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: child,
     );
