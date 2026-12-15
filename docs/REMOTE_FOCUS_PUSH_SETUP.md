@@ -335,8 +335,14 @@ Run `python3 tools/gen_reaction_placeholders.py` from the repo root only if you 
 
 ### 6.11 Privacy policy
 
-The contacts match reads the email addresses in the phone contacts. Update the privacy policy before release.
-The policy must say:
+The policy is `web_invite/privacy/index.html`. It is served with the invite page at `https://YOUR_DOMAIN/privacy/`.
+
+1. Replace `CONTACT_EMAIL` (2 places) with an address that someone reads.
+2. Set `PRIVACY_POLICY_URL=https://YOUR_DOMAIN/privacy/` in `assets/env` (or `--dart-define`). A release build does not start without it.
+3. Use the same URL in App Store Connect.
+4. When the app starts to collect new data or uses a new service, update the page and its date.
+
+The contacts match reads the email addresses in the phone contacts. The policy must say:
 - The app asks for the contacts permission only when the user starts the match.
 - The app sends normalized email addresses (trimmed, lowercase) to the server.
 - The server stores nothing from the match.

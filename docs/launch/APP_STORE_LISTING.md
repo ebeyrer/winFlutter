@@ -149,7 +149,7 @@ Contact information: the name, phone and email of the person who answers App Rev
 These items block the submission. Only the owner can do them.
 
 1. **Bundle id.** `project.pbxproj` uses `com.wintheyear.app`. The round 3 notes still name `com.wintheyear.winFlutter.dev` for the extensions and the app group. Make all of them agree before the first upload. You cannot change the bundle id after the upload.
-2. **URLs.** Publish a privacy policy page and a support page. Then set `PRIVACY_POLICY_URL` and `TERMS_URL` for the release build.
+2. **URLs.** The privacy policy is `web_invite/privacy/index.html`: put a real contact email in it and host `web_invite/` (see `docs/REMOTE_FOCUS_PUSH_SETUP.md` section 6.11). Publish a support page too. Then set `PRIVACY_POLICY_URL` for the release build. `TERMS_URL` defaults to Apple's standard EULA.
 3. **Demo account.** Make it on the hosted Supabase project and seed it with the data in section 8.
 4. **Family Controls distribution entitlement.** Apple must approve it for the app and the two shield extensions before review.
 

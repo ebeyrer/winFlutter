@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Win the Year privacy policy</title>
+<!--
+  Before publishing: replace CONTACT_EMAIL (2 places) with a real address
+  that someone reads. See docs/REMOTE_FOCUS_PUSH_SETUP.md section 6.11.
+  Keep this page in step with the code: the data list comes from
+  supabase/migrations, supabase/functions and the app's permission prompts.
+-->
+<style>
+  :root {
+    --bg: #fafaf7;
+    --fg: #1c1c1a;
+    --muted: #5f5f58;
+    --card: #ffffff;
+    --line: #dcdcd3;
+    --accent: #1f6f50;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413;
+      --fg: #f1f1ec;
+      --muted: #a3a39a;
+      --card: #1e1e1c;
+      --line: #34342f;
+      --accent: #4cc38a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px 64px;
+  }
+  main { width: 100%; max-width: 680px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 24px 0 4px; }
+  h2 { font-size: 21px; line-height: 1.3; margin: 36px 0 8px; }
+  h3 { font-size: 17px; margin: 20px 0 4px; }
+  p, li { color: var(--fg); }
+  p { margin: 0 0 14px; }
+  ul { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 6px 0; }
+  .muted { color: var(--muted); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 20px;
+    margin: 20px 0;
+  }
+  a { color: var(--accent); }
+  a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 16px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Privacy policy</h1>
+  <p class="muted">Win the Year · Effective December 14, 2026</p>
+
+  <div class="card">
+    <p><strong>The short version</strong></p>
+    <ul>
+      <li>We keep what the app needs to work: your account, your plans and your crew activity.</li>
+      <li>No ads, no tracking, no analytics, and we never sell your data.</li>
+      <li>Your friends see only what the app tells you they will see. Sharing your wins and losses is off for new accounts, and you can change it any time.</li>
+      <li>Clown photos go only to your crew and are deleted after 24 hours.</li>
+      <li>You can delete your account and its data in the app at any time.</li>
+    </ul>
+  </div>
+
+  <h2 id="who">Who we are</h2>
+  <p>Win the Year is a daily planning and focus app for iPhone and Mac. In this policy, "we" means the team that runs Win the Year. To reach us about privacy, email <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>.</p>
+
+  <h2 id="collect">What we collect</h2>
+
+  <h3>Your account</h3>
+  <ul>
+    <li>Your email address and password (we store only a secure hash of the password), or your Sign in with Apple identifier.</li>
+    <li>Your username and an optional display name.</li>
+    <li>Your time zone, so a day starts and ends at your midnight.</li>
+  </ul>
+
+  <h3>What you put in the app</h3>
+  <ul>
+    <li>Tasks, subtasks, Must-Wins, habits, trackers, reflections and notes.</li>
+    <li>Focus sessions: when they start and end, and pauses.</li>
+    <li>Whether each day was a win or a loss, and how many Must-Wins you finished.</li>
+  </ul>
+
+  <h3>Friends and crew</h3>
+  <ul>
+    <li>Your friend requests, friends and the people you block.</li>
+    <li>Crew sessions: who you invited, their answers, the task name (unless you hide it), and how the session ended.</li>
+    <li>Quit alerts, reactions, crew streaks, exit requests and the reason you type (up to 140 characters).</li>
+    <li>Stakes: the amount, the charity and the referee. Stakes are an honor system. Win the Year never moves money and has no payment details.</li>
+    <li>Your per-friend settings, such as mute or "never make me referee".</li>
+  </ul>
+
+  <h3>Clown photos</h3>
+  <p>If you end a focus session early, the app can ask for the front camera and take one photo with a clown filter. The photo goes to our server and only your crew can see it. We delete it 24 hours after the alert. It is never saved to your photo library. If someone reports a photo, we keep a copy so we can review the report.</p>
+
+  <h3>Your device</h3>
+  <ul>
+    <li>A push notification token, the platform and a device name, so we can send you alerts.</li>
+    <li>When you send feedback, the app version, platform and language you choose to include.</li>
+    <li>Your IP address, used only to limit abuse of the assistant. It is kept with a request counter.</li>
+  </ul>
+
+  <h3>Contacts (only if you ask)</h3>
+  <p>If you tap "Find friends from contacts", the app asks for contacts access. It reads only email addresses, cleans them up (trims and lowercases them) and sends them to our server to look for people who already use the app.</p>
+  <ul>
+    <li>We do not store the emails from your contacts. We keep only a count, to limit the match to 5 times an hour.</li>
+    <li>We show only people who turned on "Let people find me by email". That setting is off unless you turn it on.</li>
+    <li>Each match checks at most 2,000 addresses.</li>
+  </ul>
+
+  <h3>Voice and the assistant</h3>
+  <ul>
+    <li>Voice commands use Apple's speech recognition. Apple may process the audio on its servers under <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a>. We never receive the audio.</li>
+    <li>The assistant can send the text of a command (up to 2,000 characters) to OpenAI to understand it. It asks you first. If you say no, commands are understood on your device only. You can change this in Settings › Advanced › Use AI for commands.</li>
+  </ul>
+
+  <h3>Screen Time</h3>
+  <p>If you block apps during focus, the apps you pick are stored on your device by Apple's Screen Time. We never see which apps you use or pick, and we never see your screen time.</p>
+
+  <h3>Linear (optional)</h3>
+  <p>If you add a Linear API key, it is stored in your device's keychain and the app talks to Linear directly. We never receive the key.</p>
+
+  <h3>What we do not collect</h3>
+  <p>Location, health data, financial data, browsing history, advertising IDs, crash diagnostics and usage analytics.</p>
+
+  <h2 id="see">What other people can see</h2>
+  <table>
+    <thead><tr><th scope="col">Who</th><th scope="col">What they see</th></tr></thead>
+    <tbody>
+      <tr><td>Anyone signed in</td><td>Your username and display name, for example when they search to add a friend.</td></tr>
+      <tr><td>Your friends</td><td>Your wins and losses, only if you turn on sharing your day. Off for new accounts.</td></tr>
+      <tr><td>Your crew for a session</td><td>The task name (unless you hide it), how the session went, your quit alert and clown photo, and exit request reasons. Only people who said "I'm in" get these.</td></tr>
+      <tr><td>Friends who opted in</td><td>A repeated quit on the same day, if they chose to hear about it.</td></tr>
+      <tr><td>Your referee</td><td>The stake amount and charity, after they accept.</td></tr>
+    </tbody>
+  </table>
+  <p>Push notifications show text only, never photos. An emergency exit reason is never shown on a lock screen. We hold non-urgent crew pushes during quiet hours (10 pm to 8 am in the receiver's time zone).</p>
+
+  <h2 id="use">How we use your data</h2>
+  <ul>
+    <li>To run the app: save your plans, score your days, and sync your devices.</li>
+    <li>To run the social features you choose: friends, crews, alerts and streaks.</li>
+    <li>To keep people safe: rate limits, content filters, reports and blocks.</li>
+    <li>To answer you when you contact us or send feedback.</li>
+  </ul>
+  <p>We do not use your data for ads or profiling, and we do not sell or rent it.</p>
+
+  <h2 id="share">Who processes your data for us</h2>
+  <table>
+    <thead><tr><th scope="col">Service</th><th scope="col">What for</th></tr></thead>
+    <tbody>
+      <tr><td>Supabase</td><td>Hosts our database, file storage and sign-in, and sends account emails.</td></tr>
+      <tr><td>Apple</td><td>Push notifications, Sign in with Apple, speech recognition and Screen Time.</td></tr>
+      <tr><td>OpenAI</td><td>Understands assistant commands, only after you allow it.</td></tr>
+      <tr><td>Linear</td><td>Only if you connect it, directly from your device.</td></tr>
+    </tbody>
+  </table>
+  <p>These services may process data in the United States and other countries. We may also share data if the law requires it, or to protect someone's safety.</p>
+
+  <h2 id="keep">How long we keep it</h2>
+  <ul>
+    <li>Your account data: until you delete your account.</li>
+    <li>Clown photos: 24 hours after the alert, unless a photo is reported.</li>
+    <li>Sent crew push records: 7 days.</li>
+    <li>Exit requests expire within minutes. A stake nobody settles closes after 14 days.</li>
+    <li>Reports and the content they name: as long as we need them to handle the report and keep the app safe.</li>
+  </ul>
+
+  <h2 id="delete">Deleting your account</h2>
+  <p>Go to Settings › Account › Delete account. This deletes your account, your plans, notes, crew data, friendships, devices and your clown photos, and revokes Sign in with Apple. It cannot be undone. Reports that other people filed, and abuse counters, may be kept to keep the app safe.</p>
+
+  <h2 id="choices">Your choices and rights</h2>
+  <ul>
+    <li>Turn day sharing, email discovery and per-friend settings on or off in the app.</li>
+    <li>Turn off notifications, camera or contacts access in your device settings.</li>
+    <li>Say no to the assistant using OpenAI.</li>
+    <li>Ask us for a copy of your data, or to correct or delete it, by emailing <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>. Depending on where you live, you may have more rights, and you can complain to your data protection authority.</li>
+  </ul>
+
+  <h2 id="children">Children</h2>
+  <p>Win the Year is not for children under 13, and we do not knowingly collect data from them. If you think a child has an account, contact us and we will delete it.</p>
+
+  <h2 id="security">Security</h2>
+  <p>Data is encrypted in transit. Access rules on our database let each person read only their own data and what friends chose to share. No system is perfectly secure, but we work to protect your data.</p>
+
+  <h2 id="changes">Changes</h2>
+  <p>If we change this policy, we will update the date at the top. If a change is significant, we will tell you in the app.</p>
+</main>
+</body>
+</html>
