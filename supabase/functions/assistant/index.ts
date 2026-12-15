@@ -5,7 +5,8 @@
 ///
 /// Guardrails:
 /// - Auth required (verify user via Supabase JWT)
-/// - Optional Origin allowlist
+/// - Origin allowlist (ASSISTANT_ALLOWED_ORIGINS); when unset, browsers may
+///   call only from loopback origins. Native apps send no Origin. See _shared/cors.ts.
 /// - Per-user RPM rate limit (in-memory)
 /// - Input size limits
 /// - Output validation (drop unknown/invalid commands)
@@ -13,6 +14,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 import type { AssistantResponse } from "../_shared/assistant_schema.ts";
+import { buildCorsHeaders, isOriginAllowed, parseAllowedOrigins } from "../_shared/cors.ts";
 import { heuristicTranslate } from "../_shared/heuristics.ts";
 import { checkRateLimit } from "../_shared/rate_limit.ts";
 import { parseAssistantRequestBodyStrict, validateAssistantResponse } from "../_shared/validation.ts";
@@ -35,15 +37,6 @@ function getEnv(name: string, fallback = ""): string {
   }
 }
 
-function parseAllowedOrigins(raw: string): Set<string> {
-  const set = new Set<string>();
-  for (const part of raw.split(",")) {
-    const o = part.trim();
-    if (o) set.add(o);
-  }
-  return set;
-}
-
 function getClientIp(req: Request): string {
   // Prefer proxy-provided headers. On Supabase Edge Functions, `x-forwarded-for` is typical.
   const xff = req.headers.get("x-forwarded-for") ?? "";
@@ -52,18 +45,6 @@ function getClientIp(req: Request): string {
   const ip = (first || direct).trim();
   // Keep keys bounded (avoid unbounded memory/row growth on weird inputs).
   return ip.length > 0 && ip.length <= 80 ? ip : "unknown";
-}
-
-function buildCorsHeaders(origin: string | null, allowedOrigins: Set<string>): HeadersInit {
-  if (!origin) return {};
-  if (allowedOrigins.size > 0 && !allowedOrigins.has(origin)) return {};
-  return {
-    "Access-Control-Allow-Origin": origin,
-    "Vary": "Origin",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "authorization, content-type",
-    "Access-Control-Max-Age": "86400",
-  };
 }
 
 function buildOpenAiPrompt(args: { transcript: string; baseDateYmd: string }): string {
@@ -144,7 +125,7 @@ async function callOpenAi(opts: {
 Deno.serve(async (req: Request) => {
   const allowedOrigins = parseAllowedOrigins(getEnv("ASSISTANT_ALLOWED_ORIGINS", ""));
   const origin = req.headers.get("Origin");
-  if (origin && allowedOrigins.size > 0 && !allowedOrigins.has(origin)) {
+  if (!isOriginAllowed(origin, allowedOrigins)) {
     return jsonResponse(403, { error: "Origin not allowed" });
   }
   const corsHeaders = buildCorsHeaders(origin, allowedOrigins);

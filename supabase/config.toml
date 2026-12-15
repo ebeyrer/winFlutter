@@ -367,6 +367,16 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# Functions that users call with their own JWT. Pin JWT verification on so a
+# deploy never ships the local `--no-verify-jwt` setting. The functions that
+# only the database calls (social_push, remote_focus_push, clown_photo_expiry)
+# check the service role key in code (_shared/service_auth.ts).
+[functions.assistant]
+verify_jwt = true
+
+[functions.apple_siwa]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 55327

@@ -80,7 +80,7 @@ Add at runtime (not required for build):
 
 - `OPENAI_API_KEY` (server-side only)
 - `OPENAI_MODEL` (optional, default set in code)
-- `ASSISTANT_ALLOWED_ORIGINS` (optional, comma-separated; defaults to same-origin)
+- `ASSISTANT_ALLOWED_ORIGINS` (comma-separated exact origins, e.g. `https://app.example.com`). Unset: browsers may call only from loopback origins (`http://localhost:*`, `http://127.0.0.1:*`) and every other site gets `403`. Native apps send no `Origin` and are not affected. Set it before you ship a web client.
 - `ASSISTANT_RPM` (optional; default 20 requests/minute per user, in-process limiter)
 - `ASSISTANT_OPENAI_TIMEOUT_MS` (optional; default 12000ms)
 - `ASSISTANT_MAX_TRANSCRIPT_CHARS` (optional; default 2000)
