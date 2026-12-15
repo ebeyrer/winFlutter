@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Win the Year privacy policy</title>
 <!--
-  Before publishing: replace CONTACT_EMAIL (2 places) with a real address
+  Before publishing: replace CONTACT_EMAIL (every place) with a real address
   that someone reads. See docs/REMOTE_FOCUS_PUSH_SETUP.md section 6.11.
   Keep this page in step with the code: the data list comes from
   supabase/migrations, supabase/functions and the app's permission prompts.
@@ -108,19 +108,20 @@
   </ul>
 
   <h3>Clown photos</h3>
-  <p>If you end a focus session early, the app can ask for the front camera and take one photo with a clown filter. The photo goes to our server and only your crew can see it. We delete it 24 hours after the alert. It is never saved to your photo library. If someone reports a photo, we keep a copy so we can review the report.</p>
+  <p>If you end a focus session early, the app can ask for the front camera and take one photo with a clown filter. The photo goes to our server and only your crew can see it. We delete it 24 hours after the alert. It is never saved to your photo library. If someone reports a photo, we keep a copy for up to 90 days so we can review the report.</p>
+  <p><strong>Face detection stays on your device.</strong> To place the clown filter, the app uses Apple's Vision framework on your device to find where your eyes, nose and mouth are. Those points are used only to draw the filter and are then thrown away. We do not create, collect, store or share face templates, face geometry or any other biometric identifier, and we do not use facial recognition to identify anyone.</p>
 
   <h3>Your device</h3>
   <ul>
     <li>A push notification token, the platform and a device name, so we can send you alerts.</li>
     <li>When you send feedback, the app version, platform and language you choose to include.</li>
-    <li>Your IP address, used only to limit abuse of the assistant. It is kept with a request counter.</li>
+    <li>Your IP address, used only to limit abuse of the assistant. It is kept with a request counter that we delete after 2 days.</li>
   </ul>
 
   <h3>Contacts (only if you ask)</h3>
   <p>If you tap "Find friends from contacts", the app asks for contacts access. It reads only email addresses, cleans them up (trims and lowercases them) and sends them to our server to look for people who already use the app.</p>
   <ul>
-    <li>We do not store the emails from your contacts. We keep only a count, to limit the match to 5 times an hour.</li>
+    <li>We do not store the emails from your contacts. We keep only a count, to limit the match to 5 times an hour, and delete it after 2 days.</li>
     <li>We show only people who turned on "Let people find me by email". That setting is off unless you turn it on.</li>
     <li>Each match checks at most 2,000 addresses.</li>
   </ul>
@@ -151,6 +152,7 @@
       <tr><td>Your referee</td><td>The stake amount and charity, after they accept.</td></tr>
     </tbody>
   </table>
+  <p>Anything you share with friends can be seen, remembered or screenshotted by them, and we cannot control what they do with it. Share only what you are comfortable with.</p>
   <p>Push notifications show text only, never photos. An emergency exit reason is never shown on a lock screen. We hold non-urgent crew pushes during quiet hours (10 pm to 8 am in the receiver's time zone).</p>
 
   <h2 id="use">How we use your data</h2>
@@ -160,7 +162,15 @@
     <li>To keep people safe: rate limits, content filters, reports and blocks.</li>
     <li>To answer you when you contact us or send feedback.</li>
   </ul>
-  <p>We do not use your data for ads or profiling, and we do not sell or rent it.</p>
+  <p>We do not use your data for ads or profiling, and we do not sell or rent it. We make no decisions about you by automated means that have legal or similar effects.</p>
+
+  <h3>Legal bases (EEA, UK and Switzerland)</h3>
+  <ul>
+    <li><strong>Contract:</strong> to provide the app you signed up for, including the social features you turn on.</li>
+    <li><strong>Consent:</strong> for contacts matching, the camera, notifications and sending commands to OpenAI. You can withdraw consent at any time in the app or your device settings.</li>
+    <li><strong>Legitimate interests:</strong> to keep the app safe and working, for example rate limits, reports and blocks.</li>
+    <li><strong>Legal obligation:</strong> when the law requires us to keep or share data.</li>
+  </ul>
 
   <h2 id="share">Who processes your data for us</h2>
   <table>
@@ -172,19 +182,20 @@
       <tr><td>Linear</td><td>Only if you connect it, directly from your device.</td></tr>
     </tbody>
   </table>
-  <p>These services may process data in the United States and other countries. We may also share data if the law requires it, or to protect someone's safety.</p>
+  <p>These services may process data in the United States and other countries. Where the law requires it, we rely on safeguards such as the European Commission's standard contractual clauses for these transfers. We may also share data if the law requires it, or to protect someone's safety.</p>
 
   <h2 id="keep">How long we keep it</h2>
   <ul>
     <li>Your account data: until you delete your account.</li>
-    <li>Clown photos: 24 hours after the alert, unless a photo is reported.</li>
+    <li>Clown photos: 24 hours after the alert. A reported photo: up to 90 days after the report.</li>
+    <li>Abuse counters (with user IDs or IP addresses): 2 days.</li>
     <li>Sent crew push records: 7 days.</li>
     <li>Exit requests expire within minutes. A stake nobody settles closes after 14 days.</li>
-    <li>Reports and the content they name: as long as we need them to handle the report and keep the app safe.</li>
+    <li>Reports: as long as we need them to handle the report and keep the app safe. The photo a report names is deleted after 90 days.</li>
   </ul>
 
   <h2 id="delete">Deleting your account</h2>
-  <p>Go to Settings › Account › Delete account. This deletes your account, your plans, notes, crew data, friendships, devices and your clown photos, and revokes Sign in with Apple. It cannot be undone. Reports that other people filed, and abuse counters, may be kept to keep the app safe.</p>
+  <p>Go to Settings › Account › Delete account. This deletes your account, your plans, notes, crew data, friendships, devices and your clown photos, and revokes Sign in with Apple. It also deletes your abuse counters and any reported copies of your photos that are no longer needed for a report. It cannot be undone. Reports that other people filed about you may be kept until they are handled, to keep the app safe.</p>
 
   <h2 id="choices">Your choices and rights</h2>
   <ul>
@@ -194,14 +205,20 @@
     <li>Ask us for a copy of your data, or to correct or delete it, by emailing <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>. Depending on where you live, you may have more rights, and you can complain to your data protection authority.</li>
   </ul>
 
+  <h2 id="us-states">US state privacy rights</h2>
+  <p>If you live in California or another US state with a privacy law, you can ask to know, get a copy of, correct or delete your personal information, and we will not treat you differently for asking. We do not sell your personal information, and we do not share it for cross-context behavioral advertising. We do not use or disclose sensitive personal information for any purpose that would give you a right to limit it. Because we do no tracking, we treat browser "Do Not Track" and Global Privacy Control signals as already honored. To make a request, email us. We may need to confirm it is you before we act, and an authorized agent can make a request for you with your written permission.</p>
+
   <h2 id="children">Children</h2>
   <p>Win the Year is not for children under 13, and we do not knowingly collect data from them. If you think a child has an account, contact us and we will delete it.</p>
 
   <h2 id="security">Security</h2>
-  <p>Data is encrypted in transit. Access rules on our database let each person read only their own data and what friends chose to share. No system is perfectly secure, but we work to protect your data.</p>
+  <p>Data is encrypted in transit and at rest by our hosting provider. Access rules on our database let each person read only their own data and what friends chose to share, and only a small number of people who run the app can see account data, to operate and support it. No system is perfectly secure, and we cannot guarantee the security of your data. If a breach affects your personal information, we will tell you and the authorities as the law requires.</p>
 
   <h2 id="changes">Changes</h2>
-  <p>If we change this policy, we will update the date at the top. If a change is significant, we will tell you in the app.</p>
+  <p>If we change this policy, we will update the date at the top. If a change is significant, we will tell you in the app before it takes effect.</p>
+
+  <h2 id="contact">Contact</h2>
+  <p>Questions or requests about your privacy: <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>. Please also read our <a href="../terms/">terms of use</a>.</p>
 </main>
 </body>
 </html>

@@ -9,6 +9,12 @@
 /// - A reported photo (quit_alerts.photo_reported_at, set by report_content)
 ///   is moved to "review/<path>" instead, for moderation. Clients cannot read
 ///   that folder. quit_alerts.review_photo_path stores the new path.
+/// - A review copy expires 90 days after the report (photo_reported_at).
+///   This function removes it and clears quit_alerts.review_photo_path.
+/// - public.clown_photo_removals lists photos whose alert is gone (account
+///   deletion): review copies, and reported photos kept as evidence until
+///   90 days after the report. Rows with remove_after <= now are removed,
+///   then the row is deleted.
 /// - The pg_cron job expire_clown_photos (each 15 minutes) calls this
 ///   function through pg_net when one or more photos are due.
 ///
@@ -26,7 +32,14 @@
 /// - SUPABASE_SERVICE_ROLE_KEY
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { expiredPhotoBatches, PHOTO_BUCKET, reviewPathFor, splitReported } from "./plan.ts";
+import {
+  expiredPhotoBatches,
+  pathChunks,
+  PHOTO_BUCKET,
+  reviewCutoff,
+  reviewPathFor,
+  splitReported,
+} from "./plan.ts";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -130,6 +143,75 @@ Deno.serve(async (req: Request) => {
       continue;
     }
     cleared += (upd.data ?? []).length;
+  }
+
+  // Review copies whose report is older than 90 days.
+  const cutoffIso = reviewCutoff(new Date(nowIso)).toISOString();
+  const review = await db
+    .from("quit_alerts")
+    .select("id, review_photo_path")
+    .not("review_photo_path", "is", null)
+    .lte("photo_reported_at", cutoffIso)
+    .order("photo_reported_at", { ascending: true })
+    .limit(MAX_ALERTS);
+  if (review.error) {
+    failures.push(`review query: ${review.error.message}`);
+  } else {
+    const reviewRows = (review.data ?? []).map((r) => ({
+      id: r.id as string,
+      photo_path: r.review_photo_path as string | null,
+    }));
+    for (const batch of expiredPhotoBatches(reviewRows)) {
+      const res = await db.storage.from(PHOTO_BUCKET).remove(batch.paths);
+      if (res.error) {
+        // Keep review_photo_path. The next run tries again.
+        failures.push(res.error.message);
+        continue;
+      }
+      removed += (res.data ?? []).length;
+      const upd = await db
+        .from("quit_alerts")
+        .update({ review_photo_path: null })
+        .in("id", batch.alertIds)
+        .select("id");
+      if (upd.error) {
+        failures.push(upd.error.message);
+        continue;
+      }
+      cleared += (upd.data ?? []).length;
+    }
+  }
+
+  // Photos whose alert is gone (account deletion), when due.
+  const queued = await db
+    .from("clown_photo_removals")
+    .select("path")
+    .lte("remove_after", nowIso)
+    .order("remove_after", { ascending: true })
+    .limit(MAX_ALERTS);
+  if (queued.error) {
+    failures.push(`removals query: ${queued.error.message}`);
+  } else {
+    for (const paths of pathChunks((queued.data ?? []).map((r) => r.path as string))) {
+      const res = await db.storage.from(PHOTO_BUCKET).remove(paths);
+      if (res.error) {
+        // Keep the rows. The next run tries again.
+        failures.push(res.error.message);
+        continue;
+      }
+      removed += (res.data ?? []).length;
+      const del = await db
+        .from("clown_photo_removals")
+        .delete()
+        .in("path", paths)
+        .lte("remove_after", nowIso)
+        .select("path");
+      if (del.error) {
+        failures.push(del.error.message);
+        continue;
+      }
+      cleared += (del.data ?? []).length;
+    }
   }
 
   if (failures.length > 0) console.warn(`clown_photo_expiry: ${failures.join("; ")}`);

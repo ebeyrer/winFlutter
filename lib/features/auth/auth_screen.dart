@@ -604,7 +604,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           ),
         ),
         Gap.h16,
-        const LegalLinks(),
+        const LegalLinks(
+          agreement: 'By continuing, you agree to the Terms of use and the Privacy policy.',
+        ),
       ],
     );
   }

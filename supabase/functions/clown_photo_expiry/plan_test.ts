@@ -1,5 +1,13 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { expiredPhotoBatches, PHOTO_BUCKET, reviewPathFor, splitReported } from "./plan.ts";
+import {
+  expiredPhotoBatches,
+  pathChunks,
+  PHOTO_BUCKET,
+  REVIEW_RETENTION_DAYS,
+  reviewCutoff,
+  reviewPathFor,
+  splitReported,
+} from "./plan.ts";
 
 Deno.test("the bucket is clown-photos", () => {
   assertEquals(PHOTO_BUCKET, "clown-photos");
@@ -42,4 +50,20 @@ Deno.test("reported photos are kept for review in the review folder", () => {
   ]);
   assertEquals(reported.map((r) => r.id), ["a"]);
   assertEquals(expired.map((r) => r.id), ["b", "c"]);
+});
+
+Deno.test("review copies are due 90 days after the report", () => {
+  assertEquals(REVIEW_RETENTION_DAYS, 90);
+  assertEquals(
+    reviewCutoff(new Date("2026-12-31T00:00:00Z")).toISOString(),
+    "2026-10-02T00:00:00.000Z",
+  );
+});
+
+Deno.test("pathChunks drops empty and repeated paths and splits at the size", () => {
+  assertEquals(pathChunks([]), []);
+  assertEquals(
+    pathChunks(["review/u/a.png", null, "", "review/u/a.png", "review/u/b.png", "u/c.png"], 2),
+    [["review/u/a.png", "review/u/b.png"], ["u/c.png"]],
+  );
 });

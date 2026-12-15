@@ -186,4 +186,16 @@ void main() {
     addTearDown(container.dispose);
     expect(container.read(accountDeletionServiceProvider), isNull);
   });
+
+  test('reported photos kept as evidence are not deleted from Storage', () {
+    expect(kReportedPhotoRetention, const Duration(days: 90));
+    expect(
+      deletablePhotoPaths(
+        ['u/s1.png', 'u/s2.png', 'u/s3.png'],
+        {'u/s2.png'},
+      ),
+      ['u/s1.png', 'u/s3.png'],
+    );
+    expect(deletablePhotoPaths(['u/s1.png'], {}), ['u/s1.png']);
+  });
 }

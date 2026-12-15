@@ -63,3 +63,25 @@ export function expiredPhotoBatches(
   if (current.alertIds.length > 0) batches.push(current);
   return batches;
 }
+
+/// A review copy expires this many days after the report
+/// (quit_alerts.photo_reported_at). Same as expire_clown_photos in
+/// 20261216000001_data_retention.sql.
+export const REVIEW_RETENTION_DAYS = 90;
+
+/// Review copies whose report is at or before this time are due.
+export function reviewCutoff(now: Date, days: number = REVIEW_RETENTION_DAYS): Date {
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+}
+
+/// Splits paths into chunks of at most [size], without duplicates or empty
+/// paths (for the Storage API remove).
+export function pathChunks(paths: Array<string | null | undefined>, size: number = REMOVE_BATCH_SIZE): string[][] {
+  const unique: string[] = [];
+  for (const p of paths) {
+    if (typeof p === "string" && p.length > 0 && !unique.includes(p)) unique.push(p);
+  }
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += size) chunks.push(unique.slice(i, i + size));
+  return chunks;
+}

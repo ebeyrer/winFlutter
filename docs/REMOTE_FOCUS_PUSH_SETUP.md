@@ -337,8 +337,10 @@ Run `python3 tools/gen_reaction_placeholders.py` from the repo root only if you 
 
 The policy is `web_invite/privacy/index.html`. It is served with the invite page at `https://YOUR_DOMAIN/privacy/`.
 
-1. Replace `CONTACT_EMAIL` (2 places) with an address that someone reads.
-2. Set `PRIVACY_POLICY_URL=https://YOUR_DOMAIN/privacy/` in `assets/env` (or `--dart-define`). A release build does not start without it.
+The terms of use are `web_invite/terms/index.html`, at `https://YOUR_DOMAIN/terms/`. Have a lawyer review both pages before release.
+
+1. Replace `CONTACT_EMAIL` (both pages) with an address that someone reads. In the terms, also replace `OWNER_NAME` (the person or company that runs the app) and `GOVERNING_STATE`.
+2. Set `PRIVACY_POLICY_URL=https://YOUR_DOMAIN/privacy/` and `TERMS_URL=https://YOUR_DOMAIN/terms/` in `assets/env` (or `--dart-define`). A release build does not start without the privacy URL.
 3. Use the same URL in App Store Connect.
 4. When the app starts to collect new data or uses a new service, update the page and its date.
 

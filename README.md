@@ -295,7 +295,7 @@ The owner must replace these values before release:
 - `INVITE_DOMAIN` and `APP_STORE_URL` in `web_invite/index.html`.
 - The app ID in `web_invite/.well-known/apple-app-site-association`. It uses the dev bundle ID.
 - The 8 reaction images in `assets/reactions/`. They are placeholders.
-- `CONTACT_EMAIL` in `web_invite/privacy/index.html`, and `PRIVACY_POLICY_URL` once the page is hosted.
+- `CONTACT_EMAIL`, `OWNER_NAME` and `GOVERNING_STATE` in `web_invite/privacy/` and `web_invite/terms/`, then `PRIVACY_POLICY_URL` and `TERMS_URL` once they are hosted.
 
 Some checks were never run: the pgTAP tests, the iOS build and the two-device test. Section 6 of `docs/REMOTE_FOCUS_PUSH_SETUP.md` lists them.
 

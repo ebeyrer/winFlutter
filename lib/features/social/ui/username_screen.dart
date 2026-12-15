@@ -10,6 +10,7 @@ import '../../../app/errors.dart'
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/components/info_banner.dart';
+import '../../../ui/components/legal_links.dart';
 import '../../../ui/spacing.dart';
 import '../../auth/apple_sign_in.dart';
 import 'notification_primer.dart';
@@ -280,6 +281,13 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
                     'without it.'),
               ),
             Gap.h16,
+            const LegalLinks(
+              key: Key('username_conduct_terms'),
+              agreement: 'Be kind: no harassment, hate or sexual content, '
+                  'and photos only of yourself. We remove content and '
+                  'accounts that break the Terms of use.',
+            ),
+            Gap.h8,
             FilledButton(
               onPressed: _canSave ? _save : null,
               child: _saving

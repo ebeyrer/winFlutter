@@ -7,8 +7,13 @@ import '../../app/env.dart';
 /// "Privacy policy · Terms of use" links (App Review guideline 5.1.1).
 ///
 /// Shown on the sign-in screens. A link with no URL is left out.
+///
+/// [agreement] is a sentence shown above the links, such as "By continuing,
+/// you agree to the Terms of use." It is left out when there are no links.
 class LegalLinks extends ConsumerWidget {
-  const LegalLinks({super.key});
+  const LegalLinks({super.key, this.agreement});
+
+  final String? agreement;
 
   Future<void> _open(BuildContext context, String url) async {
     final uri = Uri.tryParse(url);
@@ -43,7 +48,7 @@ class LegalLinks extends ConsumerWidget {
         ),
     ];
     if (links.isEmpty) return const SizedBox.shrink();
-    return Wrap(
+    final wrap = Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
@@ -51,6 +56,15 @@ class LegalLinks extends ConsumerWidget {
           if (i > 0) Text('·', style: style),
           links[i],
         ],
+      ],
+    );
+    final text = agreement;
+    if (text == null) return wrap;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(text, style: style, textAlign: TextAlign.center),
+        wrap,
       ],
     );
   }

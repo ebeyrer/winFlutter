@@ -310,6 +310,8 @@ void main() {
 
       await tester.enterText(_usernameField, 'evan');
       await tester.pump();
+      await tester.ensureVisible(_saveButton);
+      await tester.pumpAndSettle();
       await tester.tap(_saveButton);
       await tester.pumpAndSettle();
 

@@ -57,7 +57,9 @@ class WelcomeScreen extends StatelessWidget {
                   onPressed: () => context.push(authPath('signup')),
                   child: const Text('Create account'),
                 ),
-                const LegalLinks(),
+                const LegalLinks(
+                  agreement: 'By continuing, you agree to the Terms of use and the Privacy policy.',
+                ),
               ],
             ),
           ),
