@@ -55,6 +55,7 @@ import 'today_controller.dart';
 import 'today_models.dart';
 import 'today_date_label.dart';
 import 'widgets/starter_step_editor_sheet.dart';
+import 'widgets/today_date_header.dart';
 import 'widgets/today_trackers_card.dart';
 
 enum _TodayOverflowAction {
@@ -544,7 +545,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   Widget build(BuildContext context) {
     final now = _dateOnly(TodayScreen.clock());
     final ymd = DateFormat('yyyy-MM-dd').format(_date);
-    final dateLabel = todayHeaderLabel(_date, now);
     final isToday = _isSameDay(_date, now);
     final todayYmd = DateFormat('yyyy-MM-dd').format(now);
 
@@ -756,8 +756,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
       switch (id) {
         case DashboardSectionId.date:
-          // Compact date header: "Today", "Yesterday", "Tomorrow" or
-          // "Thu, Jan 29", with small nav buttons.
+          // Date header: "Today", "Yesterday", "Tomorrow" or "Thu, Jan 29"
+          // over the full date or the distance from today, with small nav
+          // buttons.
           return wrap(
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -780,24 +781,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       ),
                       // Date label (tappable to open picker)
                       Expanded(
-                        child: Semantics(
-                          // Its own node. Without it, the button merges into
-                          // the section node and takes in the streak card and
-                          // the week strip below it.
-                          container: true,
-                          button: true,
-                          label: 'Change date',
-                          value: dateLabel,
-                          excludeSemantics: true,
+                        child: TodayDateHeaderLabel(
+                          date: _date,
+                          now: now,
                           onTap: _pickDate,
-                          child: GestureDetector(
-                            onTap: _pickDate,
-                            child: Text(
-                              dateLabel,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                          ),
                         ),
                       ),
                       // Next day button
@@ -1128,6 +1115,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           );
 
         case DashboardSectionId.mustWins:
+          void addMustWin() {
+            setState(() => _quickAddType = TodayTaskType.mustWin);
+            _scrollToQuickAdd(context);
+          }
           return wrap(
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1154,11 +1145,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         description: isToday
                             ? 'Must-Wins are the few things that make today a win. Keep it small.'
                             : 'Must-Wins are the few things that make a day a win. Keep it small.',
+                        // Three empty slots show the shape of a good day.
+                        preview: GhostSlots(onTap: addMustWin),
                         ctaLabel: 'Add a Must-Win',
-                        onCtaPressed: () {
-                          setState(() => _quickAddType = TodayTaskType.mustWin);
-                          _scrollToQuickAdd(context);
-                        },
+                        onCtaPressed: addMustWin,
                       ),
                     ],
                   )
@@ -1259,6 +1249,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     description:
                         'If you have extra energy, add a few Nice-to-Dos. No guilt if they wait.',
                     ctaLabel: 'Add a Nice-to-Do',
+                    // Must-Wins hold the one primary action of the screen.
+                    emphasis: mustWins.isEmpty
+                        ? EmptyStateEmphasis.secondary
+                        : EmptyStateEmphasis.primary,
                     onCtaPressed: () {
                       setState(() => _quickAddType = TodayTaskType.niceToDo);
                       _scrollToQuickAdd(context);
