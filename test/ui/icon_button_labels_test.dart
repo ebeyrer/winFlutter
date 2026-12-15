@@ -40,20 +40,19 @@ void main() {
       tester,
       NoteSearchBar(onSearchChanged: (_) {}, debounceMs: 0),
     );
+    expect(find.byTooltip('Clear search'), findsNothing);
     await tester.enterText(find.byType(TextField), 'milk');
-    // The bar does not rebuild itself on typing (the clear button appears
-    // on the next rebuild), so rebuild it here.
-    await _pumpComponent(
-      tester,
-      NoteSearchBar(onSearchChanged: (_) {}, debounceMs: 0),
-    );
+    await tester.pump();
 
+    // The clear button shows while typing, with no other rebuild.
     expect(find.byTooltip('Clear search'), findsOneWidget);
     await _expectLabeled(tester);
 
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pump();
     expect(find.text('milk'), findsNothing);
+    // And it hides again once the field is empty.
+    expect(find.byTooltip('Clear search'), findsNothing);
     handle.dispose();
   });
 

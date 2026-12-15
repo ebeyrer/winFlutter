@@ -30,6 +30,8 @@ class _NoteSearchBarState extends State<NoteSearchBar> {
   }
 
   void _onTextChanged(String value) {
+    // Rebuild so the clear button shows as soon as there is text.
+    setState(() {});
     _debounceTimer?.cancel();
     _debounceTimer = Timer(
       Duration(milliseconds: widget.debounceMs),
@@ -50,7 +52,8 @@ class _NoteSearchBarState extends State<NoteSearchBar> {
                 tooltip: 'Clear search',
                 icon: const Icon(Icons.clear),
                 onPressed: () {
-                  _controller.clear();
+                  _debounceTimer?.cancel();
+                  setState(_controller.clear);
                   widget.onSearchChanged('');
                 },
               )
