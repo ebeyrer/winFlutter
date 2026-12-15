@@ -389,11 +389,11 @@ class _FencedCodeBlockState extends State<_FencedCodeBlock> {
             Text(
               widget.language!.toLowerCase(),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontFamily: _kMonoFontFamily,
-                color: scheme.onSurfaceVariant.withOpacity(0.7),
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.5,
-              ),
+                    fontFamily: _kMonoFontFamily,
+                    color: scheme.onSurfaceVariant.withOpacity(0.7),
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.5,
+                  ),
             ),
           const Spacer(),
 
@@ -443,10 +443,10 @@ class _FencedCodeBlockState extends State<_FencedCodeBlock> {
               child: SelectableText(
                 widget.code,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontFamily: _kMonoFontFamily,
-                  height: 1.5,
-                  color: scheme.onSurface,
-                ),
+                      fontFamily: _kMonoFontFamily,
+                      height: 1.5,
+                      color: scheme.onSurface,
+                    ),
               ),
             ),
           ),
@@ -505,35 +505,46 @@ class _MarkdownImage extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final altText = alt?.trim() ?? '';
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
-      child: GestureDetector(
-        onTap: onTap != null ? () => onTap!(imageUrl) : () => _showFullImage(context, imageUrl),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(kRadiusMedium),
-          child: Container(
-            constraints: const BoxConstraints(
-              maxWidth: double.infinity,
-              minHeight: 100,
-            ),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(kRadiusMedium),
-              border: Border.all(
-                color: scheme.outlineVariant.withOpacity(0.3),
-                width: 1,
+      child: Semantics(
+        // The image is a tap target; without a label a screen reader says
+        // only "button". Prefer the markdown alt text when there is one.
+        button: true,
+        label: altText.isEmpty ? 'Image' : altText,
+        hint: 'Opens full screen',
+        child: GestureDetector(
+          onTap: onTap != null
+              ? () => onTap!(imageUrl)
+              : () => _showFullImage(context, imageUrl),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(kRadiusMedium),
+            child: Container(
+              constraints: const BoxConstraints(
+                maxWidth: double.infinity,
+                minHeight: 100,
               ),
-            ),
-            child: Image.network(
-              imageUrl,
-              fit: BoxFit.contain,
-              loadingBuilder: (context, child, loadingProgress) {
-                if (loadingProgress == null) return child;
-                return _buildLoadingState(context, loadingProgress);
-              },
-              errorBuilder: (context, error, stackTrace) {
-                return _buildErrorState(context, imageUrl);
-              },
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(kRadiusMedium),
+                border: Border.all(
+                  color: scheme.outlineVariant.withOpacity(0.3),
+                  width: 1,
+                ),
+              ),
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.contain,
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return _buildLoadingState(context, loadingProgress);
+                },
+                errorBuilder: (context, error, stackTrace) {
+                  return _buildErrorState(context, imageUrl);
+                },
+              ),
             ),
           ),
         ),
@@ -571,8 +582,8 @@ class _MarkdownImage extends StatelessWidget {
             Text(
               '${(progress * 100).toInt()}%',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+                    color: scheme.onSurfaceVariant,
+                  ),
             ),
           ],
         ],
@@ -595,8 +606,8 @@ class _MarkdownImage extends StatelessWidget {
           Text(
             'Image failed to load',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant.withOpacity(0.7),
-            ),
+                  color: scheme.onSurfaceVariant.withOpacity(0.7),
+                ),
           ),
           Gap.h8,
           TextButton(
@@ -705,6 +716,7 @@ class _FullImageDialog extends StatelessWidget {
             top: MediaQuery.of(context).padding.top + AppSpace.s8,
             right: AppSpace.s8,
             child: IconButton(
+              tooltip: 'Close',
               onPressed: () => Navigator.of(context).pop(),
               style: IconButton.styleFrom(
                 backgroundColor: Colors.black54,
@@ -746,8 +758,8 @@ class _FullImageDialog extends StatelessWidget {
                 alt!,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.white70,
-                ),
+                      color: Colors.white70,
+                    ),
               ),
             ),
         ],

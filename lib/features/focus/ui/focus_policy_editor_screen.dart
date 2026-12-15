@@ -338,7 +338,9 @@ class _AllowedAppsCard extends StatelessWidget {
                 },
                 icon: const Icon(Icons.apps),
                 label: Text(
-                  android.isEmpty ? 'Choose allowed apps' : 'Change allowed apps',
+                  android.isEmpty
+                      ? 'Choose allowed apps'
+                      : 'Change allowed apps',
                 ),
               ),
             ),
@@ -456,11 +458,13 @@ class _NumberRow extends StatelessWidget {
       children: [
         Expanded(child: Text(label)),
         IconButton(
+          tooltip: 'Decrease $label',
           onPressed: value <= min ? null : () => onChanged(value - 1),
           icon: const Icon(Icons.remove_circle_outline),
         ),
         SizedBox(width: 36, child: Center(child: Text('$value'))),
         IconButton(
+          tooltip: 'Increase $label',
           onPressed: value >= max ? null : () => onChanged(value + 1),
           icon: const Icon(Icons.add_circle_outline),
         ),

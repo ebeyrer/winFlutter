@@ -110,6 +110,7 @@ class InfoBanner extends StatelessWidget {
             if (onDismiss != null) ...[
               Gap.w8,
               IconButton(
+                tooltip: 'Dismiss',
                 onPressed: onDismiss,
                 icon: Icon(Icons.close, size: 18, color: fg),
                 constraints: const BoxConstraints(

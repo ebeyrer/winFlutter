@@ -112,6 +112,8 @@ class AppScaffold extends ConsumerWidget {
 
     final tapToDismiss = GestureDetector(
       behavior: HitTestBehavior.translucent,
+      // Touch only; see DismissKeyboardOnTap.
+      excludeFromSemantics: true,
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: builtBody,
     );
