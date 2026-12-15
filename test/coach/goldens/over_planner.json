@@ -1,0 +1,126 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 360,
+  "mustWins": [
+    {
+      "taskId": "op-1",
+      "title": "Big task 1",
+      "estimateMinutes": 45,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    },
+    {
+      "taskId": "op-2",
+      "title": "Big task 2",
+      "estimateMinutes": 45,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    }
+  ],
+  "niceToDos": [
+    {
+      "taskId": "op-3",
+      "title": "Big task 3",
+      "estimateMinutes": 45,
+      "reason": "If time allows",
+      "citations": []
+    },
+    {
+      "taskId": "op-4",
+      "title": "Big task 4",
+      "estimateMinutes": 45,
+      "reason": "If time allows",
+      "citations": []
+    },
+    {
+      "taskId": "op-5",
+      "title": "Big task 5",
+      "estimateMinutes": 45,
+      "reason": "If time allows",
+      "citations": []
+    }
+  ],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T09:00:00.000",
+      "minutes": 70,
+      "taskId": "op-1"
+    },
+    {
+      "startsAt": "2026-12-15T10:10:00.000",
+      "minutes": 70,
+      "taskId": "op-2"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 9h free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "Your tasks took 1.5x your estimates, so the plan uses 6h.",
+      "citations": [
+        "day:2026-12-01",
+        "day:2026-12-02",
+        "day:2026-12-03",
+        "day:2026-12-04",
+        "day:2026-12-05",
+        "day:2026-12-06",
+        "day:2026-12-07",
+        "day:2026-12-08",
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    },
+    {
+      "text": "You finished 33% of your Must-Wins over the last 14 days.",
+      "citations": [
+        "day:2026-12-01",
+        "day:2026-12-02",
+        "day:2026-12-03",
+        "day:2026-12-04",
+        "day:2026-12-05",
+        "day:2026-12-06",
+        "day:2026-12-07",
+        "day:2026-12-08",
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    },
+    {
+      "text": "You finished 2 Must-Wins a day on average, so this plan has 2. Win the day, then add more.",
+      "citations": [
+        "day:2026-12-01",
+        "day:2026-12-02",
+        "day:2026-12-03",
+        "day:2026-12-04",
+        "day:2026-12-05",
+        "day:2026-12-06",
+        "day:2026-12-07",
+        "day:2026-12-08",
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    },
+    {
+      "text": "2 open tasks are not in this plan.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    }
+  ]
+}

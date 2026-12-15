@@ -1,0 +1,26 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 540,
+  "mustWins": [],
+  "niceToDos": [],
+  "focusBlocks": [],
+  "notes": [
+    {
+      "text": "You have 9h free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "You finished 50% of your Must-Wins over the last 6 days.",
+      "citations": [
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    }
+  ]
+}

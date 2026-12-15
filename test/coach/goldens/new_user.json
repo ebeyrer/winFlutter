@@ -1,0 +1,57 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 540,
+  "mustWins": [
+    {
+      "taskId": "nu-1",
+      "title": "Write project brief",
+      "estimateMinutes": 60,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    },
+    {
+      "taskId": "nu-3",
+      "title": "Plan the weekend",
+      "estimateMinutes": 20,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    },
+    {
+      "taskId": "nu-2",
+      "title": "Call the dentist",
+      "estimateMinutes": 30,
+      "reason": "Fits in your free time",
+      "citations": []
+    }
+  ],
+  "niceToDos": [],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T09:00:00.000",
+      "minutes": 60,
+      "taskId": "nu-1"
+    },
+    {
+      "startsAt": "2026-12-15T10:00:00.000",
+      "minutes": 20,
+      "taskId": "nu-3"
+    },
+    {
+      "startsAt": "2026-12-15T10:20:00.000",
+      "minutes": 30,
+      "taskId": "nu-2"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 9h free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "No history yet. The coach learns from the days you finish.",
+      "citations": []
+    }
+  ]
+}

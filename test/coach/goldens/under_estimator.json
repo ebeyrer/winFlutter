@@ -1,0 +1,99 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 270,
+  "mustWins": [
+    {
+      "taskId": "ue-1",
+      "title": "Edit the video",
+      "estimateMinutes": 120,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    },
+    {
+      "taskId": "ue-2",
+      "title": "Write the newsletter",
+      "estimateMinutes": 90,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    },
+    {
+      "taskId": "ue-3",
+      "title": "Fix the bike",
+      "estimateMinutes": 60,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    }
+  ],
+  "niceToDos": [
+    {
+      "taskId": "ue-4",
+      "title": "Order groceries",
+      "estimateMinutes": 30,
+      "reason": "If time allows",
+      "citations": []
+    }
+  ],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T09:00:00.000",
+      "minutes": 240,
+      "taskId": "ue-1"
+    },
+    {
+      "startsAt": "2026-12-15T13:00:00.000",
+      "minutes": 180,
+      "taskId": "ue-2"
+    },
+    {
+      "startsAt": "2026-12-15T16:00:00.000",
+      "minutes": 120,
+      "taskId": "ue-3"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 9h free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "Your tasks took 2.0x your estimates, so the plan uses 4h 30m.",
+      "citations": [
+        "day:2026-12-01",
+        "day:2026-12-02",
+        "day:2026-12-03",
+        "day:2026-12-04",
+        "day:2026-12-05",
+        "day:2026-12-06",
+        "day:2026-12-07",
+        "day:2026-12-08",
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    },
+    {
+      "text": "You finished 67% of your Must-Wins over the last 14 days.",
+      "citations": [
+        "day:2026-12-01",
+        "day:2026-12-02",
+        "day:2026-12-03",
+        "day:2026-12-04",
+        "day:2026-12-05",
+        "day:2026-12-06",
+        "day:2026-12-07",
+        "day:2026-12-08",
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    }
+  ]
+}

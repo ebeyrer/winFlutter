@@ -1,0 +1,68 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 540,
+  "mustWins": [
+    {
+      "taskId": "ub-old",
+      "title": "Old task",
+      "estimateMinutes": 30,
+      "reason": "Carried for 4 days",
+      "citations": [
+        "ledger:ub-old:2026-12-11"
+      ]
+    }
+  ],
+  "niceToDos": [
+    {
+      "taskId": "ub-yday",
+      "title": "Yesterday task",
+      "estimateMinutes": 30,
+      "reason": "Still open from an earlier day",
+      "citations": []
+    },
+    {
+      "taskId": "ub-today",
+      "title": "Today task",
+      "estimateMinutes": 30,
+      "reason": "If time allows",
+      "citations": []
+    }
+  ],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T09:00:00.000",
+      "minutes": 30,
+      "taskId": "ub-old"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 9h free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "You finished 0% of your Must-Wins over the last 3 days.",
+      "citations": [
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    },
+    {
+      "text": "You finished 0 Must-Wins a day on average, so this plan has 1. Win the day, then add more.",
+      "citations": [
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    },
+    {
+      "text": "\"Old task\" has moved for 4 days. Do it first, make it smaller, or drop it.",
+      "citations": [
+        "ledger:ub-old:2026-12-11"
+      ]
+    }
+  ]
+}

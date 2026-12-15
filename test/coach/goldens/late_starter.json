@@ -1,0 +1,62 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 165,
+  "mustWins": [
+    {
+      "taskId": "ls-1",
+      "title": "Finish the slides",
+      "estimateMinutes": 90,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    }
+  ],
+  "niceToDos": [
+    {
+      "taskId": "ls-2",
+      "title": "Call the bank",
+      "estimateMinutes": 20,
+      "reason": "If time allows",
+      "citations": []
+    },
+    {
+      "taskId": "ls-3",
+      "title": "Laundry",
+      "estimateMinutes": 30,
+      "reason": "If time allows",
+      "citations": []
+    }
+  ],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T15:15:00.000",
+      "minutes": 90,
+      "taskId": "ls-1"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 2h 45m free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "You finished 50% of your Must-Wins over the last 4 days.",
+      "citations": [
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    },
+    {
+      "text": "You finished 1 Must-Win a day on average, so this plan has 1. Win the day, then add more.",
+      "citations": [
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    }
+  ]
+}

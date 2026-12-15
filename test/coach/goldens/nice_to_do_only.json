@@ -1,0 +1,72 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 540,
+  "mustWins": [
+    {
+      "taskId": "nt-1",
+      "title": "Water the plants",
+      "estimateMinutes": 10,
+      "reason": "Fits in your free time",
+      "citations": []
+    },
+    {
+      "taskId": "nt-2",
+      "title": "Sort photos",
+      "estimateMinutes": 30,
+      "reason": "Fits in your free time",
+      "citations": []
+    },
+    {
+      "taskId": "nt-3",
+      "title": "Try a new recipe",
+      "estimateMinutes": 60,
+      "reason": "Fits in your free time",
+      "citations": []
+    }
+  ],
+  "niceToDos": [],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T09:00:00.000",
+      "minutes": 10,
+      "taskId": "nt-1"
+    },
+    {
+      "startsAt": "2026-12-15T09:10:00.000",
+      "minutes": 30,
+      "taskId": "nt-2"
+    },
+    {
+      "startsAt": "2026-12-15T09:40:00.000",
+      "minutes": 60,
+      "taskId": "nt-3"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 9h free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "You finished 100% of your Must-Wins over the last 14 days.",
+      "citations": [
+        "day:2026-12-01",
+        "day:2026-12-02",
+        "day:2026-12-03",
+        "day:2026-12-04",
+        "day:2026-12-05",
+        "day:2026-12-06",
+        "day:2026-12-07",
+        "day:2026-12-08",
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    }
+  ]
+}

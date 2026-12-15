@@ -1,0 +1,80 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 540,
+  "mustWins": [
+    {
+      "taskId": "dd-late",
+      "title": "Renew the passport",
+      "estimateMinutes": 30,
+      "reason": "Goal date passed 2 days ago",
+      "citations": []
+    },
+    {
+      "taskId": "dd-today",
+      "title": "Send the invoice",
+      "estimateMinutes": 15,
+      "reason": "Due today",
+      "citations": []
+    },
+    {
+      "taskId": "dd-fri",
+      "title": "Ship the beta",
+      "estimateMinutes": 90,
+      "reason": "Due in 3 days",
+      "citations": []
+    }
+  ],
+  "niceToDos": [
+    {
+      "taskId": "dd-jan",
+      "title": "Draft the Q1 plan",
+      "estimateMinutes": 60,
+      "reason": "Goal date Wed, Jan 20",
+      "citations": []
+    },
+    {
+      "taskId": "dd-none",
+      "title": "Read a chapter",
+      "estimateMinutes": 30,
+      "reason": "If time allows",
+      "citations": []
+    }
+  ],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T09:00:00.000",
+      "minutes": 30,
+      "taskId": "dd-late"
+    },
+    {
+      "startsAt": "2026-12-15T09:30:00.000",
+      "minutes": 15,
+      "taskId": "dd-today"
+    },
+    {
+      "startsAt": "2026-12-15T09:45:00.000",
+      "minutes": 90,
+      "taskId": "dd-fri"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 9h free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "You finished 100% of your Must-Wins over the last 7 days.",
+      "citations": [
+        "day:2026-12-08",
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    }
+  ]
+}
