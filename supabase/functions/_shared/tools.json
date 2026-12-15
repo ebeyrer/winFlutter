@@ -1,0 +1,544 @@
+{
+  "version": 1,
+  "tools": [
+    {
+      "name": "date.shift",
+      "description": "Move the selected day by a number of days (negative goes back).",
+      "risk": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": -365,
+            "maximum": 365,
+            "description": "Days to move."
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "date.set",
+      "description": "Jump to a specific day.",
+      "risk": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ymd": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local calendar date, YYYY-MM-DD."
+          }
+        },
+        "required": [
+          "ymd"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "habit.create",
+      "description": "Create a new recurring habit.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140,
+            "description": "Habit name."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "task.create",
+      "description": "Create a task on the selected day.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140,
+            "description": "Task title."
+          },
+          "taskType": {
+            "type": "string",
+            "enum": [
+              "must-win",
+              "nice-to-do"
+            ],
+            "description": "Task type."
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "task.setCompleted",
+      "description": "Mark a task on the selected day done or not done.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140,
+            "description": "Title of the task to update."
+          },
+          "completed": {
+            "type": "boolean",
+            "description": "New completion state."
+          }
+        },
+        "required": [
+          "title",
+          "completed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "task.delete",
+      "description": "Delete a task on the selected day.",
+      "risk": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140,
+            "description": "Title of the task to delete."
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "habit.setCompleted",
+      "description": "Mark a habit done or not done on the selected day.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140,
+            "description": "Name of the habit to update."
+          },
+          "completed": {
+            "type": "boolean",
+            "description": "New completion state."
+          }
+        },
+        "required": [
+          "name",
+          "completed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "reflection.append",
+      "description": "Append text to the selected day's reflection.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1500,
+            "description": "Text to append."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "reflection.set",
+      "description": "Replace the selected day's reflection. Empty text clears it.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "New reflection text."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "task.setEstimate",
+      "description": "Set how many minutes a task is expected to take.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140,
+            "description": "Title of the task to update."
+          },
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Id of the task when known. The client falls back to title matching."
+          },
+          "estimateMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720,
+            "description": "Estimate in minutes."
+          }
+        },
+        "required": [
+          "title",
+          "estimateMinutes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "task.moveToDate",
+      "description": "Move a task to another day.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140,
+            "description": "Title of the task to move."
+          },
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Id of the task when known. The client falls back to title matching."
+          },
+          "ymd": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local calendar date, YYYY-MM-DD."
+          }
+        },
+        "required": [
+          "title",
+          "ymd"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "task.setType",
+      "description": "Change a task between Must-Win and Nice-to-Do.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140,
+            "description": "Title of the task to update."
+          },
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Id of the task when known. The client falls back to title matching."
+          },
+          "taskType": {
+            "type": "string",
+            "enum": [
+              "must-win",
+              "nice-to-do"
+            ],
+            "description": "Task type."
+          }
+        },
+        "required": [
+          "title",
+          "taskType"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "focus.schedule",
+      "description": "Schedule a focus block, optionally for one task.",
+      "risk": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start time as an ISO 8601 date-time string."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 240,
+            "description": "Block length in minutes."
+          },
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Id of the task when known. The client falls back to title matching."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140,
+            "description": "Title of the task to focus on."
+          }
+        },
+        "required": [
+          "startsAt",
+          "minutes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "crew.suggestSession",
+      "description": "Suggest a shared focus session to the user's crew. Always needs an explicit tap.",
+      "risk": "social",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start time as an ISO 8601 date-time string."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 240,
+            "description": "Session length in minutes."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 280,
+            "description": "Optional note shown to the crew."
+          }
+        },
+        "required": [
+          "startsAt",
+          "minutes"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "planProposalSchema": {
+    "type": "object",
+    "properties": {
+      "source": {
+        "type": "string",
+        "enum": [
+          "heuristic",
+          "server",
+          "on_device"
+        ]
+      },
+      "capacityMinutes": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1440
+      },
+      "mustWins": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Id of the task when known. The client falls back to title matching."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 140,
+              "description": "Task title."
+            },
+            "estimateMinutes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 720
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "citations": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "description": "Ledger row / day ids that were present in the context."
+            }
+          },
+          "required": [
+            "title",
+            "reason",
+            "citations"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 3
+      },
+      "niceToDos": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Id of the task when known. The client falls back to title matching."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 140,
+              "description": "Task title."
+            },
+            "estimateMinutes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 720
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "citations": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "description": "Ledger row / day ids that were present in the context."
+            }
+          },
+          "required": [
+            "title",
+            "reason",
+            "citations"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "focusBlocks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "startsAt": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Start time as an ISO 8601 date-time string."
+            },
+            "minutes": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 240
+            },
+            "taskId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Id of the task when known. The client falls back to title matching."
+            }
+          },
+          "required": [
+            "startsAt",
+            "minutes"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "notes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 280
+            },
+            "citations": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "description": "Ledger row / day ids that were present in the context."
+            }
+          },
+          "required": [
+            "text",
+            "citations"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "source",
+      "capacityMinutes",
+      "mustWins",
+      "niceToDos",
+      "focusBlocks",
+      "notes"
+    ],
+    "additionalProperties": false
+  }
+}

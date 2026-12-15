@@ -9,12 +9,15 @@
 /// - Per-user RPM rate limit (in-memory)
 /// - Input size limits
 /// - Output validation (drop unknown/invalid commands)
+/// - Registry check: every command must be a tool in _shared/tools.ts with
+///   valid args. The response shape is unchanged.
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 import type { AssistantResponse } from "../_shared/assistant_schema.ts";
 import { heuristicTranslate } from "../_shared/heuristics.ts";
 import { checkRateLimit } from "../_shared/rate_limit.ts";
+import { filterToRegistry } from "../_shared/tools.ts";
 import { parseAssistantRequestBodyStrict, validateAssistantResponse } from "../_shared/validation.ts";
 
 function jsonResponse(status: number, body: unknown, headers?: HeadersInit): Response {
@@ -291,6 +294,11 @@ Deno.serve(async (req: Request) => {
       out.debug = { ...(out.debug ?? {}), mode: "heuristic_no_key" };
     }
   }
+
+  // Defense in depth: only registered tools with schema-valid args leave the
+  // server. Every command validateCommand accepts is a registered tool, so
+  // this never changes a valid response.
+  out.commands = filterToRegistry(out.commands);
 
   return jsonResponse(200, out, corsHeaders);
 });
