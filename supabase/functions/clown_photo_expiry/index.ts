@@ -40,6 +40,7 @@ import {
   reviewPathFor,
   splitReported,
 } from "./plan.ts";
+import { requireServiceRoleAuth } from "../_shared/service_auth.ts";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -54,13 +55,6 @@ function getEnv(name: string, fallback = ""): string {
   } catch (_) {
     return fallback;
   }
-}
-
-function requireServiceRoleAuth(req: Request, serviceRoleKey: string): boolean {
-  const auth = (req.headers.get("Authorization") ?? "").trim();
-  if (!auth.toLowerCase().startsWith("bearer ")) return false;
-  const token = auth.slice("bearer ".length).trim();
-  return token.length > 0 && token === serviceRoleKey;
 }
 
 /// The most alerts that one call handles. The job calls again 15 minutes later.

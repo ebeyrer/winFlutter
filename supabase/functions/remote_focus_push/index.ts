@@ -28,6 +28,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { parseUseSandbox, sendWithFallback } from "../_shared/apns.ts";
 import { makeApnsJwt, postApns } from "../_shared/apns_client.ts";
+import { requireServiceRoleAuth } from "../_shared/service_auth.ts";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -42,13 +43,6 @@ function getEnv(name: string, fallback = ""): string {
   } catch (_) {
     return fallback;
   }
-}
-
-function requireServiceRoleAuth(req: Request, serviceRoleKey: string): boolean {
-  const auth = (req.headers.get("Authorization") ?? "").trim();
-  if (!auth.toLowerCase().startsWith("bearer ")) return false;
-  const token = auth.slice("bearer ".length).trim();
-  return token.length > 0 && token === serviceRoleKey;
 }
 
 Deno.serve(async (req: Request) => {
