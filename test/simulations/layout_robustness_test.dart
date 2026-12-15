@@ -217,6 +217,9 @@ void main() {
             // Keep a shot of an SE anomaly too, so it can be viewed.
             await shot(tester, 'j6-ANOMALY-$name-$tag');
           }
+          // Any overflow or Flutter error is a failure, so a new one is
+          // caught in CI and not only logged.
+          expect(errors.toSet(), isEmpty, reason: '$tag $name');
         }
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS),);
     }
