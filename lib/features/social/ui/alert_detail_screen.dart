@@ -236,9 +236,13 @@ class PhotoMissingRow extends StatelessWidget {
       children: [
         Icon(Icons.hide_image_outlined, size: 18, color: color),
         const SizedBox(width: AppSpace.s8),
-        Text(
-          expired ? 'Photo expired' : 'Photo unavailable',
-          style: theme.textTheme.bodyMedium?.copyWith(color: color),
+        // Flexible lets the label wrap at large text sizes instead of
+        // overflowing the row.
+        Flexible(
+          child: Text(
+            expired ? 'Photo expired' : 'Photo unavailable',
+            style: theme.textTheme.bodyMedium?.copyWith(color: color),
+          ),
         ),
       ],
     );
