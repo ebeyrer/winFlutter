@@ -1,9 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../../../app/errors.dart'
-    show isObjectionableContentError, objectionableContentMessage;
+    show
+        NetworkFailure,
+        isObjectionableContentError,
+        kNoConnectionMessage,
+        objectionableContentMessage;
 import '../../../data/social/social_models.dart';
 import '../../../ui/spacing.dart';
 
@@ -42,11 +44,7 @@ String crewExitErrorMessage(Object e) {
   if (has('session_not_found')) return 'This focus session was not found.';
   if (has('not_allowed')) return 'That is not allowed.';
   if (has('invalid_status')) return 'That is not possible right now.';
-  if (e is SocketException ||
-      has('SocketException') ||
-      has('ClientException')) {
-    return 'No connection. Try again.';
-  }
+  if (NetworkFailure.matches(e)) return kNoConnectionMessage;
   return 'Something went wrong. Try again.';
 }
 
