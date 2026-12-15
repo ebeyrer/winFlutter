@@ -448,7 +448,10 @@ select results_eq(
 -- ---------------------------------------------------------------------------
 
 delete from public.crew_streaks;
-select pg_temp.set_streak('bbbbbbbb-0000-0000-0000-000000000000', 3, (now() at time zone 'UTC')::date - 1);
+-- The day before the day a1 ends (40 minutes ago), not before today: near
+-- midnight UTC those differ and the late report would count no new day.
+select pg_temp.set_streak('bbbbbbbb-0000-0000-0000-000000000000', 3,
+  ((now() - interval '40 minutes') at time zone 'UTC')::date - 1);
 insert into public.friendships (requester_id, addressee_id, status)
 values ('aaaaaaaa-0000-0000-0000-000000000000', 'bbbbbbbb-0000-0000-0000-000000000000', 'accepted');
 -- a1: 25 minutes of focus, planned end 40 minutes ago, no report.
