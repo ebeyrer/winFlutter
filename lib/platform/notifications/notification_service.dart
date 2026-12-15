@@ -71,7 +71,7 @@ class NotificationService {
     );
 
     await _plugin.initialize(
-      const InitializationSettings(
+      settings: const InitializationSettings(
         android: androidInit,
         iOS: darwinInit,
         macOS: darwinInit,
@@ -169,11 +169,11 @@ class NotificationService {
     if (!when.isAfter(now)) return;
 
     await _plugin.zonedSchedule(
-      notificationId,
-      title,
-      body,
-      when,
-      const NotificationDetails(
+      id: notificationId,
+      title: title,
+      body: body,
+      scheduledDate: when,
+      notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           _channelId,
           _channelName,
@@ -187,13 +187,11 @@ class NotificationService {
       ),
       payload: route,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 
   Future<void> cancel(int notificationId) async {
-    await _plugin.cancel(notificationId);
+    await _plugin.cancel(id: notificationId);
   }
 
   /// Asks the OS for permission to show notifications.
@@ -247,13 +245,13 @@ class NotificationService {
       return false;
     }
 
-    await _plugin.cancel(morningPromptNotificationId);
+    await _plugin.cancel(id: morningPromptNotificationId);
     await _plugin.zonedSchedule(
-      morningPromptNotificationId,
-      'Plan today',
-      'Pick the Must-Wins that decide your day.',
-      when,
-      const NotificationDetails(
+      id: morningPromptNotificationId,
+      title: 'Plan today',
+      body: 'Pick the Must-Wins that decide your day.',
+      scheduledDate: when,
+      notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           _morningChannelId,
           _morningChannelName,
@@ -266,8 +264,6 @@ class NotificationService {
       ),
       payload: '/today',
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.time,
     );
     return true;
@@ -275,7 +271,7 @@ class NotificationService {
 
   /// Cancels the daily planning reminder.
   Future<void> cancelDailyReminder() =>
-      _plugin.cancel(morningPromptNotificationId);
+      _plugin.cancel(id: morningPromptNotificationId);
 
   /// Returns the next time after [now] that has the clock time [hour]:[minute].
   ///
