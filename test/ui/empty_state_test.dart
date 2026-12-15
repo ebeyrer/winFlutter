@@ -24,7 +24,7 @@ void main() {
         description: 'Description',
         ctaLabel: 'Add',
         onCtaPressed: () => taps++,
-      )));
+      ),),);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Add'));
       expect(taps, 1);
@@ -38,7 +38,7 @@ void main() {
         ctaLabel: 'Add',
         emphasis: EmptyStateEmphasis.secondary,
         onCtaPressed: () {},
-      )));
+      ),),);
       await tester.pumpAndSettle();
       expect(find.byType(FilledButton), findsNothing);
       expect(find.text('Add'), findsOneWidget);
@@ -58,7 +58,7 @@ void main() {
         icon: Icons.flag_outlined,
         title: 'Nothing yet',
         description: 'Description',
-      )));
+      ),),);
       final opacity = tester.widget<Opacity>(
         find.descendant(
           of: find.byType(EntranceMotion),
@@ -73,7 +73,7 @@ void main() {
             .widget<Opacity>(find.descendant(
               of: find.byType(EntranceMotion),
               matching: find.byType(Opacity),
-            ))
+            ),)
             .opacity,
         1,
       );
@@ -88,7 +88,7 @@ void main() {
           description: 'Description',
         ),
         reduceMotion: true,
-      ));
+      ),);
       expect(
         find.descendant(
           of: find.byType(EntranceMotion),
@@ -106,7 +106,7 @@ void main() {
         title: 'Pick 1–3 Must-Wins',
         description: 'Description',
         preview: GhostSlots(onTap: () => taps++),
-      )));
+      ),),);
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.flag_outlined), findsNothing);
       expect(find.text('1'), findsOneWidget);
@@ -125,7 +125,7 @@ void main() {
         date: now,
         now: now,
         onTap: () => taps++,
-      )));
+      ),),);
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('Tuesday, December 15'), findsOneWidget);
       await tester.tap(find.text('Today'));
