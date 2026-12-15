@@ -41,7 +41,7 @@ class TasksSchema {
 
   /// `tasks.estimate_minutes` (1 to 1440 or null), the estimate that the
   /// Daily Coach plans with. Added by
-  /// `20261217000001_task_estimate_minutes.sql`.
+  /// `20261217000002_task_estimate_minutes.sql`.
   final bool hasEstimate;
 
   static const _baseColumns =
@@ -122,7 +122,7 @@ class TasksSchema {
 
     if (attemptedEstimate && !hasEstimate) {
       throw StateError(
-        'Your Supabase schema is missing `tasks.estimate_minutes`. Apply `supabase/migrations/20261217000001_task_estimate_minutes.sql`, then restart the app.',
+        'Your Supabase schema is missing `tasks.estimate_minutes`. Apply `supabase/migrations/20261217000002_task_estimate_minutes.sql`, then restart the app.',
       );
     }
     if (!hasEstimate) filtered.remove('estimate_minutes');

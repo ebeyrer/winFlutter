@@ -125,7 +125,7 @@ class SupabaseTaskDetailsRepository implements TaskDetailsRepository {
 }
 
 /// The `tasks.estimate_minutes` value for [minutes]. The column allows 1 to
-/// 1440 or null (see `20261217000001_task_estimate_minutes.sql`), so 0 or
+/// 1440 or null (see `20261217000002_task_estimate_minutes.sql`), so 0 or
 /// less means "no estimate" and a larger value is capped at one day.
 int? taskEstimateForDb(int minutes) {
   if (minutes < 1) return null;

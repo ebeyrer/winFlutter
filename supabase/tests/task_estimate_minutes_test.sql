@@ -1,4 +1,4 @@
--- pgTAP tests for 20261217000001_task_estimate_minutes.sql.
+-- pgTAP tests for 20261217000002_task_estimate_minutes.sql.
 --
 -- Run with: supabase test db
 --       or: tools/db_harness/run.sh supabase/tests/task_estimate_minutes_test.sql

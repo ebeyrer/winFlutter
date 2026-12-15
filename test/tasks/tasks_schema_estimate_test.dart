@@ -84,7 +84,7 @@ void main() {
           isA<StateError>().having(
             (e) => e.message,
             'message',
-            contains('20261217000001_task_estimate_minutes.sql'),
+            contains('20261217000002_task_estimate_minutes.sql'),
           ),
         ),
       );
