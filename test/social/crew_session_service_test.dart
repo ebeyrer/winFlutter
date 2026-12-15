@@ -786,7 +786,11 @@ void main() {
     expect(await container.read(activeFocusSessionProvider.future), isNull);
 
     await controller.endSession(reason: FocusSessionEndReason.userEarlyExit);
-    await pumpEventQueue();
+    // The end is fire-and-forget, and it deletes a leftover clown photo with
+    // real file I/O first, which pumpEventQueue does not wait for.
+    for (var i = 0; i < 200 && repo.calls.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
 
     expect(repo.calls, ['end:s1:interrupted']);
     expect(service().activeSessionId, isNull);
