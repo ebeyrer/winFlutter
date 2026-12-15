@@ -47,6 +47,7 @@ class _NoteSearchBarState extends State<NoteSearchBar> {
         prefixIcon: const Icon(Icons.search),
         suffixIcon: _controller.text.isNotEmpty
             ? IconButton(
+                tooltip: 'Clear search',
                 icon: const Icon(Icons.clear),
                 onPressed: () {
                   _controller.clear();

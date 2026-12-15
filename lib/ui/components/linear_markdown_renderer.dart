@@ -707,6 +707,7 @@ class _FullImageDialog extends StatelessWidget {
             top: MediaQuery.of(context).padding.top + AppSpace.s8,
             right: AppSpace.s8,
             child: IconButton(
+              tooltip: 'Close',
               onPressed: () => Navigator.of(context).pop(),
               style: IconButton.styleFrom(
                 backgroundColor: Colors.black54,
