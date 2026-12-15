@@ -1,0 +1,123 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 540,
+  "mustWins": [
+    {
+      "taskId": "ch-taxes",
+      "title": "File the taxes",
+      "estimateMinutes": 90,
+      "reason": "Carried for 9 days",
+      "citations": [
+        "ledger:ch-taxes:2026-12-06",
+        "ledger:ch-taxes:2026-12-07",
+        "ledger:ch-taxes:2026-12-08",
+        "ledger:ch-taxes:2026-12-09",
+        "ledger:ch-taxes:2026-12-10",
+        "ledger:ch-taxes:2026-12-11",
+        "ledger:ch-taxes:2026-12-12",
+        "ledger:ch-taxes:2026-12-13",
+        "ledger:ch-taxes:2026-12-14"
+      ]
+    },
+    {
+      "taskId": "ch-garage",
+      "title": "Clean the garage",
+      "estimateMinutes": 120,
+      "reason": "Carried for 4 days",
+      "citations": [
+        "ledger:ch-garage:2026-12-11",
+        "ledger:ch-garage:2026-12-12",
+        "ledger:ch-garage:2026-12-13",
+        "ledger:ch-garage:2026-12-14"
+      ]
+    },
+    {
+      "taskId": "ch-email",
+      "title": "Clear the inbox",
+      "estimateMinutes": 30,
+      "reason": "Carried for 1 day",
+      "citations": [
+        "ledger:ch-email:2026-12-14"
+      ]
+    }
+  ],
+  "niceToDos": [
+    {
+      "taskId": "ch-new",
+      "title": "Reply to Sam",
+      "estimateMinutes": 15,
+      "reason": "If time allows",
+      "citations": []
+    },
+    {
+      "taskId": "ch-gym",
+      "title": "Gym",
+      "estimateMinutes": 60,
+      "reason": "If time allows",
+      "citations": []
+    }
+  ],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T09:00:00.000",
+      "minutes": 90,
+      "taskId": "ch-taxes"
+    },
+    {
+      "startsAt": "2026-12-15T10:30:00.000",
+      "minutes": 120,
+      "taskId": "ch-garage"
+    },
+    {
+      "startsAt": "2026-12-15T12:30:00.000",
+      "minutes": 30,
+      "taskId": "ch-email"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 9h free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "You finished 67% of your Must-Wins over the last 10 days.",
+      "citations": [
+        "day:2026-12-05",
+        "day:2026-12-06",
+        "day:2026-12-07",
+        "day:2026-12-08",
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    },
+    {
+      "text": "\"File the taxes\" has moved for 9 days. Do it first, make it smaller, or drop it.",
+      "citations": [
+        "ledger:ch-taxes:2026-12-06",
+        "ledger:ch-taxes:2026-12-07",
+        "ledger:ch-taxes:2026-12-08",
+        "ledger:ch-taxes:2026-12-09",
+        "ledger:ch-taxes:2026-12-10",
+        "ledger:ch-taxes:2026-12-11",
+        "ledger:ch-taxes:2026-12-12",
+        "ledger:ch-taxes:2026-12-13",
+        "ledger:ch-taxes:2026-12-14"
+      ]
+    },
+    {
+      "text": "\"Clean the garage\" has moved for 4 days. Do it first, make it smaller, or drop it.",
+      "citations": [
+        "ledger:ch-garage:2026-12-11",
+        "ledger:ch-garage:2026-12-12",
+        "ledger:ch-garage:2026-12-13",
+        "ledger:ch-garage:2026-12-14"
+      ]
+    }
+  ]
+}

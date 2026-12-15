@@ -1,0 +1,66 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 150,
+  "mustWins": [
+    {
+      "taskId": "bc-1",
+      "title": "Write the design doc",
+      "estimateMinutes": 90,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    },
+    {
+      "taskId": "bc-2",
+      "title": "Review pull requests",
+      "estimateMinutes": 60,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    }
+  ],
+  "niceToDos": [
+    {
+      "taskId": "bc-3",
+      "title": "Prepare the demo",
+      "estimateMinutes": 45,
+      "reason": "If time allows",
+      "citations": []
+    },
+    {
+      "taskId": "bc-4",
+      "title": "Expense report",
+      "estimateMinutes": 30,
+      "reason": "If time allows",
+      "citations": []
+    }
+  ],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T16:30:00.000",
+      "minutes": 90,
+      "taskId": "bc-1"
+    },
+    {
+      "startsAt": "2026-12-15T12:00:00.000",
+      "minutes": 60,
+      "taskId": "bc-2"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 2h 30m free after 6h 30m of calendar events.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "You finished 100% of your Must-Wins over the last 5 days.",
+      "citations": [
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    }
+  ]
+}

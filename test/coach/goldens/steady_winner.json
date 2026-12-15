@@ -1,0 +1,80 @@
+{
+  "source": "heuristic",
+  "capacityMinutes": 540,
+  "mustWins": [
+    {
+      "taskId": "sw-1",
+      "title": "Morning run",
+      "estimateMinutes": 45,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    },
+    {
+      "taskId": "sw-2",
+      "title": "Deep work block",
+      "estimateMinutes": 120,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    },
+    {
+      "taskId": "sw-3",
+      "title": "Language lesson",
+      "estimateMinutes": 30,
+      "reason": "You marked it a Must-Win",
+      "citations": []
+    }
+  ],
+  "niceToDos": [
+    {
+      "taskId": "sw-4",
+      "title": "Tidy the desk",
+      "estimateMinutes": 10,
+      "reason": "If time allows",
+      "citations": []
+    }
+  ],
+  "focusBlocks": [
+    {
+      "startsAt": "2026-12-15T09:00:00.000",
+      "minutes": 45,
+      "taskId": "sw-1"
+    },
+    {
+      "startsAt": "2026-12-15T09:45:00.000",
+      "minutes": 120,
+      "taskId": "sw-2"
+    },
+    {
+      "startsAt": "2026-12-15T11:45:00.000",
+      "minutes": 30,
+      "taskId": "sw-3"
+    }
+  ],
+  "notes": [
+    {
+      "text": "You have 9h free today.",
+      "citations": [
+        "day:2026-12-15"
+      ]
+    },
+    {
+      "text": "You finished 100% of your Must-Wins over the last 14 days.",
+      "citations": [
+        "day:2026-12-01",
+        "day:2026-12-02",
+        "day:2026-12-03",
+        "day:2026-12-04",
+        "day:2026-12-05",
+        "day:2026-12-06",
+        "day:2026-12-07",
+        "day:2026-12-08",
+        "day:2026-12-09",
+        "day:2026-12-10",
+        "day:2026-12-11",
+        "day:2026-12-12",
+        "day:2026-12-13",
+        "day:2026-12-14"
+      ]
+    }
+  ]
+}
