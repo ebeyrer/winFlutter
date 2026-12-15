@@ -335,6 +335,14 @@ Run `python3 tools/gen_reaction_placeholders.py` from the repo root only if you 
 
 ### 6.11 Privacy policy
 
+`web_invite/` is published to GitHub Pages by `.github/workflows/pages.yml` on each push to `main` that changes it:
+
+- Privacy policy: https://ebeyrer.github.io/winFlutter/privacy/
+- Terms of use: https://ebeyrer.github.io/winFlutter/terms/
+- Invite page: https://ebeyrer.github.io/winFlutter/add/USERNAME (served through `404.html`, so the status is 404 but the page works)
+
+Universal Links need the `apple-app-site-association` file at the root of a domain, so they do not work under `/winFlutter/`. For them, add a custom domain in the repository's Pages settings.
+
 The policy is `web_invite/privacy/index.html`. It is served with the invite page at `https://YOUR_DOMAIN/privacy/`.
 
 The terms of use are `web_invite/terms/index.html`, at `https://YOUR_DOMAIN/terms/`. Have a lawyer review both pages before release.
