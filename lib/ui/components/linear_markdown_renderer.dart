@@ -505,37 +505,46 @@ class _MarkdownImage extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final altText = alt?.trim() ?? '';
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
-      child: GestureDetector(
-        onTap: onTap != null
-            ? () => onTap!(imageUrl)
-            : () => _showFullImage(context, imageUrl),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(kRadiusMedium),
-          child: Container(
-            constraints: const BoxConstraints(
-              maxWidth: double.infinity,
-              minHeight: 100,
-            ),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(kRadiusMedium),
-              border: Border.all(
-                color: scheme.outlineVariant.withOpacity(0.3),
-                width: 1,
+      child: Semantics(
+        // The image is a tap target; without a label a screen reader says
+        // only "button". Prefer the markdown alt text when there is one.
+        button: true,
+        label: altText.isEmpty ? 'Image' : altText,
+        hint: 'Opens full screen',
+        child: GestureDetector(
+          onTap: onTap != null
+              ? () => onTap!(imageUrl)
+              : () => _showFullImage(context, imageUrl),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(kRadiusMedium),
+            child: Container(
+              constraints: const BoxConstraints(
+                maxWidth: double.infinity,
+                minHeight: 100,
               ),
-            ),
-            child: Image.network(
-              imageUrl,
-              fit: BoxFit.contain,
-              loadingBuilder: (context, child, loadingProgress) {
-                if (loadingProgress == null) return child;
-                return _buildLoadingState(context, loadingProgress);
-              },
-              errorBuilder: (context, error, stackTrace) {
-                return _buildErrorState(context, imageUrl);
-              },
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(kRadiusMedium),
+                border: Border.all(
+                  color: scheme.outlineVariant.withOpacity(0.3),
+                  width: 1,
+                ),
+              ),
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.contain,
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return _buildLoadingState(context, loadingProgress);
+                },
+                errorBuilder: (context, error, stackTrace) {
+                  return _buildErrorState(context, imageUrl);
+                },
+              ),
             ),
           ),
         ),
