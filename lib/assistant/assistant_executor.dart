@@ -6,6 +6,7 @@ import '../features/today/today_models.dart';
 import '../utils/ymd_utils.dart';
 import 'assistant_matching.dart';
 import 'assistant_models.dart';
+import 'tool_registry.dart';
 
 class AssistantExecutionResult {
   const AssistantExecutionResult({
@@ -40,10 +41,12 @@ class AssistantExecutor {
     final messages = <String>[];
     final errors = <String>[];
 
-    final actionCount = commands
-        .where((c) => c.kind != 'date.shift' && c.kind != 'date.set')
-        .length;
-    final hasDelete = commands.any((c) => c.kind == 'task.delete');
+    // Risk comes from the tool registry: 'read' tools (date.shift, date.set)
+    // are navigation, and task.delete is the only 'destructive' legacy tool.
+    final actionCount =
+        commands.where((c) => ToolRegistry.riskOf(c.kind).mutates).length;
+    final hasDelete = commands
+        .any((c) => ToolRegistry.riskOf(c.kind) == ToolRisk.destructive);
 
     if (commands.isEmpty) {
       return const AssistantExecutionResult(
