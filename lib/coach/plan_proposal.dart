@@ -1,5 +1,12 @@
 /// The plan of one day that the coach proposes (the shared contract).
 ///
+/// This is the only Dart copy of the `PlanProposal` model. The schema it must
+/// satisfy is `PLAN_PROPOSAL_SCHEMA` in `supabase/functions/_shared/tools.ts`
+/// (exported to `tools.json` as `planProposalSchema`). The contract test
+/// `test/assistant/tool_registry_contract_test.dart` checks the keys against
+/// that schema, and `supabase/functions/_shared/plan_goldens_test.ts`
+/// validates every heuristic golden against it.
+///
 /// The JSON shape is the same for every planner (on device, server and
 /// heuristic):
 ///
@@ -10,7 +17,7 @@
 ///   "mustWins":  [{ "taskId": "…", "title": "…", "estimateMinutes": 30,
 ///                   "reason": "…", "citations": ["day:2026-12-14"] }],
 ///   "niceToDos": [ same shape ],
-///   "focusBlocks": [{ "startsAt": "2026-12-15T09:00:00.000",
+///   "focusBlocks": [{ "startsAt": "2026-12-15T09:00:00.000-05:00",
 ///                     "minutes": 30, "taskId": "…" }],
 ///   "notes": [{ "text": "…", "citations": ["ledger:…"] }]
 /// }
@@ -18,10 +25,10 @@
 ///
 /// A citation is the id of a day (`day:YYYY-MM-DD`) or a ledger row
 /// (`ledger:<taskId>:YYYY-MM-DD`) that was in the context of the plan.
-///
-/// The integrator may replace this file with the shared Dart models of the
-/// tool registry. Keep the JSON keys the same.
 library;
+
+/// The largest number of Must-Wins in one plan.
+const int kMaxMustWins = 3;
 
 /// Where a plan came from.
 enum PlanSource {
@@ -29,21 +36,55 @@ enum PlanSource {
   server('server'),
   onDevice('on_device');
 
-  const PlanSource(this.wire);
+  const PlanSource(this.jsonValue);
 
   /// The value in JSON.
-  final String wire;
+  final String jsonValue;
 
-  static PlanSource fromWire(String raw) {
+  /// Returns null for anything that is not a known source.
+  static PlanSource? fromJson(Object? raw) {
     for (final s in PlanSource.values) {
-      if (s.wire == raw) return s;
+      if (s.jsonValue == raw) return s;
     }
-    throw FormatException('Unknown plan source: $raw');
+    return null;
   }
 }
 
-/// The largest number of Must-Wins in one plan.
-const int kMaxMustWins = 3;
+int? _asInt(Object? raw) {
+  if (raw is int) return raw;
+  if (raw is num && raw.isFinite && raw == raw.roundToDouble()) {
+    return raw.toInt();
+  }
+  return null;
+}
+
+String? _nonEmpty(Object? raw) {
+  if (raw is! String) return null;
+  final t = raw.trim();
+  return t.isEmpty ? null : t;
+}
+
+List<String> _asStringList(Object? raw) {
+  if (raw is! List) return const [];
+  return [
+    for (final v in raw)
+      if (v is String && v.trim().isNotEmpty) v.trim(),
+  ];
+}
+
+/// RFC 3339 date-time with an explicit offset, as `format: "date-time"` in
+/// the shared schema requires. Local times keep their wall-clock value and
+/// gain the local offset (`2026-12-15T09:00:00.000-05:00`); UTC times end
+/// in `Z`.
+String rfc3339(DateTime t) {
+  if (t.isUtc) return t.toIso8601String();
+  final offset = t.timeZoneOffset;
+  final sign = offset.isNegative ? '-' : '+';
+  final abs = offset.abs();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.toIso8601String()}$sign${two(abs.inHours)}:'
+      '${two(abs.inMinutes.remainder(60))}';
+}
 
 /// A task in a plan (a Must-Win or a Nice-to-Do).
 class PlanItem {
@@ -60,6 +101,8 @@ class PlanItem {
   final String title;
   final int? estimateMinutes;
   final String reason;
+
+  /// Ledger row / day ids that were present in the plan context.
   final List<String> citations;
 
   Map<String, Object?> toJson() => {
@@ -70,13 +113,23 @@ class PlanItem {
         'citations': List<String>.of(citations),
       };
 
-  factory PlanItem.fromJson(Map<String, Object?> json) => PlanItem(
-        taskId: json['taskId'] as String?,
-        title: json['title'] as String,
-        estimateMinutes: (json['estimateMinutes'] as num?)?.toInt(),
-        reason: json['reason'] as String,
-        citations: _strings(json['citations']),
-      );
+  /// Returns null when the item has no usable title or reason (the same rule
+  /// as `validatePlanProposal` on the server).
+  static PlanItem? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, Object?>.from(raw);
+    final title = _nonEmpty(map['title']);
+    final reason = _nonEmpty(map['reason']);
+    if (title == null || reason == null) return null;
+    final estimate = _asInt(map['estimateMinutes']);
+    return PlanItem(
+      taskId: _nonEmpty(map['taskId']),
+      title: title,
+      estimateMinutes: estimate != null && estimate > 0 ? estimate : null,
+      reason: reason,
+      citations: _asStringList(map['citations']),
+    );
+  }
 }
 
 /// A time block for focused work.
@@ -94,16 +147,31 @@ class FocusBlock {
   DateTime get endsAt => startsAt.add(Duration(minutes: minutes));
 
   Map<String, Object?> toJson() => {
-        'startsAt': startsAt.toIso8601String(),
+        'startsAt': rfc3339(startsAt),
         'minutes': minutes,
         if (taskId != null) 'taskId': taskId,
       };
 
-  factory FocusBlock.fromJson(Map<String, Object?> json) => FocusBlock(
-        startsAt: DateTime.parse(json['startsAt'] as String),
-        minutes: (json['minutes'] as num).toInt(),
-        taskId: json['taskId'] as String?,
-      );
+  static FocusBlock? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, Object?>.from(raw);
+    final startsRaw = map['startsAt'];
+    var startsAt = startsRaw is String ? DateTime.tryParse(startsRaw) : null;
+    // A numeric offset (`-05:00`) is a local wall-clock time: show it in the
+    // local zone. Only an explicit `Z` stays UTC.
+    if (startsAt != null &&
+        startsAt.isUtc &&
+        !(startsRaw as String).trim().toUpperCase().endsWith('Z')) {
+      startsAt = startsAt.toLocal();
+    }
+    final minutes = _asInt(map['minutes']);
+    if (startsAt == null || minutes == null || minutes <= 0) return null;
+    return FocusBlock(
+      startsAt: startsAt,
+      minutes: minutes,
+      taskId: _nonEmpty(map['taskId']),
+    );
+  }
 }
 
 /// A short coach note. A note with a number cites its sources.
@@ -118,12 +186,17 @@ class PlanNote {
         'citations': List<String>.of(citations),
       };
 
-  factory PlanNote.fromJson(Map<String, Object?> json) => PlanNote(
-        text: json['text'] as String,
-        citations: _strings(json['citations']),
-      );
+  static PlanNote? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, Object?>.from(raw);
+    final text = _nonEmpty(map['text']);
+    if (text == null) return null;
+    return PlanNote(text: text, citations: _asStringList(map['citations']));
+  }
 }
 
+/// A proposed day plan. Never written directly: accepting it turns it into
+/// registry tool calls.
 class PlanProposal {
   const PlanProposal({
     required this.source,
@@ -134,6 +207,9 @@ class PlanProposal {
     this.notes = const [],
   }) : assert(mustWins.length <= kMaxMustWins);
 
+  /// Hard cap on Must-Wins in any plan.
+  static const int maxMustWins = kMaxMustWins;
+
   final PlanSource source;
   final int capacityMinutes;
   final List<PlanItem> mustWins;
@@ -141,7 +217,7 @@ class PlanProposal {
   final List<FocusBlock> focusBlocks;
   final List<PlanNote> notes;
 
-  /// All citations of the items and the notes.
+  /// Every citation id used anywhere in the plan.
   Set<String> get allCitations => {
         for (final i in mustWins) ...i.citations,
         for (final i in niceToDos) ...i.citations,
@@ -149,7 +225,7 @@ class PlanProposal {
       };
 
   Map<String, Object?> toJson() => {
-        'source': source.wire,
+        'source': source.jsonValue,
         'capacityMinutes': capacityMinutes,
         'mustWins': [for (final i in mustWins) i.toJson()],
         'niceToDos': [for (final i in niceToDos) i.toJson()],
@@ -157,30 +233,39 @@ class PlanProposal {
         'notes': [for (final n in notes) n.toJson()],
       };
 
-  /// Parses a proposal. More than [kMaxMustWins] Must-Wins are cut.
-  factory PlanProposal.fromJson(Map<String, Object?> json) {
-    List<Map<String, Object?>> maps(Object? raw) => [
-          for (final v in (raw as List<Object?>?) ?? const [])
-            (v as Map).cast<String, Object?>(),
-        ];
-    final mustWins = [
-      for (final m in maps(json['mustWins'])) PlanItem.fromJson(m),
-    ];
+  /// Lenient parse: invalid entries are dropped and Must-Wins are clamped to
+  /// [maxMustWins]. Returns null when `source` or `capacityMinutes` is
+  /// missing or invalid.
+  static PlanProposal? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, Object?>.from(raw);
+    final source = PlanSource.fromJson(map['source']);
+    final capacity = _asInt(map['capacityMinutes']);
+    if (source == null || capacity == null || capacity < 0) return null;
+
+    List<T> parseList<T extends Object>(
+      Object? list,
+      T? Function(Object?) parse,
+    ) {
+      final out = <T>[];
+      if (list is List) {
+        for (final item in list) {
+          final parsed = parse(item);
+          if (parsed != null) out.add(parsed);
+        }
+      }
+      return List<T>.unmodifiable(out);
+    }
+
+    final mustWins = parseList<PlanItem>(map['mustWins'], PlanItem.fromJson);
     return PlanProposal(
-      source: PlanSource.fromWire(json['source'] as String),
-      capacityMinutes: (json['capacityMinutes'] as num).toInt(),
-      mustWins: mustWins.take(kMaxMustWins).toList(),
-      niceToDos: [
-        for (final m in maps(json['niceToDos'])) PlanItem.fromJson(m),
-      ],
-      focusBlocks: [
-        for (final m in maps(json['focusBlocks'])) FocusBlock.fromJson(m),
-      ],
-      notes: [for (final m in maps(json['notes'])) PlanNote.fromJson(m)],
+      source: source,
+      capacityMinutes: capacity,
+      mustWins: List<PlanItem>.unmodifiable(mustWins.take(maxMustWins)),
+      niceToDos: parseList<PlanItem>(map['niceToDos'], PlanItem.fromJson),
+      focusBlocks:
+          parseList<FocusBlock>(map['focusBlocks'], FocusBlock.fromJson),
+      notes: parseList<PlanNote>(map['notes'], PlanNote.fromJson),
     );
   }
 }
-
-List<String> _strings(Object? raw) => [
-      for (final v in (raw as List<Object?>?) ?? const []) v as String,
-    ];

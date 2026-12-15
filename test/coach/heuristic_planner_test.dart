@@ -78,7 +78,7 @@ void main() {
           expect(jsonEncode(again.toJson()), a);
           final decoded = PlanProposal.fromJson(
             (jsonDecode(a) as Map).cast<String, Object?>(),
-          );
+          )!;
           expect(jsonEncode(decoded.toJson()), a);
         });
       });

@@ -8,7 +8,9 @@
 /// The 9 legacy command kinds keep their exact names from
 /// `supabase/functions/_shared/assistant_schema.ts`. A contract test
 /// (`test/assistant/tool_registry_contract_test.dart`) checks that this file
-/// and `supabase/functions/_shared/tools.json` agree.
+/// and `supabase/functions/_shared/tools.json` agree, tool for tool.
+///
+/// The `PlanProposal` model lives in `lib/coach/plan_proposal.dart`.
 library;
 
 /// How much care a tool needs before it runs.
@@ -106,12 +108,13 @@ class ToolDefinition {
 }
 
 // ---------------------------------------------------------------------------
-// Schema helpers (kept tiny so the definitions below read like the TS file).
+// Schema helpers. They build the same JSON as the helpers in tools.ts, so the
+// contract test can compare every tool's full JSON with tools.json.
 
-Map<String, Object?> _object(
-  Map<String, Object?> properties, {
-  List<String> required = const [],
-}) =>
+Map<String, Object?> _obj(
+  Map<String, Object?> properties,
+  List<String> required,
+) =>
     {
       'type': 'object',
       'properties': properties,
@@ -119,47 +122,54 @@ Map<String, Object?> _object(
       'additionalProperties': false,
     };
 
-Map<String, Object?> _string({
-  int? minLength,
-  int? maxLength,
-  String? pattern,
-  String? format,
-  List<String>? enumValues,
-  String? description,
-}) =>
-    {
+Map<String, Object?> _title(String description) => {
       'type': 'string',
-      if (minLength != null) 'minLength': minLength,
-      if (maxLength != null) 'maxLength': maxLength,
-      if (pattern != null) 'pattern': pattern,
-      if (format != null) 'format': format,
-      if (enumValues != null) 'enum': enumValues,
-      if (description != null) 'description': description,
+      'minLength': 1,
+      'maxLength': 140,
+      'description': description,
     };
 
-Map<String, Object?> _int({int? minimum, int? maximum, String? description}) =>
-    {
+Map<String, Object?> _int(int minimum, int maximum, String description) => {
       'type': 'integer',
-      if (minimum != null) 'minimum': minimum,
-      if (maximum != null) 'maximum': maximum,
-      if (description != null) 'description': description,
+      'minimum': minimum,
+      'maximum': maximum,
+      'description': description,
     };
 
-const Map<String, Object?> _bool = {'type': 'boolean'};
+Map<String, Object?> _bool(String description) =>
+    {'type': 'boolean', 'description': description};
 
-const String _ymdPattern = r'^\d{4}-\d{2}-\d{2}$';
-const List<String> _taskTypes = ['must-win', 'nice-to-do'];
+const Map<String, Object?> _taskId = {
+  'type': 'string',
+  'minLength': 1,
+  'maxLength': 64,
+  'description':
+      'Id of the task when known. The client falls back to title matching.',
+};
 
-final Map<String, Object?> _title = _string(minLength: 1, maxLength: 140);
-final Map<String, Object?> _name = _string(minLength: 1, maxLength: 140);
-final Map<String, Object?> _taskId =
-    _string(minLength: 1, description: 'Task id from the plan context.');
-final Map<String, Object?> _minutes = _int(minimum: 5, maximum: 240);
+const Map<String, Object?> _taskType = {
+  'type': 'string',
+  'enum': ['must-win', 'nice-to-do'],
+  'description': 'Task type.',
+};
+
+const Map<String, Object?> _ymd = {
+  'type': 'string',
+  'pattern': r'^\d{4}-\d{2}-\d{2}$',
+  'description': 'Local calendar date, YYYY-MM-DD.',
+};
+
+const Map<String, Object?> _startsAt = {
+  'type': 'string',
+  'format': 'date-time',
+  'description': 'Start time as an ISO 8601 date-time string.',
+};
 
 // ---------------------------------------------------------------------------
 
 /// The full registry, in a stable order: the 9 legacy kinds, then the
-/// Daily Coach additions.
+/// Daily Coach additions. Mirrors `TOOL_REGISTRY` in `_shared/tools.ts`
+/// exactly (names, descriptions, risk tiers and input schemas).
 class ToolRegistry {
   ToolRegistry._();
 
@@ -186,147 +196,169 @@ class ToolRegistry {
   ];
 
   static final List<ToolDefinition> all = List.unmodifiable(<ToolDefinition>[
+    // --- The 9 original assistant command kinds (names and shapes frozen) --
     ToolDefinition(
       name: 'date.shift',
-      description: 'Move the selected day forward or back by a number of days.',
+      description:
+          'Move the selected day by a number of days (negative goes back).',
       risk: ToolRisk.read,
-      inputSchema: _object(
-        {'days': _int(minimum: -365, maximum: 365)},
-        required: ['days'],
-      ),
+      inputSchema: _obj({'days': _int(-365, 365, 'Days to move.')}, ['days']),
     ),
     ToolDefinition(
       name: 'date.set',
-      description: 'Select a specific day (YYYY-MM-DD).',
+      description: 'Jump to a specific day.',
       risk: ToolRisk.read,
-      inputSchema: _object(
-        {'ymd': _string(pattern: _ymdPattern)},
-        required: ['ymd'],
-      ),
+      inputSchema: _obj({'ymd': _ymd}, ['ymd']),
     ),
     ToolDefinition(
       name: 'habit.create',
-      description: 'Create a new habit.',
+      description: 'Create a new recurring habit.',
       risk: ToolRisk.write,
-      inputSchema: _object({'name': _name}, required: ['name']),
+      inputSchema: _obj({'name': _title('Habit name.')}, ['name']),
     ),
     ToolDefinition(
       name: 'task.create',
-      description: 'Add a task to the selected day. Defaults to a Must-Win.',
+      description: 'Create a task on the selected day.',
       risk: ToolRisk.write,
-      inputSchema: _object(
-        {
-          'title': _title,
-          'taskType': _string(enumValues: _taskTypes),
-        },
-        required: ['title'],
+      inputSchema: _obj(
+        {'title': _title('Task title.'), 'taskType': _taskType},
+        ['title'],
       ),
     ),
     ToolDefinition(
       name: 'task.setCompleted',
       description: 'Mark a task on the selected day done or not done.',
       risk: ToolRisk.write,
-      inputSchema: _object(
-        {'title': _title, 'completed': _bool},
-        required: ['title', 'completed'],
+      inputSchema: _obj(
+        {
+          'title': _title('Title of the task to update.'),
+          'completed': _bool('New completion state.'),
+        },
+        ['title', 'completed'],
       ),
     ),
     ToolDefinition(
       name: 'task.delete',
-      description: 'Delete a task from the selected day. Always confirmed.',
+      description: 'Delete a task on the selected day.',
       risk: ToolRisk.destructive,
-      inputSchema: _object({'title': _title}, required: ['title']),
+      inputSchema:
+          _obj({'title': _title('Title of the task to delete.')}, ['title']),
     ),
     ToolDefinition(
       name: 'habit.setCompleted',
-      description: 'Mark a habit done or not done for the selected day.',
+      description: 'Mark a habit done or not done on the selected day.',
       risk: ToolRisk.write,
-      inputSchema: _object(
-        {'name': _name, 'completed': _bool},
-        required: ['name', 'completed'],
+      inputSchema: _obj(
+        {
+          'name': _title('Name of the habit to update.'),
+          'completed': _bool('New completion state.'),
+        },
+        ['name', 'completed'],
       ),
     ),
     ToolDefinition(
       name: 'reflection.append',
-      description: "Append a line to the selected day's reflection.",
+      description: "Append text to the selected day's reflection.",
       risk: ToolRisk.write,
-      inputSchema: _object(
-        {'text': _string(minLength: 1, maxLength: 1500)},
-        required: ['text'],
+      inputSchema: _obj(
+        {
+          'text': {
+            'type': 'string',
+            'minLength': 1,
+            'maxLength': 1500,
+            'description': 'Text to append.',
+          },
+        },
+        ['text'],
       ),
     ),
     ToolDefinition(
       name: 'reflection.set',
-      description: "Replace the selected day's reflection (may be empty).",
+      description:
+          "Replace the selected day's reflection. Empty text clears it.",
       risk: ToolRisk.write,
-      inputSchema: _object(
-        {'text': _string(maxLength: 4000)},
-        required: ['text'],
+      inputSchema: _obj(
+        {
+          'text': {
+            'type': 'string',
+            'maxLength': 4000,
+            'description': 'New reflection text.',
+          },
+        },
+        ['text'],
       ),
     ),
-    // --- Daily Coach additions -------------------------------------------
+
+    // --- Daily Coach tools (M1) --------------------------------------------
     ToolDefinition(
       name: 'task.setEstimate',
       description: 'Set how many minutes a task is expected to take.',
       risk: ToolRisk.write,
-      inputSchema: _object(
-        {'title': _title, 'taskId': _taskId, 'minutes': _minutes},
-        required: ['title', 'minutes'],
+      inputSchema: _obj(
+        {
+          'title': _title('Title of the task to update.'),
+          'taskId': _taskId,
+          'estimateMinutes': _int(1, 720, 'Estimate in minutes.'),
+        },
+        ['title', 'estimateMinutes'],
       ),
     ),
     ToolDefinition(
       name: 'task.moveToDate',
-      description: 'Move a task from the selected day to another day.',
+      description: 'Move a task to another day.',
       risk: ToolRisk.write,
-      inputSchema: _object(
+      inputSchema: _obj(
         {
-          'title': _title,
+          'title': _title('Title of the task to move.'),
           'taskId': _taskId,
-          'ymd': _string(pattern: _ymdPattern),
+          'ymd': _ymd,
         },
-        required: ['title', 'ymd'],
+        ['title', 'ymd'],
       ),
     ),
     ToolDefinition(
       name: 'task.setType',
       description: 'Change a task between Must-Win and Nice-to-Do.',
       risk: ToolRisk.write,
-      inputSchema: _object(
+      inputSchema: _obj(
         {
-          'title': _title,
+          'title': _title('Title of the task to update.'),
           'taskId': _taskId,
-          'taskType': _string(enumValues: _taskTypes),
+          'taskType': _taskType,
         },
-        required: ['title', 'taskType'],
+        ['title', 'taskType'],
       ),
     ),
     ToolDefinition(
       name: 'focus.schedule',
-      description: 'Schedule a focus block, optionally for a specific task.',
+      description: 'Schedule a focus block, optionally for one task.',
       risk: ToolRisk.write,
-      inputSchema: _object(
+      inputSchema: _obj(
         {
-          'startsAt': _string(format: 'date-time'),
-          'minutes': _minutes,
+          'startsAt': _startsAt,
+          'minutes': _int(5, 240, 'Block length in minutes.'),
           'taskId': _taskId,
-          'title': _title,
+          'title': _title('Title of the task to focus on.'),
         },
-        required: ['startsAt', 'minutes'],
+        ['startsAt', 'minutes'],
       ),
     ),
     ToolDefinition(
       name: 'crew.suggestSession',
-      description:
-          'Suggest a shared focus session to your crew. Reaches other people, '
-          'so it always needs an explicit tap.',
+      description: "Suggest a shared focus session to the user's crew. "
+          'Always needs an explicit tap.',
       risk: ToolRisk.social,
-      inputSchema: _object(
+      inputSchema: _obj(
         {
-          'startsAt': _string(format: 'date-time'),
-          'minutes': _minutes,
-          'message': _string(maxLength: 280),
+          'startsAt': _startsAt,
+          'minutes': _int(5, 240, 'Session length in minutes.'),
+          'note': {
+            'type': 'string',
+            'maxLength': 280,
+            'description': 'Optional note shown to the crew.',
+          },
         },
-        required: ['startsAt', 'minutes'],
+        ['startsAt', 'minutes'],
       ),
     ),
   ]);
@@ -348,221 +380,7 @@ class ToolRegistry {
   static ToolRisk riskOf(String name) =>
       _byName[name]?.risk ?? ToolRisk.destructive;
 
-  /// JSON list of every tool, matching `_shared/tools.json`.
+  /// JSON list of every tool, matching `tools` in `_shared/tools.json`.
   static List<Map<String, Object?>> toJson() =>
       [for (final t in all) t.toJson()];
-}
-
-// ---------------------------------------------------------------------------
-// PlanProposal (shared JSON contract).
-
-enum PlanSource {
-  heuristic,
-  server,
-  onDevice;
-
-  static PlanSource? fromJson(Object? raw) => switch (raw) {
-        'heuristic' => PlanSource.heuristic,
-        'server' => PlanSource.server,
-        'on_device' => PlanSource.onDevice,
-        _ => null,
-      };
-
-  String get jsonValue => switch (this) {
-        PlanSource.heuristic => 'heuristic',
-        PlanSource.server => 'server',
-        PlanSource.onDevice => 'on_device',
-      };
-}
-
-int? _asInt(Object? raw) {
-  if (raw is int) return raw;
-  if (raw is num && raw.isFinite && raw == raw.roundToDouble()) {
-    return raw.toInt();
-  }
-  return null;
-}
-
-List<String> _asStringList(Object? raw) {
-  if (raw is! List) return const [];
-  return [
-    for (final v in raw)
-      if (v is String && v.trim().isNotEmpty) v.trim(),
-  ];
-}
-
-/// One Must-Win or Nice-to-Do in a plan.
-class PlanItem {
-  const PlanItem({
-    this.taskId,
-    required this.title,
-    this.estimateMinutes,
-    required this.reason,
-    this.citations = const [],
-  });
-
-  final String? taskId;
-  final String title;
-  final int? estimateMinutes;
-  final String reason;
-
-  /// Ledger row / day ids that were present in the plan context.
-  final List<String> citations;
-
-  Map<String, Object?> toJson() => {
-        if (taskId != null) 'taskId': taskId,
-        'title': title,
-        if (estimateMinutes != null) 'estimateMinutes': estimateMinutes,
-        'reason': reason,
-        'citations': citations,
-      };
-
-  /// Returns null when the item has no usable title.
-  static PlanItem? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final map = Map<String, Object?>.from(raw);
-    final title = map['title'];
-    if (title is! String || title.trim().isEmpty) return null;
-    final taskId = map['taskId'];
-    final reason = map['reason'];
-    final estimate = _asInt(map['estimateMinutes']);
-    return PlanItem(
-      taskId:
-          taskId is String && taskId.trim().isNotEmpty ? taskId.trim() : null,
-      title: title.trim(),
-      estimateMinutes: estimate != null && estimate > 0 ? estimate : null,
-      reason: reason is String ? reason.trim() : '',
-      citations: _asStringList(map['citations']),
-    );
-  }
-}
-
-/// A scheduled block of focus time.
-class FocusBlock {
-  const FocusBlock({
-    required this.startsAt,
-    required this.minutes,
-    this.taskId,
-  });
-
-  final DateTime startsAt;
-  final int minutes;
-  final String? taskId;
-
-  Map<String, Object?> toJson() => {
-        'startsAt': startsAt.toIso8601String(),
-        'minutes': minutes,
-        if (taskId != null) 'taskId': taskId,
-      };
-
-  static FocusBlock? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final map = Map<String, Object?>.from(raw);
-    final startsRaw = map['startsAt'];
-    final startsAt = startsRaw is String ? DateTime.tryParse(startsRaw) : null;
-    final minutes = _asInt(map['minutes']);
-    if (startsAt == null || minutes == null || minutes <= 0) return null;
-    final taskId = map['taskId'];
-    return FocusBlock(
-      startsAt: startsAt,
-      minutes: minutes,
-      taskId:
-          taskId is String && taskId.trim().isNotEmpty ? taskId.trim() : null,
-    );
-  }
-}
-
-/// A short coach note with its sources.
-class PlanNote {
-  const PlanNote({required this.text, this.citations = const []});
-
-  final String text;
-  final List<String> citations;
-
-  Map<String, Object?> toJson() => {'text': text, 'citations': citations};
-
-  static PlanNote? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final map = Map<String, Object?>.from(raw);
-    final text = map['text'];
-    if (text is! String || text.trim().isEmpty) return null;
-    return PlanNote(
-      text: text.trim(),
-      citations: _asStringList(map['citations']),
-    );
-  }
-}
-
-/// A proposed day plan. Never written directly: accepting it turns it into
-/// registry tool calls.
-class PlanProposal {
-  const PlanProposal({
-    required this.source,
-    required this.capacityMinutes,
-    this.mustWins = const [],
-    this.niceToDos = const [],
-    this.focusBlocks = const [],
-    this.notes = const [],
-  });
-
-  /// Hard cap on Must-Wins in any plan.
-  static const int maxMustWins = 3;
-
-  final PlanSource source;
-  final int capacityMinutes;
-  final List<PlanItem> mustWins;
-  final List<PlanItem> niceToDos;
-  final List<FocusBlock> focusBlocks;
-  final List<PlanNote> notes;
-
-  /// Every citation id used anywhere in the plan.
-  Set<String> get allCitations => {
-        for (final i in mustWins) ...i.citations,
-        for (final i in niceToDos) ...i.citations,
-        for (final n in notes) ...n.citations,
-      };
-
-  Map<String, Object?> toJson() => {
-        'source': source.jsonValue,
-        'capacityMinutes': capacityMinutes,
-        'mustWins': [for (final i in mustWins) i.toJson()],
-        'niceToDos': [for (final i in niceToDos) i.toJson()],
-        'focusBlocks': [for (final b in focusBlocks) b.toJson()],
-        'notes': [for (final n in notes) n.toJson()],
-      };
-
-  /// Lenient parse: invalid entries are dropped and Must-Wins are clamped to
-  /// [maxMustWins]. Returns null when `source` or `capacityMinutes` is
-  /// missing or invalid.
-  static PlanProposal? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final map = Map<String, Object?>.from(raw);
-    final source = PlanSource.fromJson(map['source']);
-    final capacity = _asInt(map['capacityMinutes']);
-    if (source == null || capacity == null || capacity < 0) return null;
-
-    List<T> parseList<T extends Object>(
-      Object? list,
-      T? Function(Object?) parse,
-    ) {
-      final out = <T>[];
-      if (list is! List) return List<T>.unmodifiable(out);
-      for (final item in list) {
-        final parsed = parse(item);
-        if (parsed != null) out.add(parsed);
-      }
-      return List<T>.unmodifiable(out);
-    }
-
-    final mustWins = parseList<PlanItem>(map['mustWins'], PlanItem.fromJson);
-    return PlanProposal(
-      source: source,
-      capacityMinutes: capacity,
-      mustWins: List<PlanItem>.unmodifiable(mustWins.take(maxMustWins)),
-      niceToDos: parseList<PlanItem>(map['niceToDos'], PlanItem.fromJson),
-      focusBlocks:
-          parseList<FocusBlock>(map['focusBlocks'], FocusBlock.fromJson),
-      notes: parseList<PlanNote>(map['notes'], PlanNote.fromJson),
-    );
-  }
 }

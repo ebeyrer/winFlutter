@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../coach/debug/coach_debug_page.dart';
 import '../features/auth/auth_screen.dart';
 import '../features/auth/password_recovery_screen.dart';
 import '../features/focus/ui/focus_entry_screen.dart';
@@ -39,6 +40,7 @@ import '../ui/responsive.dart';
 import 'admin.dart';
 import 'auth.dart';
 import 'auth_link_notice.dart';
+import 'env.dart';
 
 String? _safeRelativeLocationFromNextParam(String? nextParam) {
   if (nextParam == null || nextParam.trim().isEmpty) return null;
@@ -172,6 +174,16 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     errorBuilder: (context, state) => const _NotFoundScreen(),
     routes: [
+      // Daily Coach M1: dev-only page that runs the heuristic planner over
+      // seeded personas. Registered in debug builds, or in DEMO_MODE in a
+      // profile build. Never registered in a release build.
+      if (coachDebugAvailable(demoMode: ref.read(envProvider).demoMode))
+        GoRoute(
+          path: coachDebugRoutePath,
+          builder: (context, state) => CoachDebugPage(
+            initialPersonaKey: state.uri.queryParameters['persona'],
+          ),
+        ),
       GoRoute(
         path: '/welcome',
         builder: (context, state) => WelcomeScreen(

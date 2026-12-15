@@ -15,6 +15,16 @@ import 'package:win_flutter/coach/heuristic_planner.dart';
 
 const _encoder = JsonEncoder.withIndent('  ');
 
+/// Focus block times are local wall-clock times with the machine's offset
+/// (`2026-12-15T09:00:00.000-05:00`). The offset depends on the time zone of
+/// the machine running the test, so the goldens store the time without it.
+/// supabase/functions/_shared/plan_goldens_test.ts adds `Z` back before it
+/// validates the goldens against the shared schema.
+String _stripOffsets(String json) => json.replaceAllMapped(
+      RegExp(r'("startsAt": "[^"]*?)(Z|[+-]\d{2}:\d{2})"'),
+      (m) => '${m[1]}"',
+    );
+
 void main() {
   final update = Platform.environment['UPDATE_COACH_GOLDENS'] == '1';
 
@@ -27,7 +37,8 @@ void main() {
   for (final persona in coachPersonas) {
     test('golden: ${persona.key}', () {
       final proposal = const HeuristicPlanner().plan(persona.context());
-      final actual = '${_encoder.convert(proposal.toJson())}\n';
+      final actual =
+          '${_stripOffsets(_encoder.convert(proposal.toJson()))}\n';
       final file = File('test/coach/goldens/${persona.key}.json');
       if (update) {
         file.writeAsStringSync(actual);
