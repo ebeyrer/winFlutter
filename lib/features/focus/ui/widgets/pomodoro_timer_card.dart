@@ -20,6 +20,19 @@ class PomodoroTimerCard extends ConsumerStatefulWidget {
 class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
   int? _didScheduleReconcileForStartedAtMs;
 
+  /// The same button starts and pauses. A double tap on "Start focus" used
+  /// to start and pause at once. Taps closer than this are one tap.
+  static const _tapGuard = Duration(milliseconds: 500);
+  DateTime? _lastPrimaryTap;
+
+  bool _acceptPrimaryTap() {
+    final now = DateTime.now();
+    final last = _lastPrimaryTap;
+    if (last != null && now.difference(last) < _tapGuard) return false;
+    _lastPrimaryTap = now;
+    return true;
+  }
+
   @override
   void didUpdateWidget(covariant PomodoroTimerCard oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -148,6 +161,7 @@ class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
                   child: _PrimaryButton(
                     timer: timer,
                     onPressed: () async {
+                      if (!_acceptPrimaryTap()) return;
                       if (timer.status == PomodoroStatus.idle) {
                         await controller.start();
                         return;

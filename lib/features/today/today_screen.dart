@@ -73,12 +73,52 @@ class TodayScreen extends ConsumerStatefulWidget {
   /// Format: yyyy-MM-dd
   final String? initialYmd;
 
+  /// How long a win must hold before it is celebrated. A quick double tap on
+  /// the last Must-Win wins and un-wins the day within this time.
+  static const celebrationSettle = Duration(milliseconds: 700);
+
+  /// The clock for the day change. Tests move it past midnight.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   @override
   ConsumerState<TodayScreen> createState() => _TodayScreenState();
 }
 
 class _TodayScreenState extends ConsumerState<TodayScreen> {
-  DateTime _date = _dateOnly(DateTime.now());
+  DateTime _date = _dateOnly(TodayScreen.clock());
+
+  /// The calendar day the app last saw as today. When it changes (midnight
+  /// with the app open, or a resume the next morning), a user who was on
+  /// today moves to the new today, so quick add does not save to yesterday.
+  DateTime _knownToday = _dateOnly(TodayScreen.clock());
+  Timer? _dayChangeTimer;
+  AppLifecycleListener? _lifecycle;
+
+  void _scheduleDayChangeCheck() {
+    _dayChangeTimer?.cancel();
+    final now = TodayScreen.clock();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    // A second past midnight; a minute at most, in case the clock jumps.
+    var wait = nextMidnight.difference(now) + const Duration(seconds: 1);
+    if (wait > const Duration(minutes: 1)) wait = const Duration(minutes: 1);
+    _dayChangeTimer = Timer(wait, () {
+      checkDayChange();
+      if (mounted) _scheduleDayChangeCheck();
+    });
+  }
+
+  @visibleForTesting
+  void checkDayChange() {
+    if (!mounted) return;
+    final today = _dateOnly(TodayScreen.clock());
+    if (_isSameDay(today, _knownToday)) return;
+    final wasOnToday = _isSameDay(_date, _knownToday);
+    setState(() {
+      _knownToday = today;
+      if (wasOnToday) _date = today;
+    });
+  }
   String? _loadedReflectionForYmd;
   final Set<String> _expandedTaskIds = {};
   String? _rolloverCheckForYmd;
@@ -138,6 +178,27 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
   static const String _celebratedKeyPrefix = 'score.celebrated.';
 
+  Timer? _celebrationTimer;
+
+  /// Celebrates once the won state has held for
+  /// [TodayScreen.celebrationSettle], with no
+  /// task change in flight. The "celebrated" flag is saved only then, so a
+  /// win that is undone at once leaves a later real win to celebrate.
+  void _scheduleCelebration(String todayYmd) {
+    _celebrationTimer?.cancel();
+    _celebrationTimer = Timer(TodayScreen.celebrationSettle, () {
+      if (!mounted) return;
+      final day = ref.read(todayControllerProvider(todayYmd));
+      if (day.updatingTaskIds.isNotEmpty) {
+        _scheduleCelebration(todayYmd);
+        return;
+      }
+      final summary = ref.read(scoreSummaryProvider(todayYmd));
+      if (summary.tally.todayState != DayState.won) return;
+      unawaited(_celebrateOnce(todayYmd, summary));
+    });
+  }
+
   /// Shows the day-won celebration, once for each date on this device.
   Future<void> _celebrateOnce(String ymd, ScoreSummary summary) async {
     final prefs = ref.read(sharedPreferencesProvider);
@@ -161,6 +222,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   @override
   void initState() {
     super.initState();
+    _scheduleDayChangeCheck();
+    _lifecycle = AppLifecycleListener(onResume: checkDayChange);
     final raw = widget.initialYmd;
     if (raw != null && raw.trim().isNotEmpty) {
       final parsed = DateTime.tryParse(raw.trim());
@@ -199,7 +262,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   @override
   void dispose() {
     _quickAddController.dispose();
+    _dayChangeTimer?.cancel();
+    _lifecycle?.dispose();
     _quickAddStatusTimer?.cancel();
+    _celebrationTimer?.cancel();
     _quickAddFocus.dispose();
     _reflectionController.dispose();
     _reflectionFocus.dispose();
@@ -476,7 +542,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final now = _dateOnly(DateTime.now());
+    final now = _dateOnly(TodayScreen.clock());
     final ymd = DateFormat('yyyy-MM-dd').format(_date);
     final dateLabel = todayHeaderLabel(_date, now);
     final isToday = _isSameDay(_date, now);
@@ -486,10 +552,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     // Only a change from "open" counts. Thus a first load of a won day
     // shows nothing. A done task in the Focus tab also counts.
     ref.listen<ScoreSummary>(scoreSummaryProvider(todayYmd), (prev, next) {
+      if (next.tally.todayState != DayState.won) {
+        // Undone before it settled: no celebration.
+        _celebrationTimer?.cancel();
+        return;
+      }
       if (prev == null) return;
       if (prev.tally.todayState != DayState.open) return;
-      if (next.tally.todayState != DayState.won) return;
-      unawaited(_celebrateOnce(todayYmd, next));
+      _scheduleCelebration(todayYmd);
     });
 
     // Listen for realtime task changes from other devices.

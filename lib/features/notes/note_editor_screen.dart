@@ -230,34 +230,13 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
   }
 
   void _wrapSelection(String left, String right) {
-    final sel = _contentController.selection;
-    final text = _contentController.text;
-    final start = sel.start < 0 ? text.length : sel.start;
-    final end = sel.end < 0 ? text.length : sel.end;
-    final a = start < end ? start : end;
-    final b = start < end ? end : start;
-    final selected = text.substring(a, b);
-    final next = text.replaceRange(a, b, '$left$selected$right');
-    _contentController.value = TextEditingValue(
-      text: next,
-      selection: TextSelection.collapsed(
-        offset: selected.isEmpty
-            ? (a + left.length)
-            : (b + left.length + right.length),
-      ),
-    );
+    _contentController.value =
+        wrapNoteSelection(_contentController.value, left, right);
   }
 
   void _insertAtLineStart(String prefix) {
-    final sel = _contentController.selection;
-    final text = _contentController.text;
-    final caret = sel.start < 0 ? text.length : sel.start;
-    final lineStart = text.lastIndexOf('\n', caret - 1) + 1;
-    final next = text.replaceRange(lineStart, lineStart, prefix);
-    _contentController.value = TextEditingValue(
-      text: next,
-      selection: TextSelection.collapsed(offset: caret + prefix.length),
-    );
+    _contentController.value =
+        insertNoteLinePrefix(_contentController.value, prefix);
   }
 
   Future<void> _handleDelete() async {
@@ -660,4 +639,47 @@ class _ToolButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Clamps a selection offset into the text. A missing selection (-1) means
+/// the end of the text.
+int _clampOffset(int offset, int length) =>
+    offset < 0 ? length : (offset > length ? length : offset);
+
+/// Wraps the selection in [left] and [right], or inserts both at the caret.
+@visibleForTesting
+TextEditingValue wrapNoteSelection(
+  TextEditingValue value,
+  String left,
+  String right,
+) {
+  final text = value.text;
+  final start = _clampOffset(value.selection.start, text.length);
+  final end = _clampOffset(value.selection.end, text.length);
+  final a = start < end ? start : end;
+  final b = start < end ? end : start;
+  final selected = text.substring(a, b);
+  return TextEditingValue(
+    text: text.replaceRange(a, b, '$left$selected$right'),
+    selection: TextSelection.collapsed(
+      offset: selected.isEmpty
+          ? (a + left.length)
+          : (b + left.length + right.length),
+    ),
+  );
+}
+
+/// Puts [prefix] ("- [ ] ", "# ") at the start of the caret's line.
+///
+/// With the caret at 0, `lastIndexOf('\n', -1)` threw a RangeError, and the
+/// half-applied edit broke every later toolbar tap.
+@visibleForTesting
+TextEditingValue insertNoteLinePrefix(TextEditingValue value, String prefix) {
+  final text = value.text;
+  final caret = _clampOffset(value.selection.start, text.length);
+  final lineStart = caret == 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
+  return TextEditingValue(
+    text: text.replaceRange(lineStart, lineStart, prefix),
+    selection: TextSelection.collapsed(offset: caret + prefix.length),
+  );
 }

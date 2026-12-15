@@ -9,6 +9,7 @@ import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/spacing.dart';
 import 'notification_primer.dart';
+import '../social_badge.dart';
 
 /// The fixed reasons for a report. The user cannot type a free text.
 const List<String> reportReasons = [
@@ -82,6 +83,9 @@ class UserProfileSheet extends ConsumerWidget {
           : socialErrorMessage(e, notAllowed: notAllowed);
     }
     container.invalidate(friendEdgesProvider);
+    // An answered request no longer waits: the Crew tab badge drops now,
+    // not at the next refresh.
+    _refreshBadge(container);
     // Close only this sheet, and only if it is still open.
     if (route != null && route.isActive) {
       if (route.isCurrent) {
@@ -277,5 +281,15 @@ class UserProfileSheet extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Drops the Crew tab badge now. The container can be gone if the app closed
+/// during the action: then there is no badge to update.
+void _refreshBadge(ProviderContainer container) {
+  try {
+    unawaited(container.read(socialBadgeCountsProvider.notifier).refresh());
+  } on StateError catch (_) {
+    // Disposed container.
   }
 }

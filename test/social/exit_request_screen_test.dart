@@ -30,7 +30,7 @@ void main() {
         sessionId: 'sx',
         owner: _sam,
         startedAt: DateTime.now().subtract(const Duration(minutes: 10)),
-        plannedEndAt: DateTime.now().add(const Duration(minutes: 22)),
+        plannedEndAt: DateTime.now().add(const Duration(minutes: 22, seconds: 30)),
       ),
     ];
   });
@@ -107,6 +107,24 @@ void main() {
 
     expect(find.text('Sam decided to stay.'), findsOneWidget);
     expect(find.byKey(const Key('exit_request_stay')), findsNothing);
+  });
+
+  testWidgets('an ended request says it ended, not "right now"',
+      (tester) async {
+    repo.exitRequests['r1'] = ExitRequest(
+      id: 'r1',
+      kind: ExitRequestKind.talkDown,
+      status: ExitRequestStatus.expired,
+      expiresAt: DateTime.now().subtract(const Duration(minutes: 1)),
+      sessionId: 'sx',
+      ownerId: 'u3',
+    );
+    await pump(tester);
+
+    expect(find.text('Sam wanted out'), findsOneWidget);
+    expect(find.text('Nothing to answer now.'), findsOneWidget);
+    expect(find.textContaining('right now'), findsNothing);
+    expect(find.textContaining('min left'), findsNothing);
   });
 
   testWidgets('a missing request says so', (tester) async {

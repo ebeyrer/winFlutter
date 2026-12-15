@@ -50,7 +50,9 @@ class LocalNotesRepository implements NotesRepository {
   String _newId() {
     final r = Random();
     final micros = _now().microsecondsSinceEpoch;
-    return 'local-$micros-${r.nextInt(1 << 32)}';
+    // Two 30-bit parts: on web, `1 << 32` is 0 and nextInt(0) throws, so
+    // no note could ever save there.
+    return 'local-$micros-${r.nextInt(1 << 30)}-${r.nextInt(1 << 30)}';
   }
 
   Note _require(List<Note> notes, String id) {

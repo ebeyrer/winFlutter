@@ -18,6 +18,7 @@ import '../../score/score_providers.dart';
 import '../contacts_reader.dart';
 import 'notification_primer.dart';
 import 'user_profile_sheet.dart';
+import '../social_badge.dart';
 
 /// Returns the invite link for [username].
 ///
@@ -233,6 +234,9 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
       message = socialErrorMessage(e);
     }
     container.invalidate(friendEdgesProvider);
+    // An answered request no longer waits: the Crew tab badge drops now,
+    // not at the next refresh.
+    _refreshBadge(container);
     if (!mounted) return;
     _toast(message);
     // R2: ask for push in context, with the primer first.
@@ -608,4 +612,14 @@ Widget? _friendSubtitle(Profile p, int? streak) {
     if (streak != null && streak > 0) '$streak-day streak',
   ];
   return parts.isEmpty ? null : Text(parts.join(' · '));
+}
+
+/// Drops the Crew tab badge now. The container can be gone if the app closed
+/// during the action: then there is no badge to update.
+void _refreshBadge(ProviderContainer container) {
+  try {
+    unawaited(container.read(socialBadgeCountsProvider.notifier).refresh());
+  } on StateError catch (_) {
+    // Disposed container.
+  }
 }

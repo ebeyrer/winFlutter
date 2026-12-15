@@ -50,11 +50,21 @@ class AppScaffold extends ConsumerWidget {
   static const double fabClearance =
       56 + kFloatingActionButtonMargin + AppSpace.s16;
 
+  /// The bottom padding under the one-hand corner nav (3 rows of 48 with
+  /// gaps and padding, its margin, and one more s16).
+  static const double oneHandNavClearance =
+      AppSpace.s12 * 2 + 3 * 48 + 2 * AppSpace.s8 + AppSpace.s8 + AppSpace.s16;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(userSettingsControllerProvider);
-    final oneHandEnabled = settings.oneHandModeEnabled;
+    final oneHandMode = settings.oneHandModeEnabled;
     final hand = settings.oneHandModeHand;
+    // The gutter keeps content away from the far edge on a wide screen. On a
+    // phone it took 48 px (a grey strip) and clipped rows such as the Tasks
+    // filter chips, so there one-hand mode is the corner nav only.
+    final oneHandEnabled =
+        oneHandMode && MediaQuery.sizeOf(context).width >= 600;
 
     // Screen padding using the design system scale.
     const baseVerticalPadding = AppSpace.s16;
@@ -86,12 +96,16 @@ class AppScaffold extends ConsumerWidget {
               left: baseHorizontalPadding + extraLeft,
               right: baseHorizontalPadding + extraRight,
               top: baseVerticalPadding,
-              bottom: switch (floatingActionButton) {
-                final ReachabilityFabCluster cluster =>
-                  cluster.height + kFloatingActionButtonMargin + AppSpace.s16,
-                null => baseVerticalPadding,
-                _ => fabClearance,
-              },
+              bottom: math.max(
+                switch (floatingActionButton) {
+                  final ReachabilityFabCluster cluster =>
+                    cluster.height + kFloatingActionButtonMargin + AppSpace.s16,
+                  null => baseVerticalPadding,
+                  _ => fabClearance,
+                },
+                // The one-hand corner nav floats over the content.
+                oneHandMode ? oneHandNavClearance : 0,
+              ),
             ),
             children: children,
           );
