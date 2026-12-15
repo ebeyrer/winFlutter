@@ -41,7 +41,9 @@ final focusSessionRepositoryProvider = Provider<FocusSessionRepository>((ref) {
   final sync = ref.watch(supabaseFocusSessionSyncProvider);
 
   if (sync != null) {
-    return SyncedFocusSessionRepository(prefs: prefs, remoteSync: sync);
+    final repo = SyncedFocusSessionRepository(prefs: prefs, remoteSync: sync);
+    ref.onDispose(repo.dispose);
+    return repo;
   }
 
   return LocalFocusSessionRepository(prefs);

@@ -47,7 +47,9 @@ class SupabaseTaskDetailsRepository implements TaskDetailsRepository {
     final patch = <String, Object?>{};
     if (notes != null) patch['notes'] = notes;
     if (nextStep != null) patch['next_step'] = nextStep;
-    if (estimateMinutes != null) patch['estimate_minutes'] = estimateMinutes;
+    if (estimateMinutes != null) {
+      patch['estimate_minutes'] = taskEstimateForDb(estimateMinutes);
+    }
     if (actualMinutes != null) patch['actual_minutes'] = actualMinutes;
 
     final row = await _client
@@ -120,4 +122,12 @@ class SupabaseTaskDetailsRepository implements TaskDetailsRepository {
     _requireUserId();
     await _client.from('task_subtasks').delete().eq('id', subtaskId);
   }
+}
+
+/// The `tasks.estimate_minutes` value for [minutes]. The column allows 1 to
+/// 1440 or null (see `20261217000001_task_estimate_minutes.sql`), so 0 or
+/// less means "no estimate" and a larger value is capped at one day.
+int? taskEstimateForDb(int minutes) {
+  if (minutes < 1) return null;
+  return minutes > 1440 ? 1440 : minutes;
 }

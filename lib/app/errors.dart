@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -61,8 +62,52 @@ String objectionableContentMessage(Object error) {
 const String kObjectionableContentMessage =
     "That text has words we don't allow. Use different words.";
 
+/// The copy for a [NetworkFailure] in the short crew and social messages.
+const String kNoConnectionMessage = 'No connection. Try again.';
+
+/// A typed "the device could not reach the server" failure.
+///
+/// Code that talks to the network can throw it, and UI code can classify a
+/// raw error with [NetworkFailure.fromError] instead of matching
+/// `SocketException` text at each call site.
+class NetworkFailure implements Exception {
+  const NetworkFailure([this.cause]);
+
+  /// The raw error, if this failure wraps one.
+  final Object? cause;
+
+  /// Returns a [NetworkFailure] when [error] is a lost or refused
+  /// connection, otherwise null.
+  ///
+  /// It matches a [NetworkFailure], a [SocketException], the HTTP client's
+  /// `ClientException` (Supabase does not export that type, so the check is
+  /// by type name), and an error that wraps one of them in its text. Timeouts
+  /// are not matched here; [isNetworkError] covers the wider set.
+  static NetworkFailure? fromError(Object error) {
+    if (error is NetworkFailure) return error;
+    if (error is SocketException) return NetworkFailure(error);
+    final type = error.runtimeType.toString();
+    if (type == 'ClientException' || type == 'SocketException') {
+      return NetworkFailure(error);
+    }
+    final text = error.toString();
+    if (text.contains('SocketException') || text.contains('ClientException')) {
+      return NetworkFailure(error);
+    }
+    return null;
+  }
+
+  /// True if [fromError] classifies [error] as a [NetworkFailure].
+  static bool matches(Object error) => fromError(error) != null;
+
+  @override
+  String toString() =>
+      cause == null ? 'NetworkFailure' : 'NetworkFailure: $cause';
+}
+
 /// Returns true if [error] looks like a network, socket or timeout failure.
 bool isNetworkError(Object error) {
+  if (error is NetworkFailure) return true;
   if (error is TimeoutException) return true;
   if (error is AuthRetryableFetchException) return true;
   final type = error.runtimeType.toString();

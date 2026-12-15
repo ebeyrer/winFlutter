@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../app/errors.dart' show NetworkFailure, kNoConnectionMessage;
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/spacing.dart';
@@ -35,9 +35,7 @@ String socialErrorMessage(
   if (error is PostgrestException && error.code == '42501') {
     return notAllowed;
   }
-  if (error is SocketException) {
-    return 'No connection. Try again.';
-  }
+  if (NetworkFailure.matches(error)) return kNoConnectionMessage;
   return 'Something went wrong. Try again.';
 }
 

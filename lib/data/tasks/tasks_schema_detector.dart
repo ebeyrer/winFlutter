@@ -57,13 +57,14 @@ class TasksSchemaDetector {
   }) async {
     final p = probe ?? SupabaseTasksSchemaProbe(client);
 
-    // We keep this probing minimal (5 queries once at startup), but still
+    // We keep this probing minimal (6 queries once at startup), but still
     // robust: columns can be independently present/missing during migrations.
     final hasDetails = await p.hasColumn('details');
     final hasGoalDate = await p.hasColumn('goal_date');
     final hasInProgress = await p.hasColumn('in_progress');
     final hasStarterStep = await p.hasColumn('starter_step');
     final hasEstimatedMinutes = await p.hasColumn('estimated_minutes');
+    final hasEstimate = await p.hasColumn('estimate_minutes');
 
     return TasksSchema(
       hasDetails: hasDetails,
@@ -71,7 +72,7 @@ class TasksSchemaDetector {
       hasInProgress: hasInProgress,
       hasStarterStep: hasStarterStep,
       hasEstimatedMinutes: hasEstimatedMinutes,
+      hasEstimate: hasEstimate,
     );
   }
 }
-
