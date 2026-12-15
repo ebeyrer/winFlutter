@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/app/auth_link_notice.dart';
+import 'package:win_flutter/ui/components/info_banner.dart';
 import 'package:win_flutter/app/theme.dart';
 import 'package:win_flutter/features/auth/apple_sign_in.dart';
 import 'package:win_flutter/features/auth/auth_screen.dart';
@@ -259,6 +260,21 @@ void main() {
       );
       // Shown once: the provider is clear, so the router lets go.
       expect(container.read(authLinkNoticeProvider), isNull);
+    });
+
+    testWidgets('a link that did not sign in shows no success check',
+        (tester) async {
+      await _pump(
+        tester,
+        api: _FakeApi(),
+        prefs: prefs,
+        mode: 'signin',
+        notice: AuthLinkNotice.linkFailed,
+      );
+
+      expect(find.text('Sign in to finish'), findsOneWidget);
+      final banner = tester.widget<InfoBanner>(find.byType(InfoBanner).first);
+      expect(banner.tone, InfoBannerTone.neutral);
     });
   });
 

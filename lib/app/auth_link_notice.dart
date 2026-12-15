@@ -8,14 +8,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// in another browser. The server confirms the account, but the app there
 /// has no PKCE verifier, so the code exchange fails and no session starts.
 class AuthLinkNotice {
-  const AuthLinkNotice({required this.title, required this.message});
+  const AuthLinkNotice({
+    required this.title,
+    required this.message,
+    this.success = false,
+  });
 
   final String title;
   final String message;
 
+  /// True when the link did what it was for. The banner then shows a check;
+  /// otherwise it is a plain notice.
+  final bool success;
+
   static const emailConfirmed = AuthLinkNotice(
     title: 'Email confirmed',
     message: 'Sign in to continue.',
+    success: true,
   );
 
   static const linkExpired = AuthLinkNotice(
@@ -24,19 +33,20 @@ class AuthLinkNotice {
   );
 
   static const linkFailed = AuthLinkNotice(
-    title: 'That link didn’t sign you in',
+    title: 'Sign in to finish',
     message: 'If you just confirmed your email, your account is ready. '
-        'Sign in to continue.',
+        'That link can’t sign you in on this device, so sign in here.',
   );
 
   @override
   bool operator ==(Object other) =>
       other is AuthLinkNotice &&
       other.title == title &&
-      other.message == message;
+      other.message == message &&
+      other.success == success;
 
   @override
-  int get hashCode => Object.hash(title, message);
+  int get hashCode => Object.hash(title, message, success);
 }
 
 /// Set at launch (or on a failed deep link). The auth screen shows it once

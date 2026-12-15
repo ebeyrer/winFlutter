@@ -371,7 +371,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         if (notice != null) ...[
           InfoBanner(
             title: notice.title,
-            tone: InfoBannerTone.success,
+            tone: notice.success
+                ? InfoBannerTone.success
+                : InfoBannerTone.neutral,
             message: notice.message,
             liveRegion: true,
           ),
