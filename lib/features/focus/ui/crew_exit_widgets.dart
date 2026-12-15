@@ -13,7 +13,8 @@ import '../../../ui/spacing.dart';
 int minutesLeftUntil(DateTime end, DateTime now) {
   final s = end.difference(now).inSeconds;
   if (s <= 0) return 0;
-  return (s / 60).ceil();
+  // Whole minutes, rounded down, like the push ("12 min left").
+  return s ~/ 60;
 }
 
 /// True if [e] is the `emergency_limit` error of `request_exit` (R17 cap).

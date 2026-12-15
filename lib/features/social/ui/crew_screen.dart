@@ -134,6 +134,8 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     // F4: an error is not an empty list. The panel shows the retry.
     final noFriends =
         edgesAsync.hasValue && !edgesAsync.hasError && edges.isEmpty;
+    final hasActivity =
+        (ref.watch(crewActivityProvider).valueOrNull ?? const []).isNotEmpty;
 
     final children = <Widget>[
       const MyCard(),
@@ -142,7 +144,9 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         const MyCrewRsvpsSection(),
         const _FocusingNow(),
         const FriendsPanel(part: FriendsPanelPart.requests),
-        if (noFriends) const _InviteFirst(),
+        // "Invite your first crew member" next to someone focusing reads as
+        // a contradiction. Hide it while there is crew activity.
+        if (noFriends && !hasActivity) const _InviteFirst(),
         _AlertsSection(myId: me.userId),
         _StreaksSection(myId: me.userId),
         _StakesSection(myId: me.userId),

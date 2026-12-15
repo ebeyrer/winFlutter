@@ -140,7 +140,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.calls, containsAllInOrder(['claim:evan', 'request:sam-id']));
-    expect(repo.calls.where((c) => c.startsWith('discoverable')), isEmpty);
+    // Email discovery is off unless the user opts in.
+    expect(repo.calls, contains('discoverable:false'));
     expect(find.text('friends page'), findsOneWidget);
   });
 
@@ -195,20 +196,19 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('discoverable_switch_defaults_on', (tester) async {
+  testWidgets('discoverable_switch_defaults_off', (tester) async {
     await _pump(tester, FakeSocialRepository());
 
     final tile = tester.widget<SwitchListTile>(
       find.widgetWithText(SwitchListTile, 'Let friends find me by email'),
     );
-    expect(tile.value, isTrue);
+    expect(tile.value, isFalse);
   });
 
   testWidgets('switch_off_calls_set_discoverable_false', (tester) async {
     final repo = FakeSocialRepository();
     await _pump(tester, repo);
 
-    await tester.tap(find.text('Let friends find me by email'));
     await tester.enterText(_usernameField, 'evan');
     await tester.pump();
     await tester.tap(_saveButton);
@@ -218,6 +218,48 @@ void main() {
       repo.calls,
       containsAllInOrder(['claim:evan', 'discoverable:false']),
     );
+  });
+
+  testWidgets('opting_in_leaves_discovery_on', (tester) async {
+    final repo = FakeSocialRepository();
+    await _pump(tester, repo);
+
+    await tester.tap(find.text('Let friends find me by email'));
+    await tester.enterText(_usernameField, 'evan');
+    await tester.pump();
+    await tester.tap(_saveButton);
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, contains('claim:evan'));
+    expect(repo.calls.where((c) => c.startsWith('discoverable')), isEmpty);
+  });
+
+  testWidgets('the optional display name goes with the claim', (tester) async {
+    final repo = FakeSocialRepository();
+    await _pump(tester, repo);
+
+    await tester.enterText(
+      find.byKey(const Key('display_name_field')),
+      '  Sam  ',
+    );
+    await tester.enterText(_usernameField, 'sam_sim');
+    await tester.pump();
+    await tester.tap(_saveButton);
+    await tester.pumpAndSettle();
+
+    expect(repo.me?.displayName, 'Sam');
+  });
+
+  testWidgets('an empty display name saves none', (tester) async {
+    final repo = FakeSocialRepository();
+    await _pump(tester, repo);
+
+    await tester.enterText(_usernameField, 'sam_sim');
+    await tester.pump();
+    await tester.tap(_saveButton);
+    await tester.pumpAndSettle();
+
+    expect(repo.me?.displayName, isNull);
   });
 
   testWidgets('taken_username_shows_inline_error', (tester) async {
@@ -272,7 +314,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repo.me?.displayName, 'Evan Beyrer');
-      expect(repo.calls.where((c) => c.startsWith('discoverable')), isEmpty);
     });
 
     test('the onboarding friends step does not promise a contact match', () {

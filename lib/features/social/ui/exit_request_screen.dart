@@ -164,16 +164,6 @@ class _ExitRequestScreenState extends ConsumerState<ExitRequestScreen> {
     final answer = _sent ?? view.myAnswer;
     final open = req.status == ExitRequestStatus.pending;
 
-    final headline = emergency
-        ? '$name asks to be excused'
-        : (left != null && left > 0
-            ? '$name wants out — $left min left'
-            : '$name wants out');
-    final sub = emergency
-        ? 'An emergency exit. If you let go, $name ends with no alert and no '
-            'streak reset.'
-        : 'Talk them down. Your answer shows on their screen right now.';
-
     final String? closedText = switch (req.status) {
       ExitRequestStatus.pending => null,
       ExitRequestStatus.withdrawn => '$name decided to stay.',
@@ -182,6 +172,24 @@ class _ExitRequestScreenState extends ConsumerState<ExitRequestScreen> {
         emergency ? '$name was excused.' : 'This request is over.',
       ExitRequestStatus.expired => 'This request is over.',
     };
+
+    // Once the request ends, the header says so: "Talk them down ... right
+    // now" is wrong there.
+    final headline = !open
+        ? (emergency
+            ? '$name asked to be excused'
+            : '$name wanted out')
+        : emergency
+            ? '$name asks to be excused'
+            : (left != null && left > 0
+                ? '$name wants out — $left min left'
+                : '$name wants out');
+    final sub = !open
+        ? 'Nothing to answer now.'
+        : emergency
+            ? 'An emergency exit. If you let go, $name ends with no alert and '
+                'no streak reset.'
+            : 'Talk them down. Your answer shows on their screen right now.';
 
     return ListView(
       padding: const EdgeInsets.all(AppSpace.s24),
