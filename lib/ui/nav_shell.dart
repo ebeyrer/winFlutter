@@ -25,7 +25,7 @@ class NavShell extends ConsumerWidget {
 
     // R6: the Crew tab shows the count of things that wait for the user.
     final crewBadge =
-        ref.watch(socialBadgeCountsProvider).valueOrNull?.total ?? 0;
+        ref.watch(socialBadgeCountsProvider).value?.total ?? 0;
     int badgeFor(AppTab tab) => tab == AppTab.crew ? crewBadge : 0;
 
     final destinations = [

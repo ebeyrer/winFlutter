@@ -51,7 +51,7 @@ class TaskChangeEvent {
 final taskRealtimeChangesProvider = StreamProvider<TaskChangeEvent?>((ref) async* {
   final env = ref.watch(envProvider);
   final supabase = ref.watch(supabaseProvider);
-  final authState = ref.watch(authStateProvider).valueOrNull;
+  final authState = ref.watch(authStateProvider).value;
 
   // Don't subscribe in demo mode or if not signed in.
   if (env.demoMode || !supabase.isInitialized) {

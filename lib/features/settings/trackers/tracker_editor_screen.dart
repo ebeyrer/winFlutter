@@ -111,7 +111,7 @@ class _TrackerEditorScreenState extends ConsumerState<TrackerEditorScreen> {
 
     Tracker? tracker;
     if (!_isNew) {
-      tracker = trackersAsync.valueOrNull
+      tracker = trackersAsync.value
           ?.where((t) => t.id == trackerId)
           .cast<Tracker?>()
           .firstOrNull;

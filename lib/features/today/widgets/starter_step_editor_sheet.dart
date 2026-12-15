@@ -105,7 +105,7 @@ class _StarterStepEditorSheetState extends ConsumerState<StarterStepEditorSheet>
       if (detailsAsync.hasError) {
         initial = '';
       } else {
-        initial = detailsAsync.valueOrNull?.nextStep ?? '';
+        initial = detailsAsync.value?.nextStep ?? '';
       }
     }
 

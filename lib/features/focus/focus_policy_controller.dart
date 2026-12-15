@@ -40,7 +40,7 @@ class FocusPolicyListController extends AsyncNotifier<List<FocusPolicy>> {
   ///
   /// Returns true if a policy was created, false if one already existed.
   Future<bool> createDefaultPolicy() async {
-    final existing = state.valueOrNull ?? await _repo.listPolicies();
+    final existing = state.value ?? await _repo.listPolicies();
     if (existing.isNotEmpty) return false;
 
     await createDefault();

@@ -53,8 +53,8 @@ final scoreSummaryProvider =
   final yesterdayTasks = ref.watch(
     todayControllerProvider(yesterdayYmd).select((d) => d.tasks),
   );
-  final settled = ref.watch(myDayResultsProvider).valueOrNull ?? const [];
-  final ledger = ref.watch(dayLedgerProvider(yesterdayYmd)).valueOrNull;
+  final settled = ref.watch(myDayResultsProvider).value ?? const [];
+  final ledger = ref.watch(dayLedgerProvider(yesterdayYmd)).value;
   final tally = DayTally.of(todayTasks);
   // A Must-Win that moved off yesterday before 03:00 still counts there.
   final yesterday =
@@ -99,7 +99,7 @@ final friendDayResultsProvider =
 /// A friend with no shared results is not in the map.
 final friendStreaksProvider =
     Provider.autoDispose<Map<String, int>>((ref) {
-  final results = ref.watch(friendDayResultsProvider).valueOrNull ?? const [];
+  final results = ref.watch(friendDayResultsProvider).value ?? const [];
   final byUser = <String, List<DayResult>>{};
   for (final r in results) {
     byUser.putIfAbsent(r.userId, () => []).add(r);

@@ -65,7 +65,7 @@ void main() {
     // The failure is not a load failure: the dashboard still shows Start.
     final state = container.read(activeFocusSessionProvider);
     expect(state.hasError, isFalse);
-    expect(state.valueOrNull, isNull);
+    expect(state.value, isNull);
     final error = container.read(focusStartErrorProvider);
     expect(error, isNotNull);
     expect(friendlyError(error!, debug: false), kNoBlockedAppsMessage);
@@ -154,7 +154,7 @@ void main() {
           duration: const Duration(minutes: 1),
         );
 
-    final active = container.read(activeFocusSessionProvider).valueOrNull;
+    final active = container.read(activeFocusSessionProvider).value;
     expect(active, isNotNull);
     expect(sessions.active, isNotNull);
     expect(engine.started, true);
@@ -164,7 +164,7 @@ void main() {
         .read(activeFocusSessionProvider.notifier)
         .endSession(reason: FocusSessionEndReason.userEarlyExit);
 
-    expect(container.read(activeFocusSessionProvider).valueOrNull, isNull);
+    expect(container.read(activeFocusSessionProvider).value, isNull);
     expect(sessions.active, isNull);
     expect(sessions.history, isNotEmpty);
     expect(engine.ended, true);
@@ -215,7 +215,7 @@ void main() {
           endsAt: endsAt,
         );
 
-    final active = container.read(activeFocusSessionProvider).valueOrNull;
+    final active = container.read(activeFocusSessionProvider).value;
     expect(active, isNotNull);
     expect(active?.plannedEndAt, endsAt);
     expect(engine.started, true);
@@ -264,7 +264,7 @@ void main() {
       policyId: 'p1',
       duration: const Duration(minutes: 25),
     );
-    final id = container.read(activeFocusSessionProvider).valueOrNull!.id;
+    final id = container.read(activeFocusSessionProvider).value!.id;
 
     // The UI tap and the remote stop arrive at the same time.
     await Future.wait([
@@ -320,7 +320,7 @@ void main() {
 
     expect(engine.ended, isTrue);
     expect(sessions.active, isNull);
-    expect(container.read(activeFocusSessionProvider).valueOrNull, isNull);
+    expect(container.read(activeFocusSessionProvider).value, isNull);
   });
 }
 

@@ -43,8 +43,8 @@ final effectiveCrewProvider =
   if (friends.hasError) {
     return AsyncError(friends.error!, friends.stackTrace ?? StackTrace.empty);
   }
-  final base = source.valueOrNull;
-  final list = friends.valueOrNull;
+  final base = source.value;
+  final list = friends.value;
   if (base == null || list == null) return const AsyncLoading();
 
   final friendIds = {for (final f in list) f.userId};
@@ -153,7 +153,7 @@ class CrewRow extends ConsumerWidget {
   }
 
   Future<void> _invite(BuildContext context, WidgetRef ref) async {
-    final me = ref.read(myProfileProvider).valueOrNull;
+    final me = ref.read(myProfileProvider).value;
     if (me == null) return;
     try {
       await ref.read(shareTextProvider)(inviteShareText(me.username));
@@ -174,7 +174,7 @@ class CrewRow extends ConsumerWidget {
 
     final profile = ref.watch(myProfileProvider);
     final crew = ref.watch(effectiveCrewProvider);
-    final friendsList = ref.watch(acceptedFriendsProvider).valueOrNull;
+    final friendsList = ref.watch(acceptedFriendsProvider).value;
 
     if (profile.hasValue && profile.value == null) {
       return _row(
@@ -184,7 +184,7 @@ class CrewRow extends ConsumerWidget {
       );
     }
 
-    final effective = crew.valueOrNull;
+    final effective = crew.value;
     if (effective == null || !profile.hasValue || friendsList == null) {
       // Still loading, or a load failed. Show a neutral row.
       return _row(context, 'Crew', null);
@@ -423,7 +423,7 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
 
   /// Read here; build watches the provider, so a load rebuilds the sheet.
   Set<String> get _optOuts =>
-      ref.read(refereeOptOutsProvider).valueOrNull ?? const {};
+      ref.read(refereeOptOutsProvider).value ?? const {};
 
   String? _referee(List<Profile> crew) {
     final ids =
@@ -498,8 +498,8 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
     ref.watch(refereeOptOutsProvider);
     final theme = Theme.of(context);
 
-    final list = friends.valueOrNull;
-    final effective = crewAsync.valueOrNull;
+    final list = friends.value;
+    final effective = crewAsync.value;
     if (list == null || effective == null) {
       return const SizedBox(
         height: 160,

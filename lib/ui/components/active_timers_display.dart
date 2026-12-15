@@ -32,7 +32,7 @@ class ActiveTimersDisplay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(nowTickerProvider).valueOrNull ?? DateTime.now();
+    final now = ref.watch(nowTickerProvider).value ?? DateTime.now();
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -66,8 +66,8 @@ class ActiveTimersDisplay extends ConsumerWidget {
     }
 
     // Focus session: this device's, or else the iPhone's (Mac companion).
-    final local = ref.watch(activeFocusSessionProvider).valueOrNull;
-    final companion = ref.watch(companionSessionProvider).valueOrNull;
+    final local = ref.watch(activeFocusSessionProvider).value;
+    final companion = ref.watch(companionSessionProvider).value;
     if (local != null && local.isActive) {
       final remaining = local.effectivePlannedEndAt(now).difference(now);
       if (remaining > Duration.zero) {

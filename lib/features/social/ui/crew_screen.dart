@@ -128,14 +128,14 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     final repo = ref.watch(socialRepositoryProvider);
     if (repo == null) return const CrewUnavailableView();
 
-    final me = ref.watch(myProfileProvider).valueOrNull;
+    final me = ref.watch(myProfileProvider).value;
     final edgesAsync = ref.watch(friendEdgesProvider);
-    final edges = edgesAsync.valueOrNull ?? const <FriendEdge>[];
+    final edges = edgesAsync.value ?? const <FriendEdge>[];
     // F4: an error is not an empty list. The panel shows the retry.
     final noFriends =
         edgesAsync.hasValue && !edgesAsync.hasError && edges.isEmpty;
     final hasActivity =
-        (ref.watch(crewActivityProvider).valueOrNull ?? const []).isNotEmpty;
+        (ref.watch(crewActivityProvider).value ?? const []).isNotEmpty;
 
     final children = <Widget>[
       const MyCard(),
@@ -281,7 +281,7 @@ class _InviteFirst extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final me = ref.watch(myProfileProvider).valueOrNull;
+    final me = ref.watch(myProfileProvider).value;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpace.s16),
       child: _Hero(
@@ -335,7 +335,7 @@ class _FocusingNow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final list = ref.watch(crewActivityProvider).valueOrNull ?? const [];
+    final list = ref.watch(crewActivityProvider).value ?? const [];
     if (list.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -459,7 +459,7 @@ class _AlertsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final all = ref.watch(alertsProvider).valueOrNull ?? const <QuitAlert>[];
+    final all = ref.watch(alertsProvider).value ?? const <QuitAlert>[];
     if (all.isEmpty) return const SizedBox.shrink();
     final shown = all.take(crewAlertLimit).toList();
     return Column(
@@ -569,7 +569,7 @@ class _AlertThumb extends ConsumerWidget {
         _ => CrewAvatar(profile: alert.owner, radius: size / 2),
       };
     }
-    final url = ref.watch(clownPhotoUrlProvider(path)).valueOrNull;
+    final url = ref.watch(clownPhotoUrlProvider(path)).value;
     if (url == null) return placeholder(Icons.photo_camera_outlined);
     return ClipRRect(
       borderRadius: BorderRadius.circular(kRadiusSmall),
@@ -603,7 +603,7 @@ class _StreaksSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final list = [...?ref.watch(crewStreaksProvider).valueOrNull]
+    final list = [...?ref.watch(crewStreaksProvider).value]
       ..sort((a, b) => b.current.compareTo(a.current));
     if (list.isEmpty) return const SizedBox.shrink();
     final now = ref.watch(crewClockProvider)();
@@ -680,7 +680,7 @@ class _StakesSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final list = ref.watch(stakePledgesProvider).valueOrNull ?? const [];
+    final list = ref.watch(stakePledgesProvider).value ?? const [];
     if (list.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

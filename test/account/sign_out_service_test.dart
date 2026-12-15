@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -343,6 +344,7 @@ void main() {
   test('resetUserProviders_resets_user_state_and_keeps_services', () {
     final userData = StateProvider<String>((ref) => 'empty');
     final container = ProviderContainer(
+      observers: [liveProviderTracker],
       overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
     );
     addTearDown(container.dispose);

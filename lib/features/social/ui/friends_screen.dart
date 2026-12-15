@@ -305,7 +305,7 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
       }
     } catch (_) {
       // Use the last known edges if the refresh fails.
-      final edges = ref.read(friendEdgesProvider).valueOrNull ?? const [];
+      final edges = ref.read(friendEdgesProvider).value ?? const [];
       for (final e in edges) {
         ids.add(e.other.userId);
       }
@@ -362,7 +362,7 @@ class _FriendsPanelState extends ConsumerState<FriendsPanel> {
   Widget build(BuildContext context) {
     final repo = ref.watch(socialRepositoryProvider);
     final edgesAsync = ref.watch(friendEdgesProvider);
-    final edges = edgesAsync.valueOrNull ?? const <FriendEdge>[];
+    final edges = edgesAsync.value ?? const <FriendEdge>[];
 
     final incoming = [
       for (final e in edges)

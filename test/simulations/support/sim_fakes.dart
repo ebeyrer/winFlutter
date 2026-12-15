@@ -741,7 +741,7 @@ class SimDevice {
 
   ActiveFocusSessionController get focus =>
       container.read(activeFocusSessionProvider.notifier);
-  FocusSession? get session => container.read(activeFocusSessionProvider).valueOrNull;
+  FocusSession? get session => container.read(activeFocusSessionProvider).value;
   CrewSessionService get crew => container.read(crewSessionServiceProvider);
 
   Future<FocusSession> start({

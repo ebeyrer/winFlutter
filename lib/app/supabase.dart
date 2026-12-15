@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'env.dart';

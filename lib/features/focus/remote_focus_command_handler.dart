@@ -39,7 +39,7 @@ class RemoteFocusCommandHandler {
 
   RemoteFocusCommandRepository? _repo() {
     final supabaseState = _ref.read(supabaseProvider);
-    final auth = _ref.read(authStateProvider).valueOrNull;
+    final auth = _ref.read(authStateProvider).value;
     if (!supabaseState.isInitialized) return null;
     if (auth == null || !auth.isSignedIn || auth.isDemo) return null;
     return RemoteFocusCommandRepository(Supabase.instance.client);
@@ -71,7 +71,7 @@ class RemoteFocusCommandHandler {
     final pending = _ref.read(pendingRemoteFocusCommandIdProvider);
     if (pending != null && pending.trim().isNotEmpty) return;
 
-    final active = _ref.read(activeFocusSessionProvider).valueOrNull;
+    final active = _ref.read(activeFocusSessionProvider).value;
     if (active != null && active.isActive) return;
 
     try {
@@ -103,7 +103,7 @@ class RemoteFocusCommandHandler {
       }
 
       // Guard against starting on top of an active local session.
-      final active = _ref.read(activeFocusSessionProvider).valueOrNull;
+      final active = _ref.read(activeFocusSessionProvider).value;
 
       if (cmd.command == 'start') {
         if (active != null && active.isActive) {
@@ -182,7 +182,7 @@ class RemoteFocusCommandHandler {
   /// Tells the user which crew watches the session that a remote start made.
   Future<void> _notifyCrew() async {
     try {
-      final session = _ref.read(activeFocusSessionProvider).valueOrNull;
+      final session = _ref.read(activeFocusSessionProvider).value;
       if (session == null) return;
       final crew =
           await _ref.read(crewSessionServiceProvider).startedCrew(session.id);

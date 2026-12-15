@@ -64,7 +64,7 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
     ref.listenManual(
       authStateProvider,
       (_, next) {
-        final name = next.valueOrNull?.displayName;
+        final name = next.value?.displayName;
         if (name != null && _displayNameController.text.isEmpty) {
           _displayNameController.text = name;
         }
@@ -181,7 +181,7 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final email = ref.watch(authStateProvider).valueOrNull?.email;
+    final email = ref.watch(authStateProvider).value?.email;
     final relayEmail = isAppleRelayEmail(email);
 
     return Scaffold(

@@ -7,7 +7,7 @@ import 'focus_session_controller.dart';
 /// Provider that computes stats from the focus session history.
 final focusSessionStatsProvider = Provider<FocusSessionStats>((ref) {
   final historyAsync = ref.watch(focusSessionHistoryProvider);
-  final history = historyAsync.valueOrNull ?? const <FocusSession>[];
+  final history = historyAsync.value ?? const <FocusSession>[];
   return computeStats(history);
 });
 

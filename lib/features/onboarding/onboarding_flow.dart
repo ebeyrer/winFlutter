@@ -37,7 +37,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   late final PageController _pages;
   var _step = 0;
 
-  String? get _userId => ref.read(authStateProvider).valueOrNull?.userId;
+  String? get _userId => ref.read(authStateProvider).value?.userId;
 
   @override
   void initState() {
@@ -77,7 +77,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   void _next() => _goTo(_step + 1);
 
   Future<void> _finish({required String then}) async {
-    final userId = ref.read(authStateProvider).valueOrNull?.userId;
+    final userId = ref.read(authStateProvider).value?.userId;
     if (userId != null) {
       await ref.read(onboardingStoreProvider).markCompleted(userId);
     }
@@ -597,7 +597,7 @@ class _FriendsStep extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final usernameCopy = friendsStepUsernameCopy(
-      ref.watch(authStateProvider).valueOrNull?.email,
+      ref.watch(authStateProvider).value?.email,
     );
     final muted = theme.textTheme.bodyLarge?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,

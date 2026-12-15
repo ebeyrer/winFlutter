@@ -67,7 +67,7 @@ class _AppOpenerState extends ConsumerState<AppOpener>
         }
       });
 
-    final auth = ref.read(authStateProvider).valueOrNull;
+    final auth = ref.read(authStateProvider).value;
     final signedOut = auth != null && !auth.isSignedIn;
     // A tap on a notification or a shield link goes to a screen. Do not
     // keep the user waiting for it.

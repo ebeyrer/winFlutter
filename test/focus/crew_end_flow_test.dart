@@ -33,6 +33,7 @@ import 'package:win_flutter/platform/push/push_notification_service.dart';
 import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
 
 import '../social/fake_social_repository.dart';
+import 'package:win_flutter/app/provider_retry.dart';
 
 const _alex = Profile(
   userId: 'u2',
@@ -79,6 +80,7 @@ void main() {
       ),
     );
     container = ProviderContainer(
+      retry: noProviderRetry,
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         socialUserIdProvider.overrideWithValue('me'),

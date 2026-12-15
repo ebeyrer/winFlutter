@@ -60,7 +60,7 @@ final macCrewAlertsProvider = Provider<MacCrewAlerts?>((ref) {
   ref.listen<AsyncValue<SocialBadgeCounts>>(
     socialBadgeCountsProvider,
     (_, next) {
-      final counts = next.valueOrNull;
+      final counts = next.value;
       if (counts != null) unawaited(alerts.onCounts(counts));
     },
     fireImmediately: true,

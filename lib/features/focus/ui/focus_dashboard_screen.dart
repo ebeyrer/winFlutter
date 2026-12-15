@@ -64,8 +64,8 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
     required AsyncValue<FocusSession?>? previous,
     required AsyncValue<FocusSession?> next,
   }) {
-    final prevSession = previous?.valueOrNull;
-    final nextSession = next.valueOrNull;
+    final prevSession = previous?.value;
+    final nextSession = next.value;
     if (prevSession == null) return;
 
     // Transition: active -> none (ended)
@@ -91,7 +91,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
     );
 
     final active = ref.watch(activeFocusSessionProvider);
-    final companion = ref.watch(companionSessionProvider).valueOrNull;
+    final companion = ref.watch(companionSessionProvider).value;
     final startError = ref.watch(focusStartErrorProvider);
     final policies = ref.watch(focusPolicyListProvider);
 
@@ -127,7 +127,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
               ],
               Builder(
                 builder: (context) {
-                  final session = active.valueOrNull;
+                  final session = active.value;
                   // If we're loading but still have the previous session, treat this as
                   // "ending..." rather than a full blank loading state.
                   final isEnding = active.isLoading && session != null;
@@ -155,7 +155,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
               Gap.h12,
               Builder(
                 builder: (context) {
-                  final sessionActive = active.valueOrNull?.isActive == true;
+                  final sessionActive = active.value?.isActive == true;
                   if (!sessionActive && companion != null) {
                     // One session at a time for the account: the synced
                     // session is the iPhone's until it ends.
@@ -285,7 +285,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
       );
     }
 
-    final now = ref.watch(nowTickerProvider).valueOrNull ?? DateTime.now();
+    final now = ref.watch(nowTickerProvider).value ?? DateTime.now();
     // A call pause (crew v2 R16) freezes the countdown and moves the end.
     final paused = session.isPaused;
     final plannedEndAt = session.effectivePlannedEndAt(now);
@@ -298,7 +298,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
         : 0.0;
 
     final policies =
-        ref.watch(focusPolicyListProvider).valueOrNull ?? const <FocusPolicy>[];
+        ref.watch(focusPolicyListProvider).value ?? const <FocusPolicy>[];
     FocusPolicy? policy;
     for (final p in policies) {
       if (p.id == session.policyId) {
@@ -308,10 +308,10 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
     }
     final friction = policy?.friction ?? FocusFrictionSettings.defaults;
     final effectiveFriction = session.friction ?? friction;
-    final gate = ref.watch(dumbPhoneSessionGateControllerProvider).valueOrNull;
+    final gate = ref.watch(dumbPhoneSessionGateControllerProvider).value;
     final requireSelfieToEndEarly = gate?.requireSelfieToEndEarly == true;
     final unlockConfig =
-        ref.watch(activeSessionTaskUnlockControllerProvider).valueOrNull;
+        ref.watch(activeSessionTaskUnlockControllerProvider).value;
     final unlockRequiredCount = unlockConfig?.requiredCount ?? 0;
     final unlockTaskIds = unlockConfig?.requiredTaskIds ?? const <String>[];
     final unlockYmd = unlockConfig?.ymd;
@@ -592,7 +592,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
 
                 if (!context.mounted) return;
                 final stillActive =
-                    ref.read(activeFocusSessionProvider).valueOrNull?.isActive ==
+                    ref.read(activeFocusSessionProvider).value?.isActive ==
                         true;
                 // F24: say what happened.
                 if (!stillActive) {
@@ -669,7 +669,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
     final policies = widget.policies;
     final startState = ref.watch(activeFocusSessionProvider);
     final gateAsync = ref.watch(dumbPhoneSessionGateControllerProvider);
-    final gate = gateAsync.valueOrNull;
+    final gate = gateAsync.value;
     final requireSelfieToEndEarly = gate?.requireSelfieToEndEarly == true;
     final sessionActive = gate?.sessionActive == true;
     final now = DateTime.now();
@@ -916,7 +916,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                           hasSocial: ref.watch(socialRepositoryProvider) != null,
                           crewIds: ref
                               .watch(effectiveCrewProvider)
-                              .valueOrNull
+                              .value
                               ?.choice
                               .memberIds,
                         ),
@@ -950,7 +950,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
     final policy = selected;
     if (policy == null) return;
     // R3: the photo check default follows the crew. "Start solo" has none.
-    final gate = ref.read(dumbPhoneSessionGateControllerProvider).valueOrNull;
+    final gate = ref.read(dumbPhoneSessionGateControllerProvider).value;
     final requireSelfieToEndEarly = gate == null
         ? false
         : effectiveRequireSelfie(
@@ -1017,7 +1017,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
     if (!mounted) return;
 
     final session =
-        ref.read(activeFocusSessionProvider).valueOrNull;
+        ref.read(activeFocusSessionProvider).value;
     if (session != null && session.isActive) {
       final unlockController = ref.read(
         activeSessionTaskUnlockControllerProvider.notifier,
@@ -1154,7 +1154,7 @@ class _RemoteStartOnIPhoneCardState
 
   Future<void> _loadDevices() async {
     final client = ref.read(supabaseProvider).client;
-    final auth = ref.read(authStateProvider).valueOrNull;
+    final auth = ref.read(authStateProvider).value;
     if (client == null || auth == null || !auth.isSignedIn || auth.isDemo) {
       if (!mounted) return;
       setState(() {
@@ -1192,7 +1192,7 @@ class _RemoteStartOnIPhoneCardState
 
   Future<void> _sendCommand({required String command}) async {
     final client = ref.read(supabaseProvider).client;
-    final auth = ref.read(authStateProvider).valueOrNull;
+    final auth = ref.read(authStateProvider).value;
     if (client == null || auth == null || !auth.isSignedIn || auth.isDemo) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1225,7 +1225,7 @@ class _RemoteStartOnIPhoneCardState
       CrewChoice? crew;
       if (command == 'start') {
         insertPayload['duration_minutes'] = _minutes;
-        crew = ref.read(effectiveCrewProvider).valueOrNull?.choice;
+        crew = ref.read(effectiveCrewProvider).value?.choice;
         if (ref.read(socialRepositoryProvider) != null && crew != null) {
           insertPayload['crew'] = crewChoiceToWire(crew);
         }
@@ -1307,7 +1307,7 @@ class _RemoteStartOnIPhoneCardState
   Future<void> _pollCommandStatusOnce(String id) async {
     if (!mounted) return;
     final client = ref.read(supabaseProvider).client;
-    final auth = ref.read(authStateProvider).valueOrNull;
+    final auth = ref.read(authStateProvider).value;
     if (client == null || auth == null || !auth.isSignedIn || auth.isDemo) {
       _commandPollTimer?.cancel();
       return;
@@ -1373,7 +1373,7 @@ class _RemoteStartOnIPhoneCardState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final policies = ref.watch(focusPolicyListProvider);
-    final policyItems = policies.valueOrNull ?? const <FocusPolicy>[];
+    final policyItems = policies.value ?? const <FocusPolicy>[];
 
     return Card(
       child: Padding(

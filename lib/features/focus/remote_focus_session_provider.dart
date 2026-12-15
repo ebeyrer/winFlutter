@@ -68,7 +68,7 @@ final companionSessionProvider =
 
   // This device is the source of its own session. Then there is nothing to
   // show from another device.
-  final localSession = ref.watch(activeFocusSessionProvider).valueOrNull;
+  final localSession = ref.watch(activeFocusSessionProvider).value;
   if (localSession != null && localSession.isActive) {
     yield null;
     return;

@@ -82,7 +82,7 @@ class AdminDashboardScreen extends ConsumerWidget {
     // Send the admin queries only after the server says that the user is an
     // admin. The server blocks the data for other users, but a non-admin
     // must not send the queries at all.
-    final isAdmin = isAdminAsync.valueOrNull == true;
+    final isAdmin = isAdminAsync.value == true;
     final AsyncValue<List<UserFeedback>> feedbackAsync = isAdmin
         ? ref.watch(adminFeedbackListProvider)
         : const AsyncLoading();
@@ -106,7 +106,7 @@ class AdminDashboardScreen extends ConsumerWidget {
         ),
 
         // Show user management and feedback list if admin
-        if (isAdminAsync.valueOrNull == true) ...[
+        if (isAdminAsync.value == true) ...[
           // User Management Section
           const SectionHeader(title: 'User Management'),
           Gap.h8,

@@ -127,7 +127,7 @@ enum LinearIssueMetaResultStatus {
 // ─────────────────────────────────────────────────────────────────────────────
 
 final linearIssueRepositoryProvider = Provider<LinearIssueRepository?>((ref) {
-  final s = ref.watch(linearIntegrationControllerProvider).valueOrNull;
+  final s = ref.watch(linearIntegrationControllerProvider).value;
   final apiKey = (s?.apiKey ?? '').trim();
   if (apiKey.isEmpty) return null;
   return LinearIssueRepository(apiKey: apiKey);

@@ -168,7 +168,7 @@ class LinearIntegrationController extends AsyncNotifier<LinearIntegrationState> 
       return;
     }
     await _secure.write(key: _kApiKey, value: sanitized);
-    final current = state.valueOrNull;
+    final current = state.value;
     if (current != null) {
       state = AsyncData(current.copyWith(apiKey: sanitized));
     } else {
@@ -178,7 +178,7 @@ class LinearIntegrationController extends AsyncNotifier<LinearIntegrationState> 
 
   Future<void> clearApiKey() async {
     await _secure.delete(key: _kApiKey);
-    final current = state.valueOrNull;
+    final current = state.value;
     if (current != null) {
       state = AsyncData(current.copyWith(apiKey: null));
     } else {
@@ -195,7 +195,7 @@ class LinearIntegrationController extends AsyncNotifier<LinearIntegrationState> 
       await prefs.setString(_kLastSyncError, error.trim());
     }
 
-    final current = state.valueOrNull;
+    final current = state.value;
     if (current != null) {
       state = AsyncData(
         current.copyWith(
@@ -212,7 +212,7 @@ class LinearIntegrationController extends AsyncNotifier<LinearIntegrationState> 
   ///
   /// Uses Linear GraphQL `viewer` query to validate the key.
   Future<LinearViewer> testConnection() async {
-    final current = state.valueOrNull;
+    final current = state.value;
     final key = (current?.apiKey ?? '').trim();
     if (key.isEmpty) throw StateError('Linear API key not set');
     final client = LinearClient(apiKey: key);
@@ -225,7 +225,7 @@ class LinearIntegrationController extends AsyncNotifier<LinearIntegrationState> 
 
   /// For debugging/support: export a minimal status blob (no secrets).
   String exportStatusJson() {
-    final s = state.valueOrNull;
+    final s = state.value;
     return jsonEncode({
       'hasApiKey': s?.hasApiKey == true,
       'lastSyncAtMs': s?.lastSyncAtMs,

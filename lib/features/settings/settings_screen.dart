@@ -125,11 +125,11 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authStateProvider).valueOrNull;
+    final auth = ref.watch(authStateProvider).value;
     final env = ref.watch(envProvider);
     final themeSettings = ref.watch(themeControllerProvider);
     final userSettings = ref.watch(userSettingsControllerProvider);
-    final linear = ref.watch(linearIntegrationControllerProvider).valueOrNull;
+    final linear = ref.watch(linearIntegrationControllerProvider).value;
     final supabase = ref.watch(supabaseProvider);
     final client = supabase.client;
     final isAdminAsync = ref.watch(isAdminProvider);
@@ -226,7 +226,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
 
         // -- Integrations (internal tools only) --
-        if (kDebugMode || isAdminAsync.valueOrNull == true) ...[
+        if (kDebugMode || isAdminAsync.value == true) ...[
           const SectionHeader(title: 'Integrations'),
           _Group(
             children: [
@@ -331,7 +331,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
 
         // -- Admin Section (conditional) --
-        if (isAdminAsync.valueOrNull == true) ...[
+        if (isAdminAsync.value == true) ...[
           const SectionHeader(title: 'Admin'),
           _Group(
             children: [

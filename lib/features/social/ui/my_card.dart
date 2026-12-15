@@ -25,7 +25,7 @@ class MyCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(myProfileProvider);
-    final me = profile.valueOrNull;
+    final me = profile.value;
     if (profile.isLoading && me == null) {
       return const Card(
         child: SizedBox(
@@ -276,7 +276,7 @@ class MyCardSettingsTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hasRepo = ref.watch(socialRepositoryProvider) != null;
-    final me = ref.watch(myProfileProvider).valueOrNull;
+    final me = ref.watch(myProfileProvider).value;
     if (me == null) {
       return ListTile(
         key: const Key('settings_my_card'),

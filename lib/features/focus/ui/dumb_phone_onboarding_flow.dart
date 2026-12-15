@@ -105,7 +105,7 @@ class _DumbPhoneOnboardingFlowState
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(restrictionPermissionsProvider).valueOrNull ??
+    final perms = ref.watch(restrictionPermissionsProvider).value ??
         widget.initialPermissions;
 
     // Update permission state if it changes
@@ -525,7 +525,7 @@ class _ReadyStepState extends ConsumerState<_ReadyStep> {
   bool _creatingPolicy = false;
 
   Future<void> _ensureDefaultPolicy() async {
-    final policies = ref.read(focusPolicyListProvider).valueOrNull ?? [];
+    final policies = ref.read(focusPolicyListProvider).value ?? [];
     if (policies.isNotEmpty) return;
 
     setState(() => _creatingPolicy = true);

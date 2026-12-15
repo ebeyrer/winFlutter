@@ -220,7 +220,7 @@ class UserProfileSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final repo = ref.watch(socialRepositoryProvider);
-    final edges = ref.watch(friendEdgesProvider).valueOrNull ?? const [];
+    final edges = ref.watch(friendEdgesProvider).value ?? const [];
     FriendEdge? edge;
     for (final e in edges) {
       if (e.other.userId == profile.userId) {
