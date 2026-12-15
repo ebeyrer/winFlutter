@@ -558,7 +558,11 @@ void main() {
 
     engine.authorized = false;
     await service().onAppResumed();
-    await pumpEventQueue();
+    // The controller does not await the crew end, so that the end never
+    // blocks the focus session. An early exit first checks the clown photo
+    // on disk. That real file I/O can outlast pumpEventQueue, so wait for
+    // the crew end itself.
+    await controller.lastCrewEnd;
 
     expect(container.read(activeFocusSessionProvider).value, isNull);
     expect(sessions.history.first.endReason, FocusSessionEndReason.userEarlyExit);
