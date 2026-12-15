@@ -122,6 +122,41 @@ void main() {
     expect(tester.testTextInput.isVisible, isFalse);
   });
 
+  testWidgets('onboarding reopens at the step the user left', (tester) async {
+    SharedPreferences.setMockInitialValues({'onboarding.step.back': 2});
+    await _pumpApp(
+      tester,
+      auth: AuthState.signedIn(
+        isDemo: false,
+        userId: 'back',
+        accountCreatedAt: DateTime.utc(2026, 12, 9),
+      ),
+      notifications: _FakeNotifications(grant: false),
+    );
+    expect(find.text('When do you plan your day?'), findsOneWidget);
+    expect(find.text('3/4'), findsOneWidget);
+  });
+
+  testWidgets('Skip for now goes to Today and does not come back',
+      (tester) async {
+    await _pumpApp(
+      tester,
+      auth: AuthState.signedIn(
+        isDemo: false,
+        userId: 'skip',
+        accountCreatedAt: DateTime.utc(2026, 12, 9),
+      ),
+      notifications: _FakeNotifications(grant: false),
+    );
+    expect(find.text('How a day is won'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding_skip')));
+    await tester.pumpAndSettle();
+    expect(find.text('How a day is won'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    final steps = prefs.getKeys().where((k) => k.startsWith('onboarding.'));
+    expect(steps.where((k) => k.contains('.step.')), isEmpty);
+  });
+
   testWidgets('a new account completes the onboarding once', (tester) async {
     final notifications = _FakeNotifications(grant: false);
     await _pumpApp(

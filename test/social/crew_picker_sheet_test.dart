@@ -113,20 +113,20 @@ void main() {
       saved: ['ana-id', 'bo-id', 'cy-id'],
     );
 
-    expect(find.text('3 friends will know if you quit.'), findsOneWidget);
+    expect(find.text('3 friends invited. Those who say yes see if you quit.'), findsOneWidget);
   });
 
   testWidgets('one_friend_uses_singular_text', (tester) async {
     await _pump(tester, me: _me, friends: [_ana, _bo], saved: ['ana-id']);
 
-    expect(find.text('1 friend will know if you quit.'), findsOneWidget);
+    expect(find.text('1 friend invited. If they say yes, they see if you quit.'), findsOneWidget);
   });
 
   testWidgets('zero_crew_shows_going_solo_with_add_crew', (tester) async {
     await _pump(tester, me: _me, friends: [_ana]);
 
     expect(
-      find.text('Going solo — nobody will know if you quit.'),
+      find.text('Just you today. That counts.'),
       findsOneWidget,
     );
     expect(find.text('Add crew'), findsOneWidget);
@@ -145,7 +145,7 @@ void main() {
       hide: true,
     );
 
-    expect(find.text('2 friends will know if you quit.'), findsOneWidget);
+    expect(find.text('2 friends invited. Those who say yes see if you quit.'), findsOneWidget);
     final pending = container.read(pendingCrewChoiceProvider);
     expect(pending?.memberIds, ['ana-id', 'bo-id']);
     expect(pending?.hideTaskName, isTrue);
@@ -159,7 +159,7 @@ void main() {
       saved: ['ana-id', 'bo-id', 'cy-id'],
     );
 
-    await tester.tap(find.text('3 friends will know if you quit.'));
+    await tester.tap(find.text('3 friends invited. Those who say yes see if you quit.'));
     await tester.pumpAndSettle();
     expect(find.text('@ana'), findsOneWidget);
 
@@ -172,7 +172,7 @@ void main() {
     final pending = container.read(pendingCrewChoiceProvider);
     expect(pending?.memberIds, ['ana-id', 'cy-id']);
     expect(pending?.hideTaskName, isTrue);
-    expect(find.text('2 friends will know if you quit.'), findsOneWidget);
+    expect(find.text('2 friends invited. Those who say yes see if you quit.'), findsOneWidget);
   });
 
   testWidgets('done_with_a_crew_asks_for_push_permission_once', (tester) async {
@@ -185,7 +185,7 @@ void main() {
       push: push,
     );
 
-    await tester.tap(find.text('1 friend will know if you quit.'));
+    await tester.tap(find.text('1 friend invited. If they say yes, they see if you quit.'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
@@ -262,7 +262,7 @@ void main() {
         onStartSolo: () {},
       );
 
-      expect(find.text('2 friends will know if you quit.'), findsOneWidget);
+      expect(find.text('2 friends invited. Those who say yes see if you quit.'), findsOneWidget);
       expect(find.text('Start solo'), findsNothing);
       expect(find.text('A'), findsOneWidget); // Ana's initials
       expect(find.text('B'), findsOneWidget);
@@ -279,7 +279,7 @@ void main() {
         saved: [for (final p in many) p.userId],
       );
 
-      expect(find.text('7 friends will know if you quit.'), findsOneWidget);
+      expect(find.text('7 friends invited. Those who say yes see if you quit.'), findsOneWidget);
       expect(find.text('+2'), findsOneWidget);
     });
   });
@@ -322,7 +322,7 @@ void main() {
         saved: ['ana-id', 'bo-id'],
       );
 
-      await tester.tap(find.text('2 friends will know if you quit.'));
+      await tester.tap(find.text('2 friends invited. Those who say yes see if you quit.'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const Key('stake_switch')),
@@ -365,7 +365,7 @@ void main() {
     testWidgets('custom_amount_out_of_range_blocks_done', (tester) async {
       await _pump(tester, me: _me, friends: [_ana], saved: ['ana-id']);
 
-      await tester.tap(find.text('1 friend will know if you quit.'));
+      await tester.tap(find.text('1 friend invited. If they say yes, they see if you quit.'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('stake_switch')));
       await tester.pumpAndSettle();

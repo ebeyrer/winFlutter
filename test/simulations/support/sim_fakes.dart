@@ -454,7 +454,19 @@ class SimSocialRepository implements SocialRepository {
   Future<void> unblock(String userId) async => _net('unblock');
 
   @override
-  Future<void> report(String userId, String reason) async => _net('report');
+  Future<void> report(
+    String userId,
+    String reason, {
+    String? alertId,
+    String? photoPath,
+  }) async =>
+      _net('report');
+
+  @override
+  Future<bool> isContentAllowed(String text) async {
+    _net('isContentAllowed');
+    return true;
+  }
 
   @override
   Future<List<Profile>> matchContacts(List<String> normalizedEmails) async {
@@ -485,7 +497,10 @@ class SimSocialRepository implements SocialRepository {
 
   @override
   Future<void> endCrewSession(String sessionId,
-      {required bool completed, DateTime? endedAt, CrewEndReason? reason,}) async {
+      {required bool completed,
+      DateTime? endedAt,
+      CrewEndReason? reason,
+      int? pausedSeconds,}) async {
     if (endLatency > Duration.zero) await Future<void>.delayed(endLatency);
     final wire = reason?.wire ?? (completed ? 'completed' : 'early_exit');
     _net('end:$sessionId:${completed ? 'completed' : 'early'}');

@@ -38,6 +38,7 @@ import '../ui/nav_shell.dart';
 import '../ui/responsive.dart';
 import 'admin.dart';
 import 'auth.dart';
+import 'auth_link_notice.dart';
 
 String? _safeRelativeLocationFromNextParam(String? nextParam) {
   if (nextParam == null || nextParam.trim().isEmpty) return null;
@@ -72,6 +73,8 @@ final _routerRefreshNotifierProvider = Provider<_RouterRefreshNotifier>((ref) {
   ref.listen(authStateProvider, (_, __) => notifier.refresh());
   // Finishing the onboarding must release the onboarding redirect.
   ref.listen(onboardingVersionProvider, (_, __) => notifier.refresh());
+  // A notice from an email link opens sign-in.
+  ref.listen(authLinkNoticeProvider, (_, __) => notifier.refresh());
   ref.onDispose(notifier.dispose);
   return notifier;
 });
@@ -106,6 +109,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         // Allow the recovery route to show a helpful "invalid/expired link"
         // state even if a session couldn't be established.
         if (goingToPasswordRecovery) return null;
+        // After an email link that did not sign the user in (for example a
+        // confirmation link opened in another browser), open sign-in with
+        // the message.
+        if (ref.read(authLinkNoticeProvider) != null &&
+            state.matchedLocation != '/auth') {
+          return '/auth?mode=signin';
+        }
         if (goingToAuth) return null;
         final location = state.uri.toString();
         if (location == '/today' || location == '/') return '/welcome';
@@ -137,6 +147,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       // send a user with a profile to the username screen.
       final path = state.matchedLocation;
       final isSocial = path == '/social' || path.startsWith('/social/');
+      // With no server (the demo), every Crew link goes to the Crew tab,
+      // which explains why Crew is off and offers a way out. The username
+      // form would fail only after Save.
+      final isCrewLink =
+          isSocial || path.startsWith('/add/') || path.startsWith('/crew/');
+      if (isCrewLink && ref.read(socialRepositoryProvider) == null) {
+        return '/crew';
+      }
       // The username screen goes to the first target after the save.
       if (isSocial && path != '/social/username') {
         final next = state.uri.toString();
@@ -259,9 +277,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) => isDesktopOS
-            ? DesktopNavShell(navigationShell: navigationShell)
-            : NavShell(navigationShell: navigationShell),
+        // Desktop apps always use the sidebar shell. On web, the width
+        // decides, with the same breakpoint as the layouts.
+        builder: (context, state, navigationShell) =>
+            useDesktopShell(context)
+                ? DesktopNavShell(navigationShell: navigationShell)
+                : NavShell(navigationShell: navigationShell),
         branches: [
           // The order comes from appTabOrder (lib/ui/app_tabs.dart).
           for (final tab in appTabOrder)

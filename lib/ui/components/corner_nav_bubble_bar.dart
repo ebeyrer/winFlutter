@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 
 import '../spacing.dart';
@@ -85,25 +87,39 @@ class CornerNavBubbleBar extends StatelessWidget {
         height: height,
         child: Padding(
           padding: const EdgeInsets.all(padding),
-          child: GridView.count(
-            crossAxisCount: columns,
-            mainAxisSpacing: gridSpacing,
-            crossAxisSpacing: gridSpacing,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            children: [
-              for (var i = 0; i < columns * rows; i++)
-                if (i < destinations.length)
-                  _CornerNavIconButton(
-                    icon: destinations[i].icon,
-                    label: destinations[i].label,
-                    badgeCount: destinations[i].badgeCount,
-                    selected: i == selectedIndex,
-                    onPressed: () => onSelected(i),
-                  )
-                else
-                  const SizedBox.shrink(),
-            ],
+          // A tab bar for screen readers, like the bottom bar. Plain rows
+          // (not a grid view) so the tabs are direct children of it.
+          child: Semantics(
+            container: true,
+            role: SemanticsRole.tabBar,
+            explicitChildNodes: true,
+            child: Column(
+              children: [
+                for (var r = 0; r < rows; r++) ...[
+                  if (r > 0) const SizedBox(height: gridSpacing),
+                  Row(
+                    children: [
+                      for (var c = 0; c < columns; c++) ...[
+                        if (c > 0) const SizedBox(width: gridSpacing),
+                        SizedBox.square(
+                          dimension: cell,
+                          child: r * columns + c < destinations.length
+                              ? _CornerNavIconButton(
+                                  icon: destinations[r * columns + c].icon,
+                                  label: destinations[r * columns + c].label,
+                                  badgeCount:
+                                      destinations[r * columns + c].badgeCount,
+                                  selected: r * columns + c == selectedIndex,
+                                  onPressed: () => onSelected(r * columns + c),
+                                )
+                              : null,
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -134,10 +150,15 @@ class _CornerNavIconButton extends StatelessWidget {
         selected ? scheme.primaryContainer : scheme.surfaceContainerHighest;
     final fg = selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
 
+    final semanticLabel =
+        badgeCount > 0 ? '$label, $badgeCount new' : label;
     return Semantics(
-      button: true,
+      container: true,
+      role: SemanticsRole.tab,
       selected: selected,
-      label: label,
+      label: semanticLabel,
+      onTap: onPressed,
+      excludeSemantics: true,
       child: Tooltip(
         message: label,
         child: Material(
@@ -146,7 +167,11 @@ class _CornerNavIconButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
           ),
           child: InkWell(
-            onTap: onPressed,
+            onTap: () {
+              // On web the hover tooltip stayed up over the new screen.
+              Tooltip.dismissAllToolTips();
+              onPressed();
+            },
             borderRadius: BorderRadius.circular(12),
             child: Center(
               child: badgeCount > 0

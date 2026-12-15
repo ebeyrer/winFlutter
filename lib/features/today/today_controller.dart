@@ -161,6 +161,22 @@ class TodayController extends StateNotifier<TodayDayData> {
         .getYesterdayIncompleteTasks();
   }
 
+  /// Returns the last active day (up to 14 days back) if it has open tasks.
+  ///
+  /// Best-effort, non-throwing. Null when there is nothing to pick up.
+  Future<ComebackDay?> findComebackDay() {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .findComebackDay();
+  }
+
+  /// Moves the open tasks of [fromYmd] onto this controller’s day.
+  Future<int> rolloverTasksFrom(String fromYmd) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .rolloverTasksFrom(fromYmd);
+  }
+
   /// Moves a selected set of yesterday tasks onto this controller’s day.
   ///
   /// Safety: if today already has tasks (in DB or local state), this is a no-op.

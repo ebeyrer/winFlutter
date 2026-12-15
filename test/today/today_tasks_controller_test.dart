@@ -197,6 +197,118 @@ void main() {
       expect(reported, isEmpty);
     });
   });
+
+  group('comeback: last active day, up to 14 days back', () {
+    const todayYmd = '2026-01-31';
+
+    Future<TodayTasksController> server(List<Task> tasks) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final c = TodayTasksController(
+        prefs: prefs,
+        ymd: todayYmd,
+        tasksRepository: _FakeTasksRepo(tasks),
+        taskDetailsRepository: null,
+        linearIssueRepository: null,
+        recordLinearSyncStatus: ({required DateTime at, String? error}) async {},
+      );
+      addTearDown(c.dispose);
+      await Future<void>.delayed(Duration.zero);
+      return c;
+    }
+
+    test('yesterday with open tasks: not a return', () async {
+      final c = await server([
+        _task('a', '2026-01-30'),
+        _task('b', '2026-01-30', completed: true),
+      ]);
+      final day = await c.findComebackDay();
+      expect(day, isNotNull);
+      expect(day!.ymd, '2026-01-30');
+      expect(day.daysAgo, 1);
+      expect(day.isReturning, isFalse);
+      expect(day.openTasks.map((t) => t.id), ['a']);
+    });
+
+    test('after days away it finds the last active day', () async {
+      final c = await server([
+        _task('old', '2026-01-20'),
+        _task('a', '2026-01-27'),
+        _task('b', '2026-01-27'),
+      ]);
+      final day = await c.findComebackDay();
+      expect(day!.ymd, '2026-01-27');
+      expect(day.daysAgo, 4);
+      expect(day.isReturning, isTrue);
+      expect(day.openTasks.map((t) => t.id), ['a', 'b']);
+
+      final moved = await c.rolloverTasksFrom(day.ymd);
+      expect(moved, 2);
+      expect(c.state.tasks.map((t) => t.id), ['a', 'b']);
+    });
+
+    test('a last active day with everything done offers nothing', () async {
+      final c = await server([
+        _task('old', '2026-01-25'),
+        _task('a', '2026-01-28', completed: true),
+      ]);
+      expect(await c.findComebackDay(), isNull);
+    });
+
+    test('nothing in the last 14 days offers nothing', () async {
+      final c = await server([_task('old', '2026-01-16')]);
+      expect(await c.findComebackDay(), isNull);
+      final c2 = await server([_task('edge', '2026-01-17')]);
+      expect((await c2.findComebackDay())!.daysAgo, 14);
+    });
+
+    test('local mode: finds the last active day and moves it', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      const fromYmd = '2026-01-25';
+      await prefs.setString(
+        'today_day_$fromYmd',
+        TodayDayData(
+          ymd: fromYmd,
+          tasks: [
+            TodayTask(
+              id: 'x',
+              title: 'Must',
+              type: TodayTaskType.mustWin,
+              date: fromYmd,
+              completed: false,
+              inProgress: false,
+              createdAt: DateTime.fromMillisecondsSinceEpoch(1),
+            ),
+          ],
+          habits: const [],
+          reflection: '',
+          focusModeEnabled: false,
+          focusTaskId: null,
+          activeTimebox: null,
+        ).toJsonString(),
+      );
+      final c = TodayTasksController(
+        prefs: prefs,
+        ymd: todayYmd,
+        tasksRepository: null,
+        taskDetailsRepository: null,
+        linearIssueRepository: null,
+        recordLinearSyncStatus: ({required DateTime at, String? error}) async {},
+      );
+      addTearDown(c.dispose);
+
+      final day = await c.findComebackDay();
+      expect(day!.daysAgo, 6);
+      expect(await c.rolloverTasksFrom(day.ymd), 1);
+      expect(c.state.tasks.map((t) => t.id), ['x']);
+      final rest = TodayDayData.fromJsonString(
+        prefs.getString('today_day_$fromYmd')!,
+        fallbackYmd: fromYmd,
+      );
+      expect(rest.tasks, isEmpty);
+    });
+  });
 }
 
 

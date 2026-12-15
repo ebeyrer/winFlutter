@@ -38,6 +38,7 @@ class PomodoroTimerController extends StateNotifier<PomodoroTimerState> {
   Future<void> reset() async {
     final next = state.copyWith(
       status: PomodoroStatus.idle,
+      taskTitle: null,
       startedAtMs: null,
       durationSeconds: null,
       pausedRemainingSeconds: null,
@@ -51,6 +52,20 @@ class PomodoroTimerController extends StateNotifier<PomodoroTimerState> {
 
   Future<void> setBreakMinutes(int minutes) async {
     await _save(state.copyWith(breakMinutes: minutes.clamp(1, 60)));
+  }
+
+  /// Starts a focus run of [minutes] for [taskTitle], as picked on Today.
+  /// Returns false (and changes nothing) while a run is active.
+  Future<bool> startFocusFor({required int minutes, String? taskTitle}) async {
+    if (state.status != PomodoroStatus.idle) return false;
+    await _save(
+      state.copyWith(
+        phase: PomodoroPhase.focus,
+        focusMinutes: minutes.clamp(1, 24 * 60),
+        taskTitle: taskTitle,
+      ),
+    );
+    return startFocus(minutes: minutes);
   }
 
   Future<bool> start() async {
@@ -184,6 +199,8 @@ class PomodoroTimerController extends StateNotifier<PomodoroTimerState> {
         completedFocusCount: completedFocus
             ? (s.completedFocusCount + 1)
             : s.completedFocusCount,
+        // The break that follows is not for the task.
+        taskTitle: null,
       ),
     );
   }

@@ -1,5 +1,12 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { buildMessage, formatUsd, REACTION_LABELS, type ReactionKey } from "./messages.ts";
+import {
+  buildMessage,
+  formatUsd,
+  joinNames,
+  ordinal,
+  REACTION_LABELS,
+  type ReactionKey,
+} from "./messages.ts";
 
 Deno.test("early exit with task", () => {
   assertEquals(
@@ -190,10 +197,73 @@ Deno.test("R14: early exit copy at each escalation level", () => {
     buildMessage({ ...base, escalationLevel: 3, hasPhoto: true }),
     "Evan quit focus 18 min early. 3rd quit this week. See the clown photo.",
   );
-  // Never more than level 3.
+  // Without a count, the level (max 3) is used.
   assertEquals(
     buildMessage({ ...base, escalationLevel: 7 }),
     "Evan quit focus 18 min early. 3rd quit this week.",
+  );
+  // The real count past the 3rd quit (the level stays 3).
+  assertEquals(
+    buildMessage({ ...base, escalationLevel: 3, quitCount: 4 }),
+    "Evan quit focus 18 min early. 4th quit this week.",
+  );
+  assertEquals(
+    buildMessage({ ...base, escalationLevel: 3, quitCount: 6 }),
+    "Evan quit focus 18 min early. 6th quit this week.",
+  );
+  assertEquals(
+    buildMessage({ ...base, escalationLevel: 1, quitCount: 1 }),
+    "Evan quit focus 18 min early.",
+  );
+});
+
+Deno.test("ordinal and joinNames", () => {
+  assertEquals([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101].map(ordinal), [
+    "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "101st",
+  ]);
+  assertEquals(joinNames(["Sam"]), "Sam");
+  assertEquals(joinNames(["Sam", "Marcus"]), "Sam and Marcus");
+  assertEquals(joinNames(["Sam", "Marcus", "Kim"]), "Sam, Marcus and Kim");
+  assertEquals(joinNames(["Sam", "Marcus", "Kim", "Lee"]), "Sam, Marcus and 2 others");
+});
+
+Deno.test("collapsed reactions name every reactor", () => {
+  assertEquals(
+    buildMessage({
+      type: "reaction",
+      actorName: "Marcus",
+      reactionKey: "try_again",
+      alertKind: "early_exit",
+      reactors: [
+        { name: "Ex", reactionKey: "clown" },
+        { name: "Marcus", reactionKey: "try_again" },
+      ],
+    }),
+    "Ex and Marcus reacted to your quit: Clown, Try again",
+  );
+  // Same reaction twice: one label.
+  assertEquals(
+    buildMessage({
+      type: "reaction",
+      actorName: "Kim",
+      reactionKey: "skull",
+      alertKind: "lost_day",
+      reactors: [
+        { name: "Sam", reactionKey: "skull" },
+        { name: "Kim", reactionKey: "skull" },
+      ],
+    }),
+    "Sam and Kim reacted to your lost day: Skull",
+  );
+  // One reactor: the single copy.
+  assertEquals(
+    buildMessage({
+      type: "reaction",
+      actorName: "Sam",
+      reactionKey: "clown",
+      reactors: [{ name: "Sam", reactionKey: "clown" }],
+    }),
+    "Sam reacted to your quit: Clown",
   );
 });
 
@@ -204,7 +274,27 @@ Deno.test("R5: friend_accepted and crew_started", () => {
   );
   assertEquals(
     buildMessage({ type: "crew_started", actorName: "Sam", minutes: 50 }),
-    "Sam started 50 min of focus. You are on the crew.",
+    "Sam wants you on a 50-min session.",
+  );
+});
+
+Deno.test("R22: the referee invite names the stake; stake_off names the referee", () => {
+  assertEquals(
+    buildMessage({
+      type: "crew_started",
+      actorName: "Sam",
+      minutes: 50,
+      stake: { amountCents: 1000, charity: "Red Cross" },
+    }),
+    "Sam wants you on a 50-min session, and as referee for $10 to Red Cross.",
+  );
+  assertEquals(
+    buildMessage({ type: "stake_off", actorName: "Bo", status: "declined" }),
+    "No stake this time: Bo said no.",
+  );
+  assertEquals(
+    buildMessage({ type: "stake_off", actorName: "Bo", status: "expired" }),
+    "No stake this time: Bo did not answer.",
   );
 });
 
@@ -220,25 +310,25 @@ Deno.test("R8, R17: exit requests and answers", () => {
     buildMessage({ type: "exit_request", actorName: "Sam", kind: "talk_down", minutesLeft: 12 }),
     "Sam wants to quit focus with 12 min left. Stay or let go?",
   );
+  // The emergency reason never goes on the lock screen.
+  const emergency = buildMessage({
+    type: "exit_request",
+    actorName: "Sam",
+    kind: "emergency",
+    minutesLeft: 12,
+  });
+  assertEquals(emergency, "Sam asks to leave focus for an emergency. Let them go?");
   assertEquals(
-    buildMessage({
-      type: "exit_request",
-      actorName: "Sam",
-      kind: "emergency",
-      minutesLeft: 12,
-      reason: " Kid is sick ",
-    }),
-    "Sam asks to leave focus for an emergency: Kid is sick. Let them go?",
+    buildMessage({ type: "exit_closed", actorName: "Sam", status: "expired" }),
+    "Sam's exit request expired. Nothing to answer.",
   );
   assertEquals(
-    buildMessage({
-      type: "exit_request",
-      actorName: "Sam",
-      kind: "emergency",
-      minutesLeft: 12,
-      reason: null,
-    }),
-    "Sam asks to leave focus for an emergency. Let them go?",
+    buildMessage({ type: "exit_closed", actorName: "Sam", status: "withdrawn" }),
+    "Sam withdrew the exit request. Nothing to answer.",
+  );
+  assertEquals(
+    buildMessage({ type: "exit_closed", actorName: "Sam", status: "approved" }),
+    "Sam's exit request is settled. Nothing to answer.",
   );
   assertEquals(
     buildMessage({ type: "exit_response", actorName: "Alex", kind: "talk_down", response: "stay" }),

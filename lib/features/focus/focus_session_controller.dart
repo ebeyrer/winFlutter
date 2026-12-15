@@ -116,6 +116,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
         endReason: FocusSessionEndReason.completed,
         emergencyUnlocksUsed: active.emergencyUnlocksUsed,
         pauseCount: active.pauseCount,
+        pausedSeconds: active.pausedSeconds,
       ),
     );
     // Not during build: the history reloads after it.
@@ -171,8 +172,13 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
   Future<void> resumeFromPause() async {
     final active = state.valueOrNull;
     if (active == null || !active.isActive || !active.isPaused) return;
-    final newEnd = active.effectivePlannedEndAt(DateTime.now());
-    final updated = active.copyWith(plannedEndAt: newEnd, clearPausedAt: true);
+    final now = DateTime.now();
+    final newEnd = active.effectivePlannedEndAt(now);
+    final updated = active.copyWith(
+      plannedEndAt: newEnd,
+      clearPausedAt: true,
+      pausedSeconds: active.totalPausedSecondsAt(now),
+    );
     await _sessions.saveActiveSession(updated);
     state = AsyncData(updated);
     await _moveScheduledEnd(updated, newEnd);
@@ -412,6 +418,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
       emergencyUnlocksUsed: active.emergencyUnlocksUsed + 1,
       pauseCount: active.pauseCount,
       pausedAt: active.pausedAt,
+      pausedSeconds: active.pausedSeconds,
     );
     await _sessions.saveActiveSession(updated);
     state = AsyncData(updated);

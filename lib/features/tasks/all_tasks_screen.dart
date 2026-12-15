@@ -18,7 +18,10 @@ import '../../ui/app_scaffold.dart';
 import '../../ui/components/empty_state_card.dart';
 import '../../ui/components/error_state.dart';
 import '../../ui/components/section_header.dart';
+import '../../ui/components/single_select_chip.dart';
 import '../../ui/components/skeleton.dart';
+import '../today/controllers/today_tasks_controller.dart';
+import '../today/today_controller.dart';
 import '../today/widgets/zombie_task_alert_card.dart';
 import '../../ui/components/task_list.dart';
 import '../../ui/haptics.dart';
@@ -128,6 +131,15 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
 
   void _refresh() {
     ref.read(_allTasksRefreshProvider.notifier).state++;
+  }
+
+  /// Today keeps its tasks in memory. After a move from here, drop the
+  /// state of each day involved, so Today shows the move without a reload.
+  void _invalidateDays(Iterable<String> ymds) {
+    for (final ymd in {...ymds}) {
+      ref.invalidate(todayTasksControllerProvider(ymd));
+      ref.invalidate(todayControllerProvider(ymd));
+    }
   }
 
   /// True if no search or filter hides tasks.
@@ -265,6 +277,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       resetCompleted: true,
     );
     if (!mounted) return;
+    _invalidateDays([today, t.ymd]);
     _refresh();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Moved to Today')),
@@ -287,6 +300,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     }
 
     if (!mounted) return;
+    _invalidateDays([today, for (final t in selectedTasks) t.ymd]);
     setState(() {
       _selected.clear();
       _selectMode = false;
@@ -301,6 +315,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       AllTasksRepository repo, AllTask t, bool completed,) async {
     await repo.setCompleted(ymd: t.ymd, taskId: t.id, completed: completed);
     if (!mounted) return;
+    _invalidateDays([t.ymd]);
     _refresh();
   }
 
@@ -375,6 +390,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       resetCompleted: false,
     );
     if (!mounted) return;
+    _invalidateDays([t.ymd, nextYmd]);
     _refresh();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Moved to $nextYmd')),
@@ -914,10 +930,10 @@ class _FiltersCard extends StatelessWidget {
                     runSpacing: AppSpace.s8,
                     children: [
                       for (final f in AllTasksSortField.values)
-                        ChoiceChip(
-                          label: Text(_sortLabel(f)),
+                        SingleSelectChip(
+                          label: _sortLabel(f),
                           selected: f == field,
-                          onSelected: (_) {
+                          onSelected: () {
                             if (f == field) return;
                             Haptics.selection();
                             onSortFieldChanged(f);
@@ -1003,20 +1019,20 @@ class _FiltersCard extends StatelessWidget {
         Gap.h8,
         chipRow([
           for (final f in AllTasksStatusFilter.values)
-            ChoiceChip(
-              label: Text(_statusLabel(f)),
+            SingleSelectChip(
+              label: _statusLabel(f),
               selected: status == f,
-              onSelected: (_) {
+              onSelected: () {
                 Haptics.selection();
                 onStatusChanged(f);
               },
             ),
           separator(),
           for (final d in AllTasksDateScope.values)
-            ChoiceChip(
-              label: Text(_dateScopeLabel(d)),
+            SingleSelectChip(
+              label: _dateScopeLabel(d),
               selected: dateScope == d,
-              onSelected: (_) {
+              onSelected: () {
                 Haptics.selection();
                 onDateScopeChanged(d);
               },
@@ -1048,13 +1064,23 @@ class _FiltersCard extends StatelessWidget {
             },
           ),
           separator(),
-          ActionChip(
-            tooltip: sortDescending ? 'Descending' : 'Ascending',
-            avatar: Icon(
-              sortDescending ? Icons.arrow_downward : Icons.arrow_upward,
+          // A button that opens the sort sheet. On web a chip reads as a
+          // checkbox, so give it plain button semantics.
+          Semantics(
+            container: true,
+            button: true,
+            label: 'Sort: ${_sortLabel(sortField)}, '
+                '${sortDescending ? 'descending' : 'ascending'}',
+            onTap: () => _openSortSheet(context),
+            excludeSemantics: true,
+            child: ActionChip(
+              tooltip: sortDescending ? 'Descending' : 'Ascending',
+              avatar: Icon(
+                sortDescending ? Icons.arrow_downward : Icons.arrow_upward,
+              ),
+              label: Text('Sort: ${_sortLabel(sortField)}'),
+              onPressed: () => _openSortSheet(context),
             ),
-            label: Text('Sort: ${_sortLabel(sortField)}'),
-            onPressed: () => _openSortSheet(context),
           ),
         ]),
         if (selectMode) ...[

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../data/social/social_models.dart';
@@ -10,6 +12,7 @@ class NotificationAction {
     this.alertId,
     this.requestId,
     this.friendshipId,
+    this.sessionId,
     this.uid,
   });
 
@@ -17,6 +20,9 @@ class NotificationAction {
   final String? alertId;
   final String? requestId;
   final String? friendshipId;
+
+  /// The crew session of a CREW_* action (crew consent R21, R22).
+  final String? sessionId;
 
   /// The id of the entry in the native queue, or null.
   final String? uid;
@@ -38,6 +44,7 @@ class NotificationAction {
       alertId: read('alert_id'),
       requestId: read('request_id'),
       friendshipId: read('friendship_id'),
+      sessionId: read('session_id'),
       uid: read('uid'),
     );
   }
@@ -53,10 +60,20 @@ class NotificationActionRouter {
   NotificationActionRouter(
     this._repository, {
     bool Function(Object error)? isPermanentError,
+    this.onRequestClosed,
   }) : _isPermanentError = isPermanentError ?? _defaultPermanent;
 
   final SocialRepository? Function() _repository;
   final bool Function(Object error) _isPermanentError;
+
+  /// Called when an EXIT_* answer fails because the request is no longer
+  /// open (`request_closed`: it expired, was withdrawn or was settled). The
+  /// app tells the user that the answer did not go out.
+  final FutureOr<void> Function(String requestId)? onRequestClosed;
+
+  /// True if [e] is the `request_closed` error of `respond_exit_request`.
+  static bool isRequestClosed(Object e) =>
+      e.toString().contains('request_closed');
 
   static const String reactClown = 'REACT_CLOWN';
   static const String reactSkull = 'REACT_SKULL';
@@ -65,6 +82,18 @@ class NotificationActionRouter {
   static const String exitStay = 'EXIT_STAY';
   static const String exitRelease = 'EXIT_RELEASE';
   static const String friendAccept = 'FRIEND_ACCEPT';
+  static const String crewIn = 'CREW_IN';
+  static const String crewDecline = 'CREW_DECLINE';
+  static const String crewReferee = 'CREW_REFEREE';
+
+  /// The answer of a CREW_* action as (accept, referee), or null.
+  /// CREW_REFEREE says "I'm in" and accepts the referee role.
+  static (bool, bool?)? crewAnswerFor(String action) => switch (action) {
+        crewIn => (true, null),
+        crewDecline => (false, null),
+        crewReferee => (true, true),
+        _ => null,
+      };
 
   /// The reaction of a REACT_* action, or null.
   static ReactionKey? reactionFor(String action) => switch (action) {
@@ -92,6 +121,8 @@ class NotificationActionRouter {
   /// out, the server rejected it for good, or it is not valid. Returns false
   /// if a later try can succeed (no repository yet, or a network error).
   Future<bool> handle(NotificationAction a) async {
+    final crew = crewAnswerFor(a.action);
+    if (crew != null) return _handleCrew(a, crew);
     final reaction = reactionFor(a.action);
     final exit = exitResponseFor(a.action);
     final isFriend = a.action == friendAccept;
@@ -117,6 +148,27 @@ class NotificationActionRouter {
       } else {
         await repo.respond(id, accept: true);
       }
+      return true;
+    } catch (e) {
+      if (exit != null && isRequestClosed(e)) {
+        try {
+          await onRequestClosed?.call(id);
+        } catch (_) {
+          // The notice is best effort. The action is done either way.
+        }
+        return true;
+      }
+      return _isPermanentError(e);
+    }
+  }
+
+  Future<bool> _handleCrew(NotificationAction a, (bool, bool?) answer) async {
+    final id = a.sessionId;
+    if (id == null) return true;
+    final repo = _repository();
+    if (repo == null) return false;
+    try {
+      await repo.answerCrewInvite(id, accept: answer.$1, referee: answer.$2);
       return true;
     } catch (e) {
       return _isPermanentError(e);

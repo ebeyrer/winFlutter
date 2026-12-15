@@ -26,10 +26,31 @@ void main() {
         DateTime(2026, 1, 4): true,
         DateTime(2026, 1, 5): true,
         DateTime(2026, 1, 6): true,
-        // A gap with no result also ends a run.
+        // A gap with no result (no plan, or away) is neutral.
         DateTime(2026, 1, 8): true,
       };
-      expect(bestStreak(results), 3);
+      expect(bestStreak(results), 4);
+    });
+
+    test('a 7-day gap joins two runs, an 8-day gap splits them', () {
+      expect(
+        bestStreak({
+          DateTime(2026, 1, 1): true,
+          DateTime(2026, 1, 2): true,
+          // 7 days with no plan: Jan 3..9.
+          DateTime(2026, 1, 10): true,
+        }),
+        3,
+      );
+      expect(
+        bestStreak({
+          DateTime(2026, 1, 1): true,
+          DateTime(2026, 1, 2): true,
+          // 8 days with no plan: Jan 3..10.
+          DateTime(2026, 1, 11): true,
+        }),
+        2,
+      );
     });
 
     test('counts across a month and a DST change', () {
@@ -45,6 +66,24 @@ void main() {
 
   group('computeProgress', () {
     final today = DateTime(2026, 12, 8);
+
+    test('back after 8+ days away: streak 0, best keeps the old run, no L',
+        () {
+      final s = computeProgress(
+        today: today,
+        todayTally: const DayTally(total: 0, done: 0),
+        settled: [
+          for (var d = 20; d <= 25; d++) _r(DateTime(2026, 11, d), true),
+        ],
+      );
+      expect(s.currentStreak, 0);
+      expect(s.bestStreak, 6);
+      expect(s.monthLosses, 0);
+      expect(s.yearLosses, 0);
+      for (var d = 26; d <= 30; d++) {
+        expect(s.stateOf(DateTime(2026, 11, d)), DayState.noPlan);
+      }
+    });
 
     test('counts month and year W and L', () {
       final s = computeProgress(

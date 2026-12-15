@@ -8,7 +8,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/spacing.dart';
+import 'crew_consent_widgets.dart' show FriendSettingsTiles;
 import 'notification_primer.dart';
+import '../social_badge.dart';
 
 /// The fixed reasons for a report. The user cannot type a free text.
 const List<String> reportReasons = [
@@ -41,16 +43,37 @@ String socialErrorMessage(
 
 /// A bottom sheet with a profile and the actions for it.
 class UserProfileSheet extends ConsumerWidget {
-  const UserProfileSheet({super.key, required this.profile});
+  const UserProfileSheet({
+    super.key,
+    required this.profile,
+    this.alertId,
+    this.photoPath,
+  });
 
   final Profile profile;
 
-  static Future<void> show(BuildContext context, Profile profile) {
+  /// The alert that the sheet was opened from, if any. A report then names
+  /// this content (guideline 1.2), and the server keeps its photo for review.
+  final String? alertId;
+
+  /// The clown photo of [alertId], if it still exists.
+  final String? photoPath;
+
+  static Future<void> show(
+    BuildContext context,
+    Profile profile, {
+    String? alertId,
+    String? photoPath,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => UserProfileSheet(profile: profile),
+      builder: (_) => UserProfileSheet(
+        profile: profile,
+        alertId: alertId,
+        photoPath: photoPath,
+      ),
     );
   }
 
@@ -82,6 +105,9 @@ class UserProfileSheet extends ConsumerWidget {
           : socialErrorMessage(e, notAllowed: notAllowed);
     }
     container.invalidate(friendEdgesProvider);
+    // An answered request no longer waits: the Crew tab badge drops now,
+    // not at the next refresh.
+    _refreshBadge(container);
     // Close only this sheet, and only if it is still open.
     if (route != null && route.isActive) {
       if (route.isCurrent) {
@@ -180,7 +206,12 @@ class UserProfileSheet extends ConsumerWidget {
     await _run(
       context,
       ref,
-      () => repo.report(profile.userId, reason),
+      () => repo.report(
+            profile.userId,
+            reason,
+            alertId: alertId,
+            photoPath: photoPath,
+          ),
       'Thanks. We got your report.',
     );
   }
@@ -262,6 +293,11 @@ class UserProfileSheet extends ConsumerWidget {
               ),
             Gap.h16,
             primary,
+            // R24: per-friend settings, for an accepted friend only.
+            if (current != null && current.status == FriendStatus.accepted) ...[
+              Gap.h8,
+              FriendSettingsTiles(friend: profile),
+            ],
             Gap.h8,
             OutlinedButton(
               onPressed:
@@ -277,5 +313,15 @@ class UserProfileSheet extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Drops the Crew tab badge now. The container can be gone if the app closed
+/// during the action: then there is no badge to update.
+void _refreshBadge(ProviderContainer container) {
+  try {
+    unawaited(container.read(socialBadgeCountsProvider.notifier).refresh());
+  } on StateError catch (_) {
+    // Disposed container.
   }
 }

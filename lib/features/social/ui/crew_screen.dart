@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/env.dart';
 import '../../../app/theme.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
@@ -13,6 +14,7 @@ import '../../../ui/spacing.dart';
 import '../social_badge.dart';
 import 'alert_detail_screen.dart' show alertHeaderText, clownPhotoUrlProvider;
 import 'crew_avatar.dart';
+import 'crew_consent_widgets.dart';
 import 'crew_picker_sheet.dart' show formatStakeCents;
 import 'friends_screen.dart';
 import 'my_card.dart';
@@ -94,6 +96,8 @@ class CrewScreen extends ConsumerStatefulWidget {
     ref.invalidate(crewActivityProvider);
     ref.invalidate(crewStreaksProvider);
     ref.invalidate(stakePledgesProvider);
+    ref.invalidate(crewInvitesProvider);
+    ref.invalidate(myCrewRsvpsProvider);
   }
 
   @override
@@ -122,18 +126,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
   @override
   Widget build(BuildContext context) {
     final repo = ref.watch(socialRepositoryProvider);
-    if (repo == null) {
-      return const AppScaffold(
-        title: 'Crew',
-        children: [
-          _Hero(
-            icon: Icons.groups_outlined,
-            title: 'Crew needs an account',
-            body: 'Sign in to add friends, focus together and see who quits.',
-          ),
-        ],
-      );
-    }
+    if (repo == null) return const CrewUnavailableView();
 
     final me = ref.watch(myProfileProvider).valueOrNull;
     final edgesAsync = ref.watch(friendEdgesProvider);
@@ -141,13 +134,19 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
     // F4: an error is not an empty list. The panel shows the retry.
     final noFriends =
         edgesAsync.hasValue && !edgesAsync.hasError && edges.isEmpty;
+    final hasActivity =
+        (ref.watch(crewActivityProvider).valueOrNull ?? const []).isNotEmpty;
 
     final children = <Widget>[
       const MyCard(),
       if (me != null) ...[
+        const CrewInvitesSection(),
+        const MyCrewRsvpsSection(),
         const _FocusingNow(),
         const FriendsPanel(part: FriendsPanelPart.requests),
-        if (noFriends) const _InviteFirst(),
+        // "Invite your first crew member" next to someone focusing reads as
+        // a contradiction. Hide it while there is crew activity.
+        if (noFriends && !hasActivity) const _InviteFirst(),
         _AlertsSection(myId: me.userId),
         _StreaksSection(myId: me.userId),
         _StakesSection(myId: me.userId),
@@ -162,6 +161,8 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
           const SectionHeader(title: 'Add friends'),
           const FriendsPanel(part: FriendsPanelPart.friends),
         ],
+        const SectionHeader(title: 'Notifications'),
+        const FriendStrugglesTile(),
       ],
     ];
 
@@ -184,6 +185,41 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
 // ---------------------------------------------------------------------------
 // Empty state
 // ---------------------------------------------------------------------------
+
+/// Crew with no server: the demo, or a build with no backend. Every Crew
+/// link (friends, alerts, invites, exit requests) lands here, with a way
+/// out, instead of a form that fails only after Save.
+class CrewUnavailableView extends ConsumerWidget {
+  const CrewUnavailableView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final demo = ref.watch(envProvider).demoMode;
+    return AppScaffold(
+      title: 'Crew',
+      children: [
+        _Hero(
+          icon: Icons.groups_outlined,
+          title: demo
+              ? 'Crew isn’t part of the demo'
+              : 'Crew can’t connect right now',
+          body: demo
+              ? 'Friends, focusing together and alerts need a real account '
+                  'on the server. Your tasks, trackers and focus timer work '
+                  'without it.'
+              : 'Friends and alerts need the server. Your tasks and focus '
+                  'timer still work. Check your connection, then try again.',
+          actions: [
+            FilledButton(
+              onPressed: () => context.go('/today'),
+              child: const Text('Go to Today'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
 
 class _Hero extends StatelessWidget {
   const _Hero({
@@ -396,6 +432,14 @@ class _ActivityTileState extends ConsumerState<_ActivityTile> {
                   textColor: scheme.onTertiaryContainer,
                 ),
               ],
+            ],
+          ),
+          // R21: leave an ongoing session.
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            onSelected: (_) => confirmLeaveCrew(context, ref, a),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'leave', child: Text('Leave this crew')),
             ],
           ),
         ],

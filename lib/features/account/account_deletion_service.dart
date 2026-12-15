@@ -101,24 +101,60 @@ class AccountDeletionService {
   }
 }
 
+/// How long a reported photo is kept as evidence after the report. Same as
+/// `supabase/migrations/20261216000001_data_retention.sql`.
+const Duration kReportedPhotoRetention = Duration(days: 90);
+
 /// Deletes the files in the folder of the user in the `clown-photos` bucket.
 ///
 /// SQL deletes only the rows of the files. The Storage API also deletes the
 /// stored files.
+///
+/// A photo tied to a report less than [kReportedPhotoRetention] old is kept
+/// as evidence: `delete_my_account` keeps it, and the `clown_photo_expiry`
+/// Edge Function removes it 90 days after the report. The review copies
+/// (`review/<user_id>/...`) are not readable by the client, so the server
+/// removes them too (see the migration).
+///
+/// If the reported photos cannot be read, nothing is deleted here (the
+/// error goes to the caller). The RPC still deletes the rows of the other
+/// photos.
 Future<void> deleteClownPhotos(SupabaseClient client) async {
   final uid = client.auth.currentUser?.id;
   if (uid == null) return;
+  final cutoff = DateTime.now().toUtc().subtract(kReportedPhotoRetention);
+  final reported = await client
+      .from('quit_alerts')
+      .select('photo_path')
+      .eq('owner_id', uid)
+      .not('photo_path', 'is', null)
+      .gt('photo_reported_at', cutoff.toIso8601String());
+  final keep = <String>{
+    for (final row in reported)
+      if (row['photo_path'] is String) row['photo_path'] as String,
+  };
   final bucket = client.storage.from('clown-photos');
-  // Delete in pages of 100 files until the folder is empty.
+  // Delete in pages of 100 files until only the kept files are left.
+  var offset = 0;
   for (var i = 0; i < 100; i++) {
     final files = await bucket.list(
       path: uid,
-      searchOptions: const SearchOptions(limit: 100),
+      searchOptions: SearchOptions(limit: 100, offset: offset),
     );
     if (files.isEmpty) return;
-    await bucket.remove([for (final f in files) '$uid/${f.name}']);
+    final paths = [for (final f in files) '$uid/${f.name}'];
+    final remove = deletablePhotoPaths(paths, keep);
+    // The kept files stay in the folder. Skip them in the next page.
+    offset += paths.length - remove.length;
+    if (remove.isEmpty) return;
+    await bucket.remove(remove);
   }
 }
+
+/// The [paths] that the account deletion removes: all but [keep].
+@visibleForTesting
+List<String> deletablePhotoPaths(List<String> paths, Set<String> keep) =>
+    [for (final p in paths) if (!keep.contains(p)) p];
 
 /// Asks the `apple_siwa` Edge Function to revoke the Apple token of the
 /// signed-in user.
@@ -158,7 +194,8 @@ const FlutterSecureStorage _appSecureStorage = FlutterSecureStorage(
 /// SharedPreferences is cleared.
 Future<void> clearAllLocalData([SignOutService? signOutService]) async {
   if (signOutService != null) {
-    await signOutService.clearUserData();
+    // The account is gone: its queued crew ends cannot be sent.
+    await signOutService.clearUserData(keepCrewOutbox: false);
   } else {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();

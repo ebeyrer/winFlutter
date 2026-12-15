@@ -20,6 +20,19 @@ class PomodoroTimerCard extends ConsumerStatefulWidget {
 class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
   int? _didScheduleReconcileForStartedAtMs;
 
+  /// The same button starts and pauses. A double tap on "Start focus" used
+  /// to start and pause at once. Taps closer than this are one tap.
+  static const _tapGuard = Duration(milliseconds: 500);
+  DateTime? _lastPrimaryTap;
+
+  bool _acceptPrimaryTap() {
+    final now = DateTime.now();
+    final last = _lastPrimaryTap;
+    if (last != null && now.difference(last) < _tapGuard) return false;
+    _lastPrimaryTap = now;
+    return true;
+  }
+
   @override
   void didUpdateWidget(covariant PomodoroTimerCard oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -35,6 +48,7 @@ class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
 
     final now = ref.watch(nowTickerProvider).valueOrNull ?? DateTime.now();
     final remaining = timer.remainingAt(now);
+    final shown = timer.displayRemainingAt(now);
     final progress = timer.progressAt(now);
 
     // If we hit 0, reconcile once per run (avoid provider writes during build).
@@ -51,12 +65,18 @@ class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
     final isFocus = timer.phase == PomodoroPhase.focus;
     final phaseLabel = isFocus ? 'Focus' : 'Break';
     final nextLabel = isFocus ? 'break' : 'focus';
-    final mmss = _formatMmSs(remaining);
+    final mmss = _formatMmSs(shown);
 
     const focusDurations = [15, 25, 45];
     const breakDurations = [5, 10, 15];
-    final selectedMinutes = isFocus ? timer.focusMinutes : timer.breakMinutes;
-    final allowed = isFocus ? focusDurations : breakDurations;
+    final selectedMinutes = timer.selectedMinutes;
+    // Today offers 60 too: show the picked length as a choice.
+    final allowed = ({...(isFocus ? focusDurations : breakDurations),
+      selectedMinutes,
+    }).toList()
+      ..sort();
+    final percent =
+        ((timer.status == PomodoroStatus.idle ? 0 : progress) * 100).round();
 
     final scheme = Theme.of(context).colorScheme;
 
@@ -85,13 +105,28 @@ class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
               ],
             ),
             Gap.h8,
+            if (isFocus && (timer.taskTitle ?? '').trim().isNotEmpty) ...[
+              Text(
+                'Working on: ${timer.taskTitle!.trim()}',
+                key: const Key('pomodoro_task_title'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              Gap.h4,
+            ],
             Text(
               '$phaseLabel • $mmss',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             Gap.h8,
-            LinearProgressIndicator(
-              value: timer.status == PomodoroStatus.idle ? 0 : progress,
+            // Its own node with a short label. Without the container, the
+            // label merged with every text of the card.
+            Semantics(
+              container: true,
+              child: LinearProgressIndicator(
+                value: timer.status == PomodoroStatus.idle ? 0 : progress,
+                semanticsLabel: 'Timer',
+                semanticsValue: '$percent%',
+              ),
             ),
             Gap.h12,
             Text(
@@ -126,6 +161,7 @@ class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
                   child: _PrimaryButton(
                     timer: timer,
                     onPressed: () async {
+                      if (!_acceptPrimaryTap()) return;
                       if (timer.status == PomodoroStatus.idle) {
                         await controller.start();
                         return;

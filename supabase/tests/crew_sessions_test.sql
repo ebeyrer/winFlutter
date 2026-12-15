@@ -13,7 +13,12 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(84);
+select plan(85);
+
+-- Crew consent (20261215000003_crew_consent.sql) has its own tests in
+-- crew_consent_test.sql. This file tests the older rules, so each invited
+-- friend counts as "I'm in" here (the change rolls back with the file).
+alter table public.crew_members alter column status set default 'in';
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -498,11 +503,9 @@ select ok(
   'auto_complete_30_min_after_planned_end: completed at the planned end'
 );
 select is(
-  (select current from public.crew_streaks
-   where user_low = least('11111111-1111-1111-1111-111111111111'::uuid, '22222222-2222-2222-2222-222222222222'::uuid)
-     and user_high = greatest('11111111-1111-1111-1111-111111111111'::uuid, '22222222-2222-2222-2222-222222222222'::uuid)) >= 1,
-  true,
-  'auto_complete_30_min_after_planned_end: the pair streak counts the day'
+  (select end_verified from public.crew_sessions where session_id = 's1'),
+  false,
+  'auto_complete_30_min_after_planned_end: unverified (no streak day, 20261215000001)'
 );
 
 -- ---------------------------------------------------------------------------
@@ -528,6 +531,11 @@ select is(
   pg_temp.alert_count('s1'),
   0::bigint,
   'late_completed_after_auto_complete: still no alert'
+);
+select is(
+  (select end_verified from public.crew_sessions where session_id = 's1'),
+  false,
+  'late_completed_after_auto_complete: an end before the planned end does not verify it'
 );
 
 -- ---------------------------------------------------------------------------

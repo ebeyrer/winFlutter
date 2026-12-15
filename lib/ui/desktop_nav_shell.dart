@@ -363,7 +363,7 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
                 // Main Content
                 // ─────────────────────────────────────────────────────────────
                 Expanded(
-                  child: widget.navigationShell,
+                  child: DesktopShellContent(child: widget.navigationShell),
                 ),
               ],
             ),
@@ -371,6 +371,23 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
         ),
       ),
     );
+  }
+}
+
+/// Holds the page next to the sidebar in its own semantics container.
+///
+/// Each page route of a branch Navigator has a ModalBarrier, and a
+/// ModalBarrier always uses BlockSemantics. Without a container here that
+/// would drop the sidebar (painted before the page) from the semantics
+/// tree, so screen readers could not reach Search, Today, Tasks and the rest.
+class DesktopShellContent extends StatelessWidget {
+  const DesktopShellContent({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(container: true, explicitChildNodes: true, child: child);
   }
 }
 

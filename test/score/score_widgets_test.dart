@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/data/social/social_models.dart';
 import 'package:win_flutter/features/score/day_score.dart';
 import 'package:win_flutter/features/score/day_won_celebration.dart';
 import 'package:win_flutter/features/score/score_card.dart';
+import 'package:win_flutter/data/social/social_providers.dart';
 import 'package:win_flutter/features/score/score_providers.dart';
+import 'package:win_flutter/features/score/share_results_tile.dart';
 import 'package:win_flutter/features/score/timezone_sync.dart';
 import 'package:win_flutter/features/social/ui/alert_detail_screen.dart';
 
@@ -45,10 +48,83 @@ void main() {
       expect(find.bySemanticsLabel('Today: win'), findsOneWidget);
     });
 
+    testWidgets('a streak of 0 reads neutrally', (tester) async {
+      await _pump(tester, _summary(const DayTally(total: 1, done: 0), 0));
+      expect(find.text(kNoStreakText), findsOneWidget);
+      expect(find.text('0'), findsNothing);
+      expect(find.textContaining('lost'), findsNothing);
+    });
+
     testWidgets('no plan asks for a Must-Win', (tester) async {
       await _pump(tester, _summary(const DayTally(total: 0, done: 0), 0));
       expect(find.text('No Must-Wins yet.'), findsOneWidget);
       expect(find.text('Add one to play today.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a past day with no plan is neutral, not an L', (tester) async {
+    final today = DateTime(2026, 12, 8);
+    const tally = DayTally(total: 1, done: 0);
+    await _pump(
+      tester,
+      ScoreSummary(
+        today: today,
+        tally: tally,
+        streak: 1,
+        week: lastSevenDays(
+          today: today,
+          todayTally: tally,
+          settled: [
+            DayResult(
+              userId: 'me',
+              date: DateTime(2026, 12, 3),
+              won: true,
+              mustWinsTotal: 1,
+              mustWinsDone: 1,
+            ),
+          ],
+          yesterday: const DayTally(total: 0, done: 0),
+        ),
+      ),
+    );
+    // 'W' is also the Wednesday letter, so count the spoken states.
+    expect(find.text('L'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r': loss$')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r': win$')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r': no Must-Wins$')), findsNWidgets(5));
+  });
+
+  group('ShareResultsTile', () {
+    Future<FakeSocialRepository> pumpTile(WidgetTester tester) async {
+      final repo = FakeSocialRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            socialUserIdProvider.overrideWithValue('me'),
+            socialRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: ShareResultsTile()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    testWidgets('is off by default and opts in on tap', (tester) async {
+      final repo = await pumpTile(tester);
+      expect(find.text(kShareDayResultsLabel), findsOneWidget);
+      final tile = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+      expect(tile.value, isFalse);
+
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      expect(repo.share, isTrue);
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isTrue,
+      );
     });
   });
 

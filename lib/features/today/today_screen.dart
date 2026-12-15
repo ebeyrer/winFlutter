@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,8 +30,10 @@ import '../../ui/spacing.dart';
 import '../../domain/focus/focus_policy.dart';
 import '../../domain/focus/focus_session.dart';
 import '../../platform/restriction_engine/restriction_engine.dart'
-    show NoBlockedAppsSelectedException;
+    show NoBlockedAppsSelectedException, RestrictionPermissions;
 import '../focus/dumb_phone_session_gate_controller.dart';
+import '../focus/pomodoro_timer_controller.dart';
+import '../focus/restriction_permissions_provider.dart';
 import '../focus/focus_policy_controller.dart';
 import '../focus/focus_session_controller.dart';
 import '../focus/focus_ticker_provider.dart';
@@ -47,6 +50,7 @@ import '../score/score_providers.dart';
 import 'dashboard/dashboard_layout_controller.dart';
 import 'dashboard/dashboard_section_id.dart';
 import 'reflection_field_sync.dart';
+import 'controllers/today_tasks_controller.dart' show ComebackDay;
 import 'today_controller.dart';
 import 'today_models.dart';
 import 'today_date_label.dart';
@@ -69,16 +73,56 @@ class TodayScreen extends ConsumerStatefulWidget {
   /// Format: yyyy-MM-dd
   final String? initialYmd;
 
+  /// How long a win must hold before it is celebrated. A quick double tap on
+  /// the last Must-Win wins and un-wins the day within this time.
+  static const celebrationSettle = Duration(milliseconds: 700);
+
+  /// The clock for the day change. Tests move it past midnight.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   @override
   ConsumerState<TodayScreen> createState() => _TodayScreenState();
 }
 
 class _TodayScreenState extends ConsumerState<TodayScreen> {
-  DateTime _date = _dateOnly(DateTime.now());
+  DateTime _date = _dateOnly(TodayScreen.clock());
+
+  /// The calendar day the app last saw as today. When it changes (midnight
+  /// with the app open, or a resume the next morning), a user who was on
+  /// today moves to the new today, so quick add does not save to yesterday.
+  DateTime _knownToday = _dateOnly(TodayScreen.clock());
+  Timer? _dayChangeTimer;
+  AppLifecycleListener? _lifecycle;
+
+  void _scheduleDayChangeCheck() {
+    _dayChangeTimer?.cancel();
+    final now = TodayScreen.clock();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    // A second past midnight; a minute at most, in case the clock jumps.
+    var wait = nextMidnight.difference(now) + const Duration(seconds: 1);
+    if (wait > const Duration(minutes: 1)) wait = const Duration(minutes: 1);
+    _dayChangeTimer = Timer(wait, () {
+      checkDayChange();
+      if (mounted) _scheduleDayChangeCheck();
+    });
+  }
+
+  @visibleForTesting
+  void checkDayChange() {
+    if (!mounted) return;
+    final today = _dateOnly(TodayScreen.clock());
+    if (_isSameDay(today, _knownToday)) return;
+    final wasOnToday = _isSameDay(_date, _knownToday);
+    setState(() {
+      _knownToday = today;
+      if (wasOnToday) _date = today;
+    });
+  }
   String? _loadedReflectionForYmd;
   final Set<String> _expandedTaskIds = {};
   String? _rolloverCheckForYmd;
-  Future<List<TodayTask>>? _rolloverYesterdayIncompleteFuture;
+  Future<ComebackDay?>? _comebackFuture;
   bool _rolloverInFlight = false;
 
   /// True while a focus session start from this screen is in progress.
@@ -86,7 +130,18 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   final _quickAddController = TextEditingController();
   final _quickAddFocus = FocusNode();
   var _quickAddType = TodayTaskType.mustWin;
-  bool _quickAddInFlight = false;
+
+  /// "Added to Must-Wins" under the quick add field, for a few seconds. A
+  /// snackbar would cover the field and the voice button.
+  String? _quickAddStatus;
+  Timer? _quickAddStatusTimer;
+
+  /// Today's own messenger: its snackbars show in Today's scaffold, above
+  /// the voice button, not in the shell scaffold under it.
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+
+  ScaffoldMessengerState _messenger(BuildContext context) =>
+      _messengerKey.currentState ?? ScaffoldMessenger.of(context);
   final _reflectionController = TextEditingController();
   final _reflectionFocus = FocusNode();
   final _reflectionSync = ReflectionFieldSync();
@@ -123,6 +178,27 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
   static const String _celebratedKeyPrefix = 'score.celebrated.';
 
+  Timer? _celebrationTimer;
+
+  /// Celebrates once the won state has held for
+  /// [TodayScreen.celebrationSettle], with no
+  /// task change in flight. The "celebrated" flag is saved only then, so a
+  /// win that is undone at once leaves a later real win to celebrate.
+  void _scheduleCelebration(String todayYmd) {
+    _celebrationTimer?.cancel();
+    _celebrationTimer = Timer(TodayScreen.celebrationSettle, () {
+      if (!mounted) return;
+      final day = ref.read(todayControllerProvider(todayYmd));
+      if (day.updatingTaskIds.isNotEmpty) {
+        _scheduleCelebration(todayYmd);
+        return;
+      }
+      final summary = ref.read(scoreSummaryProvider(todayYmd));
+      if (summary.tally.todayState != DayState.won) return;
+      unawaited(_celebrateOnce(todayYmd, summary));
+    });
+  }
+
   /// Shows the day-won celebration, once for each date on this device.
   Future<void> _celebrateOnce(String ymd, ScoreSummary summary) async {
     final prefs = ref.read(sharedPreferencesProvider);
@@ -146,6 +222,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   @override
   void initState() {
     super.initState();
+    _scheduleDayChangeCheck();
+    _lifecycle = AppLifecycleListener(onResume: checkDayChange);
     final raw = widget.initialYmd;
     if (raw != null && raw.trim().isNotEmpty) {
       final parsed = DateTime.tryParse(raw.trim());
@@ -173,7 +251,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         case ReflectionSave(:final text):
           ref.read(todayControllerProvider(ymd).notifier).setReflection(text);
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            _messenger(context).showSnackBar(
               const SnackBar(content: Text('Reflection saved')),
             );
           }
@@ -184,6 +262,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   @override
   void dispose() {
     _quickAddController.dispose();
+    _dayChangeTimer?.cancel();
+    _lifecycle?.dispose();
+    _quickAddStatusTimer?.cancel();
+    _celebrationTimer?.cancel();
     _quickAddFocus.dispose();
     _reflectionController.dispose();
     _reflectionFocus.dispose();
@@ -300,7 +382,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       final ok = await _ensureSpeechReady();
       if (!ok) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messenger(context).showSnackBar(
           SnackBar(
             content: Text(_assistantSpeechError ?? _kSpeechUnavailableMessage),
           ),
@@ -314,7 +396,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         setState(() {
           _assistantSpeechError = _kSpeechPermissionMessage;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messenger(context).showSnackBar(
           SnackBar(content: Text(_assistantSpeechError!)),
         );
         return;
@@ -406,7 +488,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           _assistantSpeechError =
               kIsWeb ? _kSpeechUnavailableMessage : _kSpeechRetryMessage;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messenger(context).showSnackBar(
           SnackBar(content: Text(_assistantSpeechError!)),
         );
         return;
@@ -435,7 +517,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         _assistantSoundLevel01 = 0.0;
         _assistantSpeechError = _kSpeechUnavailableMessage;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      _messenger(context).showSnackBar(
         SnackBar(
           content: Text(_assistantSpeechError!),
           duration: const Duration(seconds: 4),
@@ -460,7 +542,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final now = _dateOnly(DateTime.now());
+    final now = _dateOnly(TodayScreen.clock());
     final ymd = DateFormat('yyyy-MM-dd').format(_date);
     final dateLabel = todayHeaderLabel(_date, now);
     final isToday = _isSameDay(_date, now);
@@ -470,10 +552,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     // Only a change from "open" counts. Thus a first load of a won day
     // shows nothing. A done task in the Focus tab also counts.
     ref.listen<ScoreSummary>(scoreSummaryProvider(todayYmd), (prev, next) {
+      if (next.tally.todayState != DayState.won) {
+        // Undone before it settled: no celebration.
+        _celebrationTimer?.cancel();
+        return;
+      }
       if (prev == null) return;
       if (prev.tally.todayState != DayState.open) return;
-      if (next.tally.todayState != DayState.won) return;
-      unawaited(_celebrateOnce(todayYmd, next));
+      _scheduleCelebration(todayYmd);
     });
 
     // Listen for realtime task changes from other devices.
@@ -524,7 +610,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       _reflectionController.text = today.reflection;
       _expandedTaskIds.clear();
       _rolloverCheckForYmd = null;
-      _rolloverYesterdayIncompleteFuture = null;
+      _comebackFuture = null;
       _rolloverInFlight = false;
     }
 
@@ -558,8 +644,73 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         isToday && mustWins.isEmpty && niceTodos.isEmpty && !_rolloverInFlight;
     if (shouldOfferRollover && _rolloverCheckForYmd != ymd) {
       _rolloverCheckForYmd = ymd;
-      _rolloverYesterdayIncompleteFuture =
-          controller.getYesterdayIncompleteTasks();
+      _comebackFuture = controller.findComebackDay();
+    }
+
+    /// The comeback card: the open tasks of the last active day.
+    ///
+    /// After 2+ days away ([ComebackDay.isReturning]) it shows at the top,
+    /// above the score card, as a welcome back. Else it shows in Must-Wins.
+    Widget buildComebackCard({required bool returning}) {
+      if (!(isToday && mustWins.isEmpty && niceTodos.isEmpty)) {
+        return const SizedBox.shrink();
+      }
+      return FutureBuilder<ComebackDay?>(
+        future: _comebackFuture,
+        builder: (context, snap) {
+          final day = snap.data;
+          if (snap.connectionState != ConnectionState.done ||
+              day == null ||
+              day.openTasks.isEmpty ||
+              day.isReturning != returning) {
+            return const SizedBox.shrink();
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (returning) Gap.h8,
+              RolloverCard(
+                day: day,
+                today: now,
+                loading: _rolloverInFlight,
+                onPressed: _rolloverInFlight
+                    ? null
+                    : () async {
+                        setState(() => _rolloverInFlight = true);
+                        try {
+                          final moved =
+                              await controller.rolloverTasksFrom(day.ymd);
+                          if (!context.mounted) return;
+                          _messenger(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                moved == 0
+                                    ? 'No tasks to bring over'
+                                    : 'Brought over $moved task${moved == 1 ? '' : 's'}',
+                              ),
+                            ),
+                          );
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          _messenger(context).showSnackBar(
+                            SnackBar(content: Text(friendlyError(e))),
+                          );
+                        } finally {
+                          if (mounted) {
+                            setState(() {
+                              _rolloverInFlight = false;
+                              _rolloverCheckForYmd = null;
+                              _comebackFuture = null;
+                            });
+                          }
+                        }
+                      },
+              ),
+              if (!returning) Gap.h12,
+            ],
+          );
+        },
+      );
     }
 
     Widget buildHeader(
@@ -630,6 +781,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       // Date label (tappable to open picker)
                       Expanded(
                         child: Semantics(
+                          // Its own node. Without it, the button merges into
+                          // the section node and takes in the streak card and
+                          // the week strip below it.
+                          container: true,
                           button: true,
                           label: 'Change date',
                           value: dateLabel,
@@ -656,15 +811,16 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                           minimumSize: const Size(44, 44),
                         ),
                       ),
-                      // Go to today (only shown when not viewing today)
+                      // Go to today (only shown when not viewing today).
+                      // A word, not a second calendar icon: the app bar
+                      // already has "Pick date" with one.
                       if (!isToday)
-                        IconButton(
+                        TextButton(
                           onPressed: () => setState(() => _date = now),
-                          icon: const Icon(Icons.today),
-                          tooltip: 'Go to today',
-                          style: IconButton.styleFrom(
+                          style: TextButton.styleFrom(
                             minimumSize: const Size(44, 44),
                           ),
+                          child: const Text('Go to today'),
                         ),
                       // Drag handle when editing
                       if (editing) ...[
@@ -675,6 +831,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   ),
                 ),
                 if (isToday) ...[
+                  // After days away, the welcome back comes before any L.
+                  buildComebackCard(returning: true),
                   Gap.h8,
                   ScoreCard(todayYmd: todayYmd),
                 ],
@@ -800,7 +958,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     onStartSessionMinutes: hasActiveSession ||
                             activeSessionAsync.isLoading
                         ? null
-                        : (minutes) => _startFocusSession(context, minutes),
+                        : (minutes) => _startFocusSession(
+                              context,
+                              minutes,
+                              taskTitle: focusTask?.title,
+                            ),
                     onImStuck: focusTask == null
                         ? null
                         : () {
@@ -872,7 +1034,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                 focusNode: _quickAddFocus,
                                 textInputAction: TextInputAction.done,
                                 onSubmitted: (_) => _submitQuickAdd(controller),
-                                enabled: !_quickAddInFlight,
+                                // Keep the field and the keyboard after an
+                                // add, so the next task can be typed at once.
+                                // (Disabling it in flight dropped the focus,
+                                // and the next typed task was lost.)
+                                onEditingComplete: () {},
                                 decoration: const InputDecoration(
                                   labelText: 'What’s the task?',
                                   hintText: 'e.g. Send the invoice',
@@ -884,26 +1050,34 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                             // not cover it.
                             Padding(
                               padding: const EdgeInsets.all(AppSpace.s4),
-                              child: _quickAddInFlight
-                                  ? const Padding(
-                                      padding: EdgeInsets.all(AppSpace.s12),
-                                      child: SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      ),
-                                    )
-                                  : IconButton.filled(
-                                      tooltip: 'Add task',
-                                      onPressed: () =>
-                                          _submitQuickAdd(controller),
-                                      icon: const Icon(Icons.arrow_upward),
-                                    ),
+                              // Always ready: a task typed while another
+                              // saves is its own add.
+                              child: IconButton.filled(
+                                tooltip: 'Add task',
+                                onPressed: () => _submitQuickAdd(controller),
+                                icon: const Icon(Icons.arrow_upward),
+                              ),
                             ),
                           ],
                         ),
+                        if (_quickAddStatus != null) ...[
+                          Gap.h4,
+                          Row(
+                            key: const Key('quick_add_status'),
+                            children: [
+                              Icon(
+                                Icons.check,
+                                size: 16,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                              Gap.w4,
+                              Text(
+                                _quickAddStatus!,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ],
                         Gap.h12,
                         Wrap(
                           spacing: AppSpace.s8,
@@ -923,9 +1097,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                 ),
                               ],
                               selected: {_quickAddType},
-                              onSelectionChanged: _quickAddInFlight
-                                  ? null
-                                  : (s) {
+                              onSelectionChanged: (s) {
                                       Haptics.selection();
                                       setState(() => _quickAddType = s.first);
                                     },
@@ -966,78 +1138,22 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   index: index,
                   trailing: Text(
                     '${mustWins.where((t) => t.completed).length}/${mustWins.length}',
+                    semanticsLabel:
+                        '${mustWins.where((t) => t.completed).length} of '
+                        '${mustWins.length} done',
                   ),
                 ),
                 if (mustWins.isEmpty)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (isToday && mustWins.isEmpty && niceTodos.isEmpty)
-                        FutureBuilder<List<TodayTask>>(
-                          future: _rolloverYesterdayIncompleteFuture,
-                          builder: (context, snap) {
-                            final tasks = snap.data ?? const [];
-                            if (snap.connectionState != ConnectionState.done) {
-                              return const SizedBox.shrink();
-                            }
-                            if (tasks.isEmpty) return const SizedBox.shrink();
-
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _RolloverYesterdayCard(
-                                  count: tasks.length,
-                                  loading: _rolloverInFlight,
-                                  onPressed: _rolloverInFlight
-                                      ? null
-                                      : () async {
-                                          setState(
-                                            () => _rolloverInFlight = true,
-                                          );
-                                          try {
-                                            final moved = await controller
-                                                .rolloverYesterdayTasks();
-                                            if (!context.mounted) return;
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  moved == 0
-                                                      ? 'No tasks to roll over'
-                                                      : 'Rolled over $moved task${moved == 1 ? '' : 's'}',
-                                                ),
-                                              ),
-                                            );
-                                          } catch (e) {
-                                            if (!context.mounted) return;
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              SnackBar(
-                                                content: Text(friendlyError(e)),
-                                              ),
-                                            );
-                                          } finally {
-                                            if (mounted) {
-                                              setState(() {
-                                                _rolloverInFlight = false;
-                                                _rolloverCheckForYmd = null;
-                                                _rolloverYesterdayIncompleteFuture =
-                                                    null;
-                                              });
-                                            }
-                                          }
-                                        },
-                                ),
-                                Gap.h12,
-                              ],
-                            );
-                          },
-                        ),
+                      buildComebackCard(returning: false),
                       EmptyStateCard(
                         icon: Icons.flag_outlined,
                         title: 'Pick 1–3 Must-Wins',
-                        description:
-                            'Must-Wins are the few things that make now a win. Keep it small.',
+                        description: isToday
+                            ? 'Must-Wins are the few things that make today a win. Keep it small.'
+                            : 'Must-Wins are the few things that make a day a win. Keep it small.',
                         ctaLabel: 'Add a Must-Win',
                         onCtaPressed: () {
                           setState(() => _quickAddType = TodayTaskType.mustWin);
@@ -1131,6 +1247,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   index: index,
                   trailing: Text(
                     '${niceTodos.where((t) => t.completed).length}/${niceTodos.length}',
+                    semanticsLabel:
+                        '${niceTodos.where((t) => t.completed).length} of '
+                        '${niceTodos.length} done',
                   ),
                 ),
                 if (niceTodos.isEmpty)
@@ -1271,7 +1390,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         if (next != _fabVisible) setState(() => _fabVisible = next);
         return false;
       },
-      child: AppScaffold(
+      child: ScaffoldMessenger(
+        key: _messengerKey,
+        child: AppScaffold(
         // The day number of the year is the frame of the app: each day is one
         // of 365 to win.
         title: 'Day ${YearGrid.dayOfYear(_date)} of '
@@ -1339,17 +1460,28 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   ConversationBorder(
                     active: _assistantListening,
                     level: _assistantSoundLevel01,
-                    // A long press shows example commands. The tooltip uses
-                    // the manual mode, so that it does not take the long
-                    // press. It still gives the label to screen readers.
-                    child: Tooltip(
-                      message: _assistantListening
-                          ? 'Listening. Tap to finish.'
-                          : 'Voice command. Long-press for examples.',
-                      triggerMode: TooltipTriggerMode.manual,
+                    // One labelled button for screen readers and keyboard
+                    // users (tap: listen, long-press: examples). The
+                    // wrapper widgets used to add their own focus stops.
+                    child: Semantics(
+                      container: true,
+                      button: true,
+                      label: _assistantListening
+                          ? 'Stop listening'
+                          : 'Voice command',
+                      hint: _assistantListening
+                          ? null
+                          : 'Long-press for examples',
+                      onTap: () => _startAssistantListeningAndAutoRun(
+                        assistantClient: assistantClient,
+                        baseDate: _date,
+                      ),
+                      onLongPress: () => showVoiceCommandHelp(context),
+                      excludeSemantics: true,
                       child: GestureDetector(
                         onLongPress: () => showVoiceCommandHelp(context),
                         child: FloatingActionButton(
+                          heroTag: null,
                           onPressed: () => _startAssistantListeningAndAutoRun(
                             assistantClient: assistantClient,
                             baseDate: _date,
@@ -1400,6 +1532,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 for (var i = 0; i < dashboardOrder.length; i++)
                   buildSection(dashboardOrder[i], editing: false, index: i),
               ],
+        ),
       ),
     );
   }
@@ -1416,7 +1549,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     if (transcript.isEmpty) {
       if (!mounted) return;
       setState(() => _assistantThinking = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      _messenger(context).showSnackBar(
         _assistantHintSnackBar('No words heard. Tap the mic and try again.'),
       );
       return;
@@ -1463,7 +1596,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       // the user knows what happened.
       if (translation.commands.isEmpty) {
         final say = translation.say.trim();
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messenger(context).showSnackBar(
           _assistantHintSnackBar(
             '“$transcript”: ${say.isEmpty ? 'No command found.' : say}',
           ),
@@ -1534,7 +1667,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         if (dateNote.isNotEmpty) dateNote,
       ];
       if (parts.isNotEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messenger(context).showSnackBar(
           SnackBar(content: Text(parts.join(' '))),
         );
       }
@@ -1580,47 +1713,89 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   }
 
   Future<void> _submitQuickAdd(TodayController controller) async {
-    // Guard against double-submission (e.g. user presses Enter + taps Add button,
-    // or double-taps the button before the first addTask completes).
-    if (_quickAddInFlight) return;
-
+    // No in-flight guard: the field clears before the save starts, so a
+    // second Enter or tap finds it empty and does nothing. A new task typed
+    // meanwhile is its own add, not dropped.
     final title = _quickAddController.text;
     if (title.trim().isEmpty) return;
+    final type = _quickAddType;
 
-    setState(() => _quickAddInFlight = true);
+    // Clear at once and keep the focus: the user can type the next task
+    // while this one saves.
+    _quickAddController.clear();
+    _quickAddFocus.requestFocus();
     try {
-      final ok = await controller.addTask(title: title, type: _quickAddType);
-      if (!ok) return;
-      _quickAddController.clear();
+      final ok = await controller.addTask(title: title, type: type);
+      if (!ok) {
+        // Give the text back, unless the user typed something new.
+        if (_quickAddController.text.isEmpty) _quickAddController.text = title;
+        return;
+      }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _quickAddType == TodayTaskType.mustWin
-                ? 'Added to Must-Wins'
-                : 'Added to Nice-to-Do',
-          ),
+      final message = type == TodayTaskType.mustWin
+          ? 'Added to Must-Wins'
+          : 'Added to Nice-to-Do';
+      _quickAddStatusTimer?.cancel();
+      setState(() => _quickAddStatus = message);
+      _quickAddStatusTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => _quickAddStatus = null);
+      });
+      unawaited(
+        SemanticsService.sendAnnouncement(
+          View.of(context),
+          message,
+          Directionality.of(context),
         ),
       );
     } catch (e) {
+      if (_quickAddController.text.isEmpty) _quickAddController.text = title;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      _messenger(context).showSnackBar(
         SnackBar(content: Text(friendlyError(e))),
       );
     } finally {
-      if (mounted) {
-        setState(() => _quickAddInFlight = false);
-      }
+      if (mounted && !_quickAddFocus.hasFocus) _quickAddFocus.requestFocus();
     }
   }
 
   /// Starts the app-blocking focus session (the same one as the Focus tab)
   /// for [minutes], with the first block list and its default friction.
-  Future<void> _startFocusSession(BuildContext context, int minutes) async {
+  Future<void> _startFocusSession(
+    BuildContext context,
+    int minutes, {
+    String? taskTitle,
+  }) async {
     if (_sessionStartInFlight) return;
     _sessionStartInFlight = true;
     try {
-      final messenger = ScaffoldMessenger.of(context);
+      final messenger = _messenger(context);
+      // The shell's messenger: its snackbars stay visible on the Focus tab.
+      final rootMessenger = ScaffoldMessenger.of(context);
+
+      // With no app blocking here (web, desktop), the minutes start the
+      // Pomodoro timer on the Focus tab, for the same task.
+      final perms = await ref
+          .read(restrictionPermissionsProvider.future)
+          .then<RestrictionPermissions?>((p) => p, onError: (_) => null);
+      if (!context.mounted) return;
+      if (perms != null && !perms.isSupported) {
+        final started = await ref
+            .read(pomodoroTimerControllerProvider.notifier)
+            .startFocusFor(minutes: minutes, taskTitle: taskTitle);
+        if (!context.mounted) return;
+        context.go('/focus');
+        rootMessenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              started
+                  ? 'Focus timer started ($minutes min)'
+                  : 'A focus timer is already running',
+            ),
+          ),
+        );
+        return;
+      }
+
       final List<FocusPolicy> policies;
       try {
         policies = await ref.read(focusPolicyListProvider.future);
@@ -1632,7 +1807,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       }
       if (!context.mounted) return;
       if (policies.isEmpty) {
-        messenger.showSnackBar(
+        rootMessenger.showSnackBar(
           const SnackBar(
             content: Text('Choose which apps to block on the Focus tab first.'),
           ),
@@ -1796,7 +1971,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       ),
     );
     if (saved == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      _messenger(context).showSnackBar(
         const SnackBar(content: Text('Saved')),
       );
     }
@@ -1916,21 +2091,44 @@ class _TasksCard extends StatelessWidget {
   }
 }
 
-class _RolloverYesterdayCard extends StatelessWidget {
-  const _RolloverYesterdayCard({
-    required this.count,
+/// Offers to bring the open tasks of the last active day to today.
+///
+/// After 2+ days away it reads as a welcome back, with no word about the
+/// days in between.
+@visibleForTesting
+class RolloverCard extends StatelessWidget {
+  const RolloverCard({
+    super.key,
+    required this.day,
+    required this.today,
     required this.loading,
     required this.onPressed,
   });
 
-  final int count;
+  final ComebackDay day;
+  final DateTime today;
   final bool loading;
   final VoidCallback? onPressed;
+
+  static String title(ComebackDay day) => day.isReturning
+      ? 'Welcome back. Here’s what’s still open.'
+      : 'Pick up where you left off?';
+
+  static String body(ComebackDay day, DateTime today) {
+    final count = day.openTasks.length;
+    final label = count == 1 ? '1 open task' : '$count open tasks';
+    if (!day.isReturning) return 'You have $label from yesterday.';
+    final from = DateTime.tryParse(day.ymd);
+    if (from == null) return 'You have $label from your last day.';
+    final when = day.daysAgo < 7
+        ? DateFormat.EEEE().format(from)
+        : DateFormat.MMMd().format(from);
+    return 'You have $label from $when. Bring them over, or start fresh.';
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final label = count == 1 ? '1 unfinished task' : '$count unfinished tasks';
 
     return Card(
       child: Padding(
@@ -1939,13 +2137,13 @@ class _RolloverYesterdayCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Pick up where you left off?',
+              title(day),
               style: theme.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
             Gap.h8,
             Text(
-              'You have $label from yesterday.',
+              body(day, today),
               style: theme.textTheme.bodyMedium,
             ),
             Gap.h16,
@@ -1958,7 +2156,7 @@ class _RolloverYesterdayCard extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.call_made),
-              label: Text(loading ? 'Bringing…' : 'Bring to now'),
+              label: Text(loading ? 'Bringing…' : 'Bring to today'),
             ),
           ],
         ),
@@ -2157,6 +2355,8 @@ class _TaskRow extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s8),
           leading: Checkbox(
             value: task.completed,
+            // A name per row: "Complete Send the invoice".
+            semanticLabel: 'Complete ${task.title}',
             onChanged: (_) {
               if (!task.completed) Haptics.light();
               onToggle(task.id);
@@ -2228,7 +2428,11 @@ class _TaskRow extends StatelessWidget {
               GestureDetector(
                 onLongPress: () => onEditDetails(task),
                 child: IconButton(
-                  tooltip: _hasDetails ? 'Show note' : 'Add note',
+                  // Each row's actions have their own name for screen
+                  // readers and keyboard users.
+                  tooltip: _hasDetails
+                      ? 'Show note for ${task.title}'
+                      : 'Add note to ${task.title}',
                   icon: Icon(
                     _hasDetails
                         ? Icons.sticky_note_2
@@ -2241,6 +2445,7 @@ class _TaskRow extends StatelessWidget {
                 ),
               ),
               PopupMenuButton<String>(
+                tooltip: 'More for ${task.title}',
                 onSelected: (value) async {
                   // Run a menu action. If it fails, show a friendly message
                   // instead of an unhandled error.
@@ -2411,6 +2616,9 @@ class _FocusActionLane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final task = focusTask;
     final theme = Theme.of(context);
+    final blocksApps =
+        ref.watch(restrictionPermissionsProvider).valueOrNull?.isSupported ??
+            !kIsWeb;
 
     if (task == null) {
       return Column(
@@ -2522,7 +2730,11 @@ class _FocusActionLane extends ConsumerWidget {
         // secondary actions. Equal widths keep both rows even.
         if (onStartSessionMinutes != null) ...[
           Text(
-            'Start a focus session (minutes, blocks apps)',
+            // On web and desktop the minutes start a timer: nothing is
+            // blocked there.
+            blocksApps
+                ? 'Start a focus session (minutes, blocks apps)'
+                : 'Start a focus timer (minutes)',
             style: theme.textTheme.labelLarge?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

@@ -335,8 +335,24 @@ Run `python3 tools/gen_reaction_placeholders.py` from the repo root only if you 
 
 ### 6.11 Privacy policy
 
-The contacts match reads the email addresses in the phone contacts. Update the privacy policy before release.
-The policy must say:
+`web_invite/` is published to GitHub Pages by `.github/workflows/pages.yml` on each push to `main` that changes it:
+
+- Privacy policy: https://ebeyrer.github.io/winFlutter/privacy/
+- Terms of use: https://ebeyrer.github.io/winFlutter/terms/
+- Invite page: https://ebeyrer.github.io/winFlutter/add/USERNAME (served through `404.html`, so the status is 404 but the page works)
+
+Universal Links need the `apple-app-site-association` file at the root of a domain, so they do not work under `/winFlutter/`. For them, add a custom domain in the repository's Pages settings.
+
+The policy is `web_invite/privacy/index.html`. It is served with the invite page at `https://YOUR_DOMAIN/privacy/`.
+
+The terms of use are `web_invite/terms/index.html`, at `https://YOUR_DOMAIN/terms/`. Have a lawyer review both pages before release.
+
+1. Replace `CONTACT_EMAIL` (both pages) with an address that someone reads. In the terms, also replace `OWNER_NAME` (the person or company that runs the app) and `GOVERNING_STATE`.
+2. Set `PRIVACY_POLICY_URL=https://YOUR_DOMAIN/privacy/` and `TERMS_URL=https://YOUR_DOMAIN/terms/` in `assets/env` (or `--dart-define`). A release build does not start without the privacy URL.
+3. Use the same URL in App Store Connect.
+4. When the app starts to collect new data or uses a new service, update the page and its date.
+
+The contacts match reads the email addresses in the phone contacts. The policy must say:
 - The app asks for the contacts permission only when the user starts the match.
 - The app sends normalized email addresses (trimmed, lowercase) to the server.
 - The server stores nothing from the match.

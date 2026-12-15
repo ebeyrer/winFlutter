@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,9 +11,11 @@ import '../../platform/notifications/notification_service.dart';
 import '../../ui/spacing.dart';
 import '../../utils/ymd_utils.dart';
 import '../auth/apple_sign_in.dart';
+import '../score/share_results_tile.dart';
 import '../today/controllers/today_tasks_controller.dart';
 import '../today/today_models.dart';
 import 'onboarding_store.dart';
+import '../../ui/platform_copy.dart';
 
 /// The first-run flow after a new account signs in.
 ///
@@ -30,8 +34,24 @@ class OnboardingFlow extends ConsumerStatefulWidget {
 }
 
 class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
-  final _pages = PageController();
+  late final PageController _pages;
   var _step = 0;
+
+  String? get _userId => ref.read(authStateProvider).valueOrNull?.userId;
+
+  @override
+  void initState() {
+    super.initState();
+    // Resume where the user left off (a reload used to restart at 1/4).
+    final userId = _userId;
+    if (userId != null) {
+      _step = ref
+          .read(onboardingStoreProvider)
+          .savedStep(userId)
+          .clamp(0, OnboardingFlow.stepCount - 1);
+    }
+    _pages = PageController(initialPage: _step);
+  }
 
   @override
   void dispose() {
@@ -43,6 +63,10 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
     // The next step has no text field. Close the keyboard of this step.
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _step = step);
+    final userId = _userId;
+    if (userId != null) {
+      unawaited(ref.read(onboardingStoreProvider).saveStep(userId, step));
+    }
     _pages.animateToPage(
       step,
       duration: const Duration(milliseconds: 280),
@@ -81,7 +105,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
                     padding: const EdgeInsets.fromLTRB(
                       AppSpace.s8,
                       AppSpace.s8,
-                      AppSpace.s24,
+                      AppSpace.s8,
                       0,
                     ),
                     child: Row(
@@ -126,6 +150,27 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
                                   ),
                                 ),
                               ],
+                            ),
+                          ),
+                        ),
+                        Gap.w8,
+                        // The tabs stay closed until the onboarding ends.
+                        // Let the user out at any step.
+                        // A small phone or large text has room for "Skip"
+                        // only; a screen reader still hears the full name.
+                        TextButton(
+                          key: const Key('onboarding_skip'),
+                          onPressed: () => _finish(then: '/today'),
+                          child: Semantics(
+                            label: 'Skip for now',
+                            excludeSemantics: true,
+                            child: Text(
+                              MediaQuery.sizeOf(context).width /
+                                          MediaQuery.textScalerOf(context)
+                                              .scale(1) <
+                                      340
+                                  ? 'Skip'
+                                  : 'Skip for now',
                             ),
                           ),
                         ),
@@ -500,7 +545,7 @@ class _ReminderStepState extends ConsumerState<_ReminderStep> {
             Gap.h12,
             Text(
               'Notifications are off for Win the Year. You can turn them on '
-              'in the iOS Settings app at any time.',
+              '$notificationSettingsPlace at any time.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -569,10 +614,11 @@ class _FriendsStep extends ConsumerWidget {
             style: muted,
           ),
           Gap.h16,
-          Text(
-            'If a day ends with an open Must-Win, all your friends get an '
-            'alert that you lost the day. You can turn this off in Settings.',
-            style: muted,
+          const ShareResultsTile(
+            key: Key('friends_step_share_switch'),
+            subtitle: 'Off by default. If you turn it on, friends get an '
+                'alert when a day ends with an open Must-Win. You can change '
+                'this in Settings.',
           ),
           Gap.h16,
           Text(

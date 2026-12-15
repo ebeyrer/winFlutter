@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -22,6 +24,7 @@ import '../focus/focus_providers.dart';
 import '../focus/focus_session_controller.dart';
 import '../focus/remote_focus_command_handler.dart';
 import '../social/clown_photo_store.dart';
+import '../social/crew_session_service.dart';
 
 /// The SharedPreferences keys that stay on the device after sign-out.
 ///
@@ -51,6 +54,18 @@ const List<String> deviceSettingPrefixes = ['onboarding.completed.'];
 bool isDeviceSettingKey(String key) =>
     deviceSettingKeys.contains(key) ||
     deviceSettingPrefixes.any(key.startsWith);
+
+/// Returns true if [key] is a crew outbox key: the queued crew session ends
+/// (`social.pendingEnds.<uid>`) or the queued clown photos
+/// (`social.pendingPhotos.<uid>`) of one user.
+///
+/// These keys stay after sign-out. A queued early exit must reach the
+/// server: else the server auto-completes the session (no alert, and a late
+/// report can still verify it). The keys have the user id, so the queue is
+/// sent only when the same user signs in again.
+bool isCrewOutboxKey(String key) =>
+    key.startsWith('${CrewSessionService.pendingEndsKey}.') ||
+    key.startsWith('${CrewSessionService.pendingPhotosKey}.');
 
 /// The key of the id of the last user that used this device.
 const String lastUserIdKey = 'auth.last_user_id_v1';
@@ -87,13 +102,17 @@ class LocalUserDataCleaner {
   final Future<void> Function()? _cancelFocusNotifications;
 
   /// Deletes each SharedPreferences key that is not a device setting, the
-  /// Linear API key and the clown photo folder. Then it removes the app
-  /// shields of a focus session.
+  /// Linear API key and the clown photos. Then it removes the app shields of
+  /// a focus session.
+  ///
+  /// If [keepCrewOutbox] is true, the crew outbox keys (see
+  /// [isCrewOutboxKey]) and the queued clown photos stay. Account deletion
+  /// sets it to false: the server data is gone.
   ///
   /// The memory cache of SharedPreferences changes before the first await.
   /// Thus a read after the call starts does not see the old data.
   /// A failed step does not stop the other steps.
-  Future<void> clear() async {
+  Future<void> clear({bool keepCrewOutbox = true}) async {
     final cancel = _cancelFocusNotifications;
     final Future<void>? cancelling = cancel == null
         ? null
@@ -103,9 +122,12 @@ class LocalUserDataCleaner {
               debugPrint('Local data clear: focus notifications failed: $e');
             },
           );
+    final keptPhotoIds = keepCrewOutbox ? _queuedPhotoIds() : <String>{};
     final removals = [
       for (final key in _prefs.getKeys().toList())
-        if (!isDeviceSettingKey(key)) _prefs.remove(key),
+        if (!isDeviceSettingKey(key) &&
+            !(keepCrewOutbox && isCrewOutboxKey(key)))
+          _prefs.remove(key),
     ];
     await _guard('preferences', () => Future.wait(removals));
     final release = _releaseRestrictions;
@@ -119,9 +141,37 @@ class LocalUserDataCleaner {
         key: LinearIntegrationController.apiKeyStorageKey,
       );
     });
-    await _guard('clown photos', _photoStore.deleteAll);
+    await _guard('clown photos', () => _deletePhotosExcept(keptPhotoIds));
     if (cancelling != null) {
       await _guard('focus notifications', () => cancelling);
+    }
+  }
+
+  /// The session ids in the queued photo lists of all users.
+  Set<String> _queuedPhotoIds() {
+    final ids = <String>{};
+    for (final key in _prefs.getKeys()) {
+      if (!key.startsWith('${CrewSessionService.pendingPhotosKey}.')) continue;
+      try {
+        final map = jsonDecode(_prefs.getString(key) ?? '');
+        if (map is Map<String, Object?>) ids.addAll(map.keys);
+      } catch (_) {
+        // A bad entry keeps no photo.
+      }
+    }
+    return ids;
+  }
+
+  /// Deletes the photo folder, but keeps the photos of [keep].
+  Future<void> _deletePhotosExcept(Set<String> keep) async {
+    final kept = <String, Uint8List>{};
+    for (final id in keep) {
+      final bytes = await _photoStore.pending(id);
+      if (bytes != null) kept[id] = bytes;
+    }
+    await _photoStore.deleteAll();
+    for (final e in kept.entries) {
+      await _photoStore.savePending(e.key, e.value);
     }
   }
 
@@ -142,8 +192,10 @@ class SignOutService {
     required LocalUserDataCleaner cleaner,
     required void Function() resetUserState,
     Future<void> Function()? endFocusSession,
+    Future<void> Function()? flushCrewOutbox,
     Future<void> Function()? unregisterDevice,
   })  : _signOut = signOut,
+        _flushCrewOutbox = flushCrewOutbox,
         _unregisterDevice = unregisterDevice,
         _isSignedIn = isSignedIn,
         _cleaner = cleaner,
@@ -157,6 +209,10 @@ class SignOutService {
 
   /// Ends the active focus session of the user (if there is one).
   final Future<void> Function()? _endFocusSession;
+
+  /// Sends the queued crew session ends while the user is still signed in.
+  /// What fails stays queued (see [isCrewOutboxKey]).
+  final Future<void> Function()? _flushCrewOutbox;
 
   /// Deletes the push token row of this device for the user, while the user
   /// is still signed in. Else the next user of this phone gets the pushes of
@@ -181,6 +237,12 @@ class SignOutService {
         return endFocus().timeout(const Duration(seconds: 5));
       });
     }
+    final flush = _flushCrewOutbox;
+    if (flush != null) {
+      await LocalUserDataCleaner._guard('crew outbox flush', () {
+        return flush().timeout(const Duration(seconds: 5));
+      });
+    }
     final unregister = _unregisterDevice;
     if (unregister != null) {
       await LocalUserDataCleaner._guard('device token delete', () {
@@ -200,9 +262,10 @@ class SignOutService {
   }
 
   /// Clears the local data of the user and resets the user state in memory.
-  /// It does not sign out. Account deletion uses it after its own sign-out.
-  Future<void> clearUserData() async {
-    await _cleaner.clear();
+  /// It does not sign out. Account deletion uses it after its own sign-out,
+  /// with [keepCrewOutbox] false.
+  Future<void> clearUserData({bool keepCrewOutbox = true}) async {
+    await _cleaner.clear(keepCrewOutbox: keepCrewOutbox);
     _resetUserState();
   }
 }
@@ -365,6 +428,8 @@ final signOutServiceProvider = Provider<SignOutService?>((ref) {
     cleaner: ref.watch(localUserDataCleanerProvider),
     resetUserState: () => resetUserProviders(container),
     endFocusSession: () => endActiveFocusSession(container),
+    flushCrewOutbox: () =>
+        container.read(crewSessionServiceProvider).flushPendingEnds(),
     unregisterDevice: () =>
         container.read(pushNotificationServiceProvider).unregisterDeviceToken(),
   );

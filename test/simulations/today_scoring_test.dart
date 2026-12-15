@@ -33,14 +33,11 @@ DayResult r(int back, bool won) => DayResult(
 void main() {
   setUpAll(loadAuditFonts);
 
-  test('J4.1 a day with zero Must-Wins is neither W nor L, and no friend '
-      'alert, but it resets the streak', () {
-    // WEIRD: Jo wins Mon-Fri, plans nothing on Saturday (a rest day), wins
-    // Sunday. Saturday has no result on the server (no row, no lost_day
-    // alert), so it is not a loss, yet the streak counts only Sunday.
-    // "No plan" is treated like an L for the streak, but like nothing for
-    // friends. A user who wants a long streak must invent a Must-Win for
-    // a rest day; a user who wants to avoid an L can plan nothing.
+  test('J4.1 a day with zero Must-Wins is neither W nor L, no friend '
+      'alert, and it does not reset the streak', () {
+    // Jo wins Mon-Fri, plans nothing on Saturday (a rest day), wins Sunday.
+    // Saturday has no result on the server (no row, no lost_day alert).
+    // A no-plan day is neutral: it neither extends nor breaks the streak.
     final settled = [
       for (final back in [2, 3, 4, 5, 6]) r(back, true),
       // back 1 (yesterday) had no Must-Wins: the server wrote no row.
@@ -53,7 +50,7 @@ void main() {
       settled: settled,
       yesterday: noPlanYesterday,
     );
-    expect(streak, 1);
+    expect(streak, 6);
   });
 
   test('J4.2 a missed day: the streak goes to 0 and today restarts it', () {

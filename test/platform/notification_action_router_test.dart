@@ -86,6 +86,24 @@ void main() {
     expect(await r.handle(a('EXIT_STAY', req: 'old')), isTrue);
   });
 
+  test('a closed exit request drops the action and tells the user', () async {
+    final closed = <String>[];
+    final r = NotificationActionRouter(
+      () => _ClosedRepository(),
+      onRequestClosed: closed.add,
+    );
+    expect(await r.handle(a('EXIT_RELEASE', req: 'r9')), isTrue);
+    expect(closed, ['r9']);
+
+    // Another server rejection gives no notice.
+    final other = NotificationActionRouter(
+      () => _RejectingRepository(),
+      onRequestClosed: closed.add,
+    );
+    expect(await other.handle(a('EXIT_STAY', req: 'old')), isTrue);
+    expect(closed, ['r9']);
+  });
+
   test('handleAll returns the uids that are done', () async {
     repo.offline = false;
     final done = await router.handleAll([
@@ -163,5 +181,15 @@ class _RejectingRepository extends FakeSocialRepository {
     ExitResponseKind response,
   ) {
     throw const PostgrestException(message: 'request_not_open', code: 'P0001');
+  }
+}
+
+class _ClosedRepository extends FakeSocialRepository {
+  @override
+  Future<ExitRequest> respondExitRequest(
+    String requestId,
+    ExitResponseKind response,
+  ) {
+    throw const PostgrestException(message: 'request_closed', code: '22023');
   }
 }

@@ -85,16 +85,25 @@ void main() {
     // The lens replaces the camera plugin.
     expect(find.byKey(const ValueKey('lens-view')), findsOneWidget);
     expect(cameraCalls, 0);
-    expect(find.text('Move your face into the frame'), findsOneWidget);
-    final takeButton = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Take photo and end'),
-    );
-    expect(takeButton.onPressed, isNotNull);
+    // No face yet: guidance, and the photo cannot be taken.
+    expect(find.text(ClownCamGateSheet.noFaceText), findsOneWidget);
+    FilledButton takeButton() => tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Take photo and end'),
+        );
+    expect(takeButton().onPressed, isNull);
 
     // The native lens tells the sheet about the face.
     lens.faceFound.value = true;
     await tester.pump();
     expect(find.text('Face found'), findsOneWidget);
+    expect(takeButton().onPressed, isNotNull);
+
+    // The face leaves the frame: the button waits again.
+    lens.faceFound.value = false;
+    await tester.pump();
+    expect(takeButton().onPressed, isNull);
+    lens.faceFound.value = true;
+    await tester.pump();
 
     // A lens error shows the error state.
     lens.onError!('Camera access was denied.');

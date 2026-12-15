@@ -41,8 +41,19 @@ class OnboardingStore {
   bool isCompleted(String userId) =>
       _prefs.getBool('$_completedPrefix$userId') ?? false;
 
-  Future<void> markCompleted(String userId) =>
-      _prefs.setBool('$_completedPrefix$userId', true);
+  Future<void> markCompleted(String userId) async {
+    await _prefs.setBool('$_completedPrefix$userId', true);
+    await _prefs.remove('$_stepPrefix$userId');
+  }
+
+  static const _stepPrefix = 'onboarding.step.';
+
+  /// The step the user last reached, so a reload resumes there instead of
+  /// at step 1.
+  int savedStep(String userId) => _prefs.getInt('$_stepPrefix$userId') ?? 0;
+
+  Future<void> saveStep(String userId, int step) =>
+      _prefs.setInt('$_stepPrefix$userId', step);
 
   /// Returns true if the user must see the onboarding.
   bool needsOnboarding({required String userId, DateTime? accountCreatedAt}) {

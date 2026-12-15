@@ -10,9 +10,11 @@ import '../../data/tasks/task_details_models.dart';
 import '../../data/tasks/task_details_providers.dart';
 import '../../data/linear/linear_issue_repository.dart';
 import '../../data/linear/linear_models.dart';
+import '../today/controllers/today_tasks_controller.dart';
 import '../today/today_controller.dart';
 import '../today/today_models.dart';
 import '../../ui/app_scaffold.dart';
+import '../../ui/components/empty_state_card.dart';
 import '../../ui/components/reachability_fab_cluster.dart';
 import '../../ui/components/linear_issue_header.dart';
 import '../../ui/components/linear_description_block.dart';
@@ -424,6 +426,17 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
 
     final title = task?.title ?? _titleController.text;
     final linearRef = LinearIssueRef.tryParseFromText(_notesController.text);
+
+    // A link to a task that does not exist (deleted, or a bad id) must not
+    // show an editable ghost task whose save fails.
+    final tasksLoading =
+        ymd.isNotEmpty && ref.watch(todayTasksControllerProvider(ymd)).isLoading;
+    final notFound = !_loading &&
+        _loadError == null &&
+        !tasksLoading &&
+        task == null &&
+        _titleController.text.trim().isEmpty;
+    if (notFound) return const _TaskNotFound();
 
     return AppScaffold(
       title: 'Task Details',
@@ -1032,4 +1045,34 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
 
 extension<T> on List<T> {
   T? get firstOrNull => isEmpty ? null : first;
+}
+
+/// Shown for a link to a task that does not exist.
+class _TaskNotFound extends StatelessWidget {
+  const _TaskNotFound();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      title: 'Task not found',
+      children: [
+        EmptyStateCard(
+          icon: Icons.search_off,
+          title: 'This task isn’t here',
+          description:
+              'It may have been deleted, or the link is old. Your other tasks '
+              'are safe.',
+          ctaLabel: 'Back to Today',
+          onCtaPressed: () {
+            final router = GoRouter.of(context);
+            if (router.canPop()) {
+              router.pop();
+            } else {
+              router.go('/today');
+            }
+          },
+        ),
+      ],
+    );
+  }
 }

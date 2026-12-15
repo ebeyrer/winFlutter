@@ -102,10 +102,13 @@
 
   var USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 
-  // Read the username from the path /add/<username>. Return null if it is not valid.
+  // Read the username from the path .../add/<username>. Return null if it is
+  // not valid. The path may have a prefix, such as /winFlutter/ on GitHub Pages.
   function readUsername(pathname) {
     var parts = pathname.split("/").filter(function (p) { return p !== ""; });
-    if (parts.length !== 2 || parts[0].toLowerCase() !== "add") return null;
+    if (parts.length < 2) return null;
+    parts = parts.slice(-2);
+    if (parts[0].toLowerCase() !== "add") return null;
     var name;
     try { name = decodeURIComponent(parts[1]).toLowerCase(); } catch (e) { return null; }
     return USERNAME_PATTERN.test(name) ? name : null;

@@ -31,6 +31,7 @@ class FocusSession {
     required this.emergencyUnlocksUsed,
     this.pauseCount = 0,
     this.pausedAt,
+    this.pausedSeconds = 0,
   });
 
   /// The longest time of one call pause (crew v2 R16).
@@ -66,6 +67,11 @@ class FocusSession {
   /// by the pause time (at most [maxPause]).
   final DateTime? pausedAt;
 
+  /// The call pause time of the pauses that ended (seconds, each at most
+  /// [maxPause]). The crew end report sends it: the server credits at most
+  /// this much pause (see [totalPausedSecondsAt]).
+  final int pausedSeconds;
+
   bool get isActive => status == FocusSessionStatus.active;
 
   bool get isPaused => pausedAt != null;
@@ -81,6 +87,11 @@ class FocusSession {
     return d > maxPause ? maxPause : d;
   }
 
+  /// The call pause time of the session at [now]: the ended pauses plus the
+  /// pause that runs now.
+  int totalPausedSecondsAt(DateTime now) =>
+      pausedSeconds + pauseElapsed(now).inSeconds;
+
   /// The planned end at [now], with the pause that runs now.
   DateTime effectivePlannedEndAt(DateTime now) =>
       plannedEndAt.add(pauseElapsed(now));
@@ -91,6 +102,7 @@ class FocusSession {
     int? pauseCount,
     DateTime? pausedAt,
     bool clearPausedAt = false,
+    int? pausedSeconds,
   }) =>
       FocusSession(
         id: id,
@@ -104,6 +116,7 @@ class FocusSession {
         emergencyUnlocksUsed: emergencyUnlocksUsed ?? this.emergencyUnlocksUsed,
         pauseCount: pauseCount ?? this.pauseCount,
         pausedAt: clearPausedAt ? null : (pausedAt ?? this.pausedAt),
+        pausedSeconds: pausedSeconds ?? this.pausedSeconds,
       );
 
   Map<String, Object?> toJson() => {
@@ -118,6 +131,7 @@ class FocusSession {
         'emergencyUnlocksUsed': emergencyUnlocksUsed,
         if (pauseCount > 0) 'pauseCount': pauseCount,
         if (pausedAt != null) 'pausedAt': pausedAt!.toIso8601String(),
+        if (pausedSeconds > 0) 'pausedSeconds': pausedSeconds,
       };
 
   static FocusSession fromJson(Map<String, Object?> json) => FocusSession(
@@ -141,6 +155,7 @@ class FocusSession {
             (json['emergencyUnlocksUsed'] as num?)?.toInt() ?? 0,
         pauseCount: (json['pauseCount'] as num?)?.toInt() ?? 0,
         pausedAt: _dt(json['pausedAt'] as String?),
+        pausedSeconds: (json['pausedSeconds'] as num?)?.toInt() ?? 0,
       );
 
   static DateTime? _dt(String? raw) =>

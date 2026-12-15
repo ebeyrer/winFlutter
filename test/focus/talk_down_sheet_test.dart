@@ -215,6 +215,10 @@ void main() {
       'This request is already over.',
     );
     expect(
+      crewExitErrorMessage(err('rate_limited', 'PT429')),
+      'You just asked your crew. Try again in 2 minutes.',
+    );
+    expect(
       crewExitErrorMessage(err('session_not_running', '22023')),
       'This focus session is already over.',
     );

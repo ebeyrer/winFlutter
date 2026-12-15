@@ -55,6 +55,14 @@ class FakeSocialRepository implements SocialRepository {
   List<CrewActivity> activityList = [];
   List<StakePledge> pledgeList = [];
   SocialBadgeCounts badges = SocialBadgeCounts.zero;
+  List<CrewInvite> inviteList = [];
+  final Map<String, CrewRsvps> rsvpsBySession = {};
+  final Map<String, FriendSettings> friendSettingsById = {};
+  Set<String> refereeOptOutIds = {};
+  bool friendStruggles = false;
+
+  /// The answer that [answerCrewInvite] returns. Null: built from the call.
+  CrewInviteAnswer? nextAnswer;
   int _exitSeq = 0;
 
   /// Lets a test answer for a crew member.
@@ -176,8 +184,26 @@ class FakeSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<void> report(String userId, String reason) async {
-    _enter('report:$userId:$reason');
+  Future<void> report(
+    String userId,
+    String reason, {
+    String? alertId,
+    String? photoPath,
+  }) async {
+    _enter(
+      alertId == null
+          ? 'report:$userId:$reason'
+          : 'report:$userId:$reason:$alertId:${photoPath ?? ''}',
+    );
+  }
+
+  /// Texts that [isContentAllowed] rejects (lowercase substrings).
+  final Set<String> blockedContent = {};
+
+  @override
+  Future<bool> isContentAllowed(String text) async {
+    final t = text.toLowerCase();
+    return !blockedContent.any(t.contains);
   }
 
   @override
@@ -203,6 +229,9 @@ class FakeSocialRepository implements SocialRepository {
     lastStartPlannedEndAt = plannedEndAt;
   }
 
+  /// The pausedSeconds of the last endCrewSession call.
+  int? lastPausedSeconds;
+
   @override
   Future<void> heartbeat(String sessionId) async {
     _enter('heartbeat:$sessionId');
@@ -214,7 +243,9 @@ class FakeSocialRepository implements SocialRepository {
     required bool completed,
     DateTime? endedAt,
     CrewEndReason? reason,
+    int? pausedSeconds,
   }) async {
+    lastPausedSeconds = pausedSeconds;
     final tag = switch (reason) {
       null => completed ? 'completed' : 'early',
       CrewEndReason.completed => 'completed',
@@ -291,7 +322,8 @@ class FakeSocialRepository implements SocialRepository {
     this.timezone = timezone;
   }
 
-  bool share = true;
+  // The server default: sharing is opt-in.
+  bool share = false;
 
   @override
   Future<bool> shareDayResults() async {
@@ -454,6 +486,89 @@ class FakeSocialRepository implements SocialRepository {
     badges = SocialBadgeCounts(
       incomingRequests: badges.incomingRequests,
       openExitRequests: badges.openExitRequests,
+      crewInvites: badges.crewInvites,
     );
+  }
+
+  @override
+  Future<List<CrewInvite>> crewInvites() async {
+    _enter(null);
+    return List.of(inviteList);
+  }
+
+  @override
+  Future<CrewInviteAnswer> answerCrewInvite(
+    String sessionId, {
+    required bool accept,
+    bool? referee,
+  }) async {
+    _enter('answerInvite:$sessionId:$accept:$referee');
+    inviteList = [
+      for (final i in inviteList)
+        if (i.sessionId != sessionId) i,
+    ];
+    return nextAnswer ??
+        CrewInviteAnswer(
+          status: accept ? CrewRsvp.inCrew : CrewRsvp.declined,
+          isReferee: referee != null,
+          stakeState: referee == null
+              ? CrewStakeState.none
+              : (accept && referee
+                  ? CrewStakeState.live
+                  : CrewStakeState.declined),
+        );
+  }
+
+  @override
+  Future<void> leaveCrew(String sessionId) async {
+    _enter('leaveCrew:$sessionId');
+    activityList = [
+      for (final a in activityList)
+        if (a.sessionId != sessionId) a,
+    ];
+  }
+
+  @override
+  Future<CrewRsvps?> crewRsvps(String sessionId) async {
+    _enter(null);
+    return rsvpsBySession[sessionId];
+  }
+
+  @override
+  Future<Map<String, FriendSettings>> friendSettings() async {
+    _enter(null);
+    return Map.of(friendSettingsById);
+  }
+
+  @override
+  Future<void> setFriendSettings(
+    String friendId,
+    FriendSettings settings,
+  ) async {
+    _enter('friendSettings:$friendId:${settings.muted}:'
+        '${settings.quitOnly}:${settings.neverReferee}');
+    if (settings == FriendSettings.none) {
+      friendSettingsById.remove(friendId);
+    } else {
+      friendSettingsById[friendId] = settings;
+    }
+  }
+
+  @override
+  Future<Set<String>> refereeOptOuts() async {
+    _enter(null);
+    return Set.of(refereeOptOutIds);
+  }
+
+  @override
+  Future<bool> notifyFriendStruggles() async {
+    _enter(null);
+    return friendStruggles;
+  }
+
+  @override
+  Future<void> setNotifyFriendStruggles(bool value) async {
+    _enter('friendStruggles:$value');
+    friendStruggles = value;
   }
 }

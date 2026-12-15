@@ -103,29 +103,42 @@ class ScoreCardView extends StatelessWidget {
                   ),
                 ),
                 Gap.w12,
-                Semantics(
-                  container: true,
-                  label: streak == 1 ? '1 day streak' : '$streak day streak',
-                  excludeSemantics: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '$streak',
-                        style: theme.textTheme.displaySmall?.copyWith(
-                          height: 1,
-                        ),
+                if (streak == 0)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: Text(
+                      kNoStreakText,
+                      key: const Key('score_card_no_streak'),
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
                       ),
-                      Gap.h4,
-                      Text(
-                        'day streak',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: cs.onSurfaceVariant,
+                    ),
+                  )
+                else
+                  Semantics(
+                    container: true,
+                    label: streak == 1 ? '1 day streak' : '$streak day streak',
+                    excludeSemantics: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '$streak',
+                          style: theme.textTheme.displaySmall?.copyWith(
+                            height: 1,
+                          ),
                         ),
-                      ),
-                    ],
+                        Gap.h4,
+                        Text(
+                          'day streak',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
             Gap.h16,

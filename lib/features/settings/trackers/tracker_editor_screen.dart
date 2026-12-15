@@ -405,9 +405,11 @@ class _ItemEditor extends StatelessWidget {
                   width: 104,
                   child: TextField(
                     controller: emojiController,
+                    // Both fields are needed to save. Say so up front.
                     decoration: const InputDecoration(
                       labelText: 'Symbol',
                       hintText: 'A',
+                      helperText: 'Required',
                     ),
                     textInputAction: TextInputAction.next,
                     inputFormatters: [
@@ -423,6 +425,7 @@ class _ItemEditor extends StatelessWidget {
                     decoration: const InputDecoration(
                       labelText: 'Description',
                       hintText: 'Cup (8oz)',
+                      helperText: 'Required',
                     ),
                     textInputAction: TextInputAction.next,
                   ),

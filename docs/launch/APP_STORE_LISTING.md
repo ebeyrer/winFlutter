@@ -111,8 +111,12 @@ This list matches `ios/Runner/PrivacyInfo.xcprivacy`. The app does no tracking. 
 | User Content | Photos or Videos | The clown photo that goes to the crew |
 | User Content | Other User Content | Tasks, habits, reflections and notes. Also the text of assistant commands, which goes to OpenAI only after the user allows it. |
 | Contacts | Contacts | Friend search. The server does not keep the emails, but the manifest declares them, so declare them here too. |
+| Identifiers | Device ID | The push notification token in `user_devices`. |
+| User Content | Customer Support | Bug reports, feedback and content reports (`user_feedback`), with the app version, platform and locale. |
 
-Not collected: location, health, financial data, browsing history, diagnostics, usage data. Speech recognition runs through Apple, not through our server.
+"Other User Content" also covers the stake amount, charity and exit request reasons. The IP address is used only for the assistant's rate limit, is not used to find a location, and is deleted after 2 days. Linear gets data straight from the device, only with the user's own API key.
+
+Not collected: location, health, financial data, browsing history, diagnostics, usage data. Speech recognition runs through Apple (it may use Apple's servers), not through our server. Face landmarks for the clown filter are found on the device with Apple Vision and never leave it.
 
 ## 8. App Review information
 
@@ -149,7 +153,7 @@ Contact information: the name, phone and email of the person who answers App Rev
 These items block the submission. Only the owner can do them.
 
 1. **Bundle id.** `project.pbxproj` uses `com.wintheyear.app`. The round 3 notes still name `com.wintheyear.winFlutter.dev` for the extensions and the app group. Make all of them agree before the first upload. You cannot change the bundle id after the upload.
-2. **URLs.** Publish a privacy policy page and a support page. Then set `PRIVACY_POLICY_URL` and `TERMS_URL` for the release build.
+2. **URLs.** The privacy policy is `web_invite/privacy/index.html` and the terms of use are `web_invite/terms/index.html`. Fill in their placeholders and host `web_invite/` (see `docs/REMOTE_FOCUS_PUSH_SETUP.md` section 6.11). Publish a support page too. Then set `PRIVACY_POLICY_URL` and `TERMS_URL` for the release build. In App Store Connect, set the license agreement to the custom terms URL instead of Apple's standard EULA, because the app has user content (guideline 1.2).
 3. **Demo account.** Make it on the hosted Supabase project and seed it with the data in section 8.
 4. **Family Controls distribution entitlement.** Apple must approve it for the app and the two shield extensions before review.
 

@@ -210,7 +210,7 @@ class SettingsScreen extends ConsumerWidget {
               title: const Text('Friends'),
               subtitle: const Text('Add friends and answer requests'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.go('/crew'),
+              onTap: () => context.push('/social/friends'),
             ),
             const Divider(),
             ListTile(
@@ -218,7 +218,7 @@ class SettingsScreen extends ConsumerWidget {
               title: const Text('Alerts'),
               subtitle: const Text('Quits, lost days and reactions'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.go('/crew'),
+              onTap: () => context.push('/social/alerts'),
             ),
             const Divider(),
             const ShareResultsTile(),
@@ -308,6 +308,7 @@ class SettingsScreen extends ConsumerWidget {
                 '/settings/feedback?entryPoint=${Uri.encodeComponent('settings')}',
               ),
             ),
+            // Release builds always have both links (Env.missingReleaseConfig).
             if (env.privacyPolicyUrl.isNotEmpty) ...[
               const Divider(),
               ListTile(

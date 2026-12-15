@@ -30,18 +30,27 @@ export async function postApns(args: {
   pushType: "alert" | "background";
   priority: "5" | "10";
   payload: unknown;
+  /// apns-expiration (UNIX seconds). Absent: APNs picks its default.
+  expiration?: number;
+  /// apns-collapse-id (at most 64 bytes).
+  collapseId?: string;
 }): Promise<ApnsAttempt> {
+  const headers: Record<string, string> = {
+    "authorization": `bearer ${args.jwt}`,
+    "apns-topic": args.topic,
+    "apns-push-type": args.pushType,
+    "apns-priority": args.priority,
+    "content-type": "application/json",
+  };
+  if (typeof args.expiration === "number" && Number.isFinite(args.expiration)) {
+    headers["apns-expiration"] = String(Math.max(0, Math.floor(args.expiration)));
+  }
+  if (args.collapseId) headers["apns-collapse-id"] = args.collapseId;
   const res = await fetch(
     `${apnsHost(args.environment)}/3/device/${encodeURIComponent(args.token)}`,
     {
       method: "POST",
-      headers: {
-        "authorization": `bearer ${args.jwt}`,
-        "apns-topic": args.topic,
-        "apns-push-type": args.pushType,
-        "apns-priority": args.priority,
-        "content-type": "application/json",
-      },
+      headers,
       body: JSON.stringify(args.payload),
     },
   );

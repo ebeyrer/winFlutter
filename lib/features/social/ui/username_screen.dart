@@ -5,9 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/auth.dart';
+import '../../../app/errors.dart'
+    show isObjectionableContentError, objectionableContentMessage;
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import '../../../ui/components/info_banner.dart';
+import '../../../ui/components/legal_links.dart';
 import '../../../ui/spacing.dart';
 import '../../auth/apple_sign_in.dart';
 import 'notification_primer.dart';
@@ -41,8 +44,12 @@ class UsernameScreen extends ConsumerStatefulWidget {
 class _UsernameScreenState extends ConsumerState<UsernameScreen> {
   late final TextEditingController _usernameController;
   late final TextEditingController _invitedByController;
+  late final TextEditingController _displayNameController;
 
-  bool _discoverable = true;
+  /// Off for new users: finding someone by email is an opt-in.
+  /// The server column still defaults to on (owned by the crew migrations),
+  /// so the save turns it off explicitly unless the user opts in.
+  bool _discoverable = false;
   bool _saving = false;
   String? _error;
 
@@ -51,6 +58,19 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
     super.initState();
     _usernameController = TextEditingController();
     _invitedByController = TextEditingController(text: widget.invitedBy ?? '');
+    // Sign in with Apple saves the name in the user metadata. Offer it, also
+    // when the auth state arrives later, unless the user typed a name.
+    _displayNameController = TextEditingController();
+    ref.listenManual(
+      authStateProvider,
+      (_, next) {
+        final name = next.valueOrNull?.displayName;
+        if (name != null && _displayNameController.text.isEmpty) {
+          _displayNameController.text = name;
+        }
+      },
+      fireImmediately: true,
+    );
     _usernameController.addListener(() => setState(() {}));
   }
 
@@ -58,6 +78,7 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
   void dispose() {
     _usernameController.dispose();
     _invitedByController.dispose();
+    _displayNameController.dispose();
     super.dispose();
   }
 
@@ -91,9 +112,10 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
       _error = null;
     });
 
-    // Sign in with Apple saves the name in the user metadata. Friends then
-    // see the name next to the username.
-    var displayName = ref.read(authStateProvider).valueOrNull?.displayName;
+    // Friends see the name next to the username, and pushes use it instead
+    // of "@sam_sim".
+    String? displayName = _displayNameController.text.trim();
+    if (displayName.isEmpty) displayName = null;
     if (displayName != null && displayName.length > _maxDisplayNameLength) {
       displayName = displayName.substring(0, _maxDisplayNameLength).trim();
     }
@@ -107,7 +129,9 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
         _saving = false;
         _error = e is PostgrestException && e.code == '23505'
             ? 'That username is taken.'
-            : 'Could not save the username. Try again.';
+            : isObjectionableContentError(e)
+                ? objectionableContentMessage(e)
+                : 'Could not save the username. Try again.';
       });
       return;
     }
@@ -214,6 +238,22 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
             ),
             Gap.h16,
             TextField(
+              key: const Key('display_name_field'),
+              controller: _displayNameController,
+              enabled: !_saving,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.name],
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(_maxDisplayNameLength),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Display name (optional)',
+                helperText: 'Friends see this in alerts, like “Sam”.',
+              ),
+            ),
+            Gap.h16,
+            TextField(
               key: const Key('invited_by_field'),
               controller: _invitedByController,
               enabled: !_saving,
@@ -237,8 +277,17 @@ class _UsernameScreenState extends ConsumerState<UsernameScreen> {
                 onChanged:
                     _saving ? null : (v) => setState(() => _discoverable = v),
                 title: const Text('Let friends find me by email'),
+                subtitle: const Text('Off by default. Your username works '
+                    'without it.'),
               ),
             Gap.h16,
+            const LegalLinks(
+              key: Key('username_conduct_terms'),
+              agreement: 'Be kind: no harassment, hate or sexual content, '
+                  'and photos only of yourself. We remove content and '
+                  'accounts that break the Terms of use.',
+            ),
+            Gap.h8,
             FilledButton(
               onPressed: _canSave ? _save : null,
               child: _saving

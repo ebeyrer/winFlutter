@@ -15,7 +15,12 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(144);
+select plan(145);
+
+-- Crew consent (20261215000003_crew_consent.sql) has its own tests in
+-- crew_consent_test.sql. This file tests the older rules, so each invited
+-- friend counts as "I'm in" here (the change rolls back with the file).
+alter table public.crew_members alter column status set default 'in';
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -69,6 +74,17 @@ as $$
 $$;
 
 grant execute on function pg_temp.request_id(text) to authenticated;
+
+-- Moves the start of a session 20 minutes back. A streak day needs 15
+-- minutes of planned focus (crew_integrity).
+create function pg_temp.age_session(p_session_id text)
+returns void
+language sql
+as $$
+  update public.crew_sessions
+  set started_at = started_at - interval '20 minutes'
+  where session_id = p_session_id;
+$$;
 
 -- The Vault secrets, so that the triggers queue the requests.
 select vault.create_secret('http://localhost:54321', 'SUPABASE_URL')
@@ -241,6 +257,8 @@ select lives_ok(
   'A starts s1 with a 10 dollar stake and B as referee'
 );
 reset role;
+-- The referee accepts (R22). crew_consent_test.sql tests the answer itself.
+update public.crew_sessions set stake_status = 'live' where session_id = 's1';
 
 select results_eq(
   $$select stake_cents, stake_charity, stake_referee_id, pause_count, paused_seconds
@@ -385,19 +403,34 @@ select is(
 );
 reset role;
 
--- A new request withdraws the pending one.
+-- A new request of the same kind needs 2 minutes (crew_integrity cooldown).
+-- A retry while the request is pending returns the same request.
+select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
+select throws_ok(
+  $$select public.request_exit('s1', 'talk_down')$$,
+  'PT429', 'rate_limited',
+  'a second talk_down within 2 minutes is rate limited'
+);
+reset role;
+update public.exit_requests set created_at = now() - interval '3 minutes' where session_id = 's1';
 select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
 select lives_ok($$select public.request_exit('s1', 'talk_down')$$, 'A asks again');
-select lives_ok($$select public.request_exit('s1', 'talk_down')$$, 'A asks a third time');
+select is(
+  (select id from public.request_exit('s1', 'talk_down')),
+  pg_temp.request_id('s1'),
+  'a retry while pending returns the pending request'
+);
 reset role;
 select results_eq(
   $$select status, count(*)::int from public.exit_requests where session_id = 's1' group by status order by status$$,
-  $$values ('expired'::text, 1), ('pending'::text, 1), ('withdrawn'::text, 1)$$,
-  'one pending request for each session: the older one is withdrawn'
+  $$values ('expired'::text, 1), ('pending'::text, 1)$$,
+  'one pending request for each session: the retry makes no new row'
 );
 
 select is(public.expire_exit_requests(now() + interval '2 minutes'), 1, 'the job expires the pending request');
 
+reset role;
+update public.exit_requests set created_at = now() - interval '3 minutes' where session_id = 's1';
 select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
 select lives_ok($$select public.request_exit('s1', 'talk_down')$$, 'A asks a fourth time');
 reset role;
@@ -577,12 +610,18 @@ select lives_ok(
       array['bbbbbbbb-0000-0000-0000-000000000000']::uuid[], null, false)$$,
   'A starts s2 (ends in 30 s)'
 );
+reset role;
+select pg_temp.age_session('s2');
+select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
 select is(public.end_crew_session('s2', 'completed'), null, 'a completed session makes no alert');
 select lives_ok(
   $$select public.start_crew_session('s3', now() + interval '30 seconds',
       array['bbbbbbbb-0000-0000-0000-000000000000']::uuid[], null, false)$$,
   'A starts s3 the same day'
 );
+reset role;
+select pg_temp.age_session('s3');
+select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
 select lives_ok($$select public.end_crew_session('s3', 'completed')$$, 'A completes s3');
 reset role;
 select results_eq(
@@ -600,13 +639,16 @@ select lives_ok(
       array['bbbbbbbb-0000-0000-0000-000000000000']::uuid[], null, false)$$,
   'A starts s4'
 );
+reset role;
+select pg_temp.age_session('s4');
+select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
 select lives_ok($$select public.end_crew_session('s4', 'completed')$$, 'A completes s4');
 select pg_temp.login_as('bbbbbbbb-0000-0000-0000-000000000000');
 select results_eq(
   $$select friend_id, username, current, best, broken_by from public.my_crew_streaks()$$,
   $$values ('aaaaaaaa-0000-0000-0000-000000000000'::uuid, 'alice'::text, 2, 2,
-            'aaaaaaaa-0000-0000-0000-000000000000'::uuid)$$,
-  'my_crew_streaks shows the streak of B with A'
+            null::uuid)$$,
+  'my_crew_streaks shows the streak of B with A (live: not broken)'
 );
 select pg_temp.login_as('dddddddd-0000-0000-0000-000000000000');
 select is((select count(*)::int from public.my_crew_streaks()), 0, 'D has no streak');
@@ -743,7 +785,10 @@ select is(
   0,
   'the C streak is still 0 (no change)'
 );
-update public.crew_streaks set current = 4, best = 4 where user_high = 'cccccccc-0000-0000-0000-000000000000';
+-- A streak of 4 that ends yesterday (local day of A): s10 adds day 5.
+update public.crew_streaks
+set current = 4, best = 4, last_day = (now() at time zone 'America/Chicago')::date - 1
+where user_high = 'cccccccc-0000-0000-0000-000000000000';
 
 -- An interruption after the planned end is a completed session.
 select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
@@ -752,6 +797,9 @@ select lives_ok(
       array['cccccccc-0000-0000-0000-000000000000']::uuid[], null, false)$$,
   'A starts s10'
 );
+reset role;
+select pg_temp.age_session('s10');
+select pg_temp.login_as('aaaaaaaa-0000-0000-0000-000000000000');
 select is(public.end_crew_session('s10', 'interrupted'), null, 'an interruption at the planned end makes no alert');
 reset role;
 select is(
@@ -784,10 +832,12 @@ select results_eq(
   'the counted interruption resets the streak and keeps best (4 + s10)'
 );
 
--- R14: a level 3 alert is visible to all accepted friends.
+-- R14: a level 3 alert is visible to accepted friends who opted in (R25,
+-- crew_consent_test.sql tests a friend who did not).
 create temp table t_alert as select alert_id from public.crew_sessions where session_id = 's9';
 grant select on t_alert to authenticated;
 select pg_temp.login_as('eeeeeeee-0000-0000-0000-000000000000');
+select public.set_notify_friend_struggles(true);
 select is(
   (select count(*)::int from public.quit_alerts where id = (select alert_id from t_alert)),
   1,

@@ -9,6 +9,7 @@ import '../../../data/social/social_providers.dart';
 import '../../../ui/spacing.dart';
 import '../crew_preferences.dart';
 import 'crew_avatar.dart';
+import 'crew_consent_widgets.dart' show refereeOptOutsProvider;
 import 'friends_screen.dart' show inviteShareText, shareTextProvider;
 import 'notification_primer.dart';
 
@@ -102,6 +103,26 @@ String? stakeError({
   }
   return null;
 }
+
+const String charityNotAllowedText =
+    "That charity name has words we don't allow. Use another name.";
+
+/// The crew row text (R21: each friend gets an invite and can say no).
+String crewRowText(int n) => n == 1
+    ? '1 friend invited. If they say yes, they see if you quit.'
+    : '$n friends invited. Those who say yes see if you quit.';
+
+/// R22: the stake waits for the referee.
+const String stakeRefereeCopy =
+    'Your referee gets 10 minutes to say yes. If they say no or do not '
+    'answer, the session runs without a stake and we tell you.';
+
+/// The friends of [crew] who can be the referee (R24: not those who said
+/// "never make me referee").
+List<Profile> refereeCandidates(List<Profile> crew, Set<String> optOuts) => [
+      for (final p in crew)
+        if (!optOuts.contains(p.userId)) p,
+    ];
 
 const String stakeHonorCopy =
     'Win the Year never charges you. If you quit early, you owe this to the '
@@ -201,9 +222,7 @@ class CrewRow extends ConsumerWidget {
         if (byId[id] case final p?) p,
     ];
     final n = ids.length;
-    final text = n == 1
-        ? '1 friend will know if you quit.'
-        : '$n friends will know if you quit.';
+    final text = crewRowText(n);
     final stake = effective.choice.stake;
     final theme = Theme.of(context);
     return InkWell(
@@ -307,7 +326,7 @@ class _SoloRow extends StatelessWidget {
               Gap.w12,
               Expanded(
                 child: Text(
-                  'Going solo — nobody will know if you quit.',
+                  'Just you today. That counts.',
                   style: theme.textTheme.bodyMedium,
                 ),
               ),
@@ -402,23 +421,34 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
           if (_selected!.contains(f.userId)) f,
       ];
 
+  /// Read here; build watches the provider, so a load rebuilds the sheet.
+  Set<String> get _optOuts =>
+      ref.read(refereeOptOutsProvider).valueOrNull ?? const {};
+
   String? _referee(List<Profile> crew) {
-    final ids = crew.map((p) => p.userId).toList();
+    final ids =
+        refereeCandidates(crew, _optOuts).map((p) => p.userId).toList();
     if (_refereeId != null && ids.contains(_refereeId)) return _refereeId;
     return ids.isEmpty ? null : ids.first;
   }
 
   String? _stakeProblem(List<Profile> crew) {
     if (!_stakeOn || crew.isEmpty) return null;
+    final candidates = refereeCandidates(crew, _optOuts);
+    if (candidates.isEmpty) {
+      return 'Nobody on this crew referees stakes. Add someone who does.';
+    }
     return stakeError(
       amountCents: _amountCents,
       charity: _charity.text,
       refereeId: _referee(crew),
-      crewIds: crew.map((p) => p.userId),
+      crewIds: candidates.map((p) => p.userId),
     );
   }
 
-  void _done(List<Profile> friends) {
+  bool _checking = false;
+
+  Future<void> _done(List<Profile> friends) async {
     final crew = _crew(friends);
     final ids = [for (final f in crew) f.userId];
     CrewStake? stake;
@@ -429,6 +459,29 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
         refereeId: _referee(crew)!,
       );
     }
+    if (stake != null) {
+      // The crew sees the charity name in a push. The server filter rejects
+      // objectionable names (guideline 1.2); check early for a clear message.
+      final repo = ref.read(socialRepositoryProvider);
+      if (repo != null) {
+        setState(() => _checking = true);
+        var allowed = true;
+        try {
+          allowed = await repo.isContentAllowed(stake.charity);
+        } catch (_) {
+          // Offline: the server checks again when the session starts.
+        }
+        if (!mounted) return;
+        setState(() => _checking = false);
+        if (!allowed) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(content: Text(charityNotAllowedText)),
+          );
+          return;
+        }
+      }
+    }
+    if (!mounted) return;
     Navigator.of(context).pop(
       CrewChoice(
         memberIds: ids,
@@ -442,6 +495,7 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
   Widget build(BuildContext context) {
     final friends = ref.watch(acceptedFriendsProvider);
     final crewAsync = ref.watch(effectiveCrewProvider);
+    ref.watch(refereeOptOutsProvider);
     final theme = Theme.of(context);
 
     final list = friends.valueOrNull;
@@ -463,7 +517,7 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'You have no friends yet. Add a friend to build a crew.',
+              'It’s just you for now, and that counts. Add a friend any time to build a crew.',
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
@@ -525,7 +579,9 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
                 width: double.infinity,
                 child: FilledButton(
                   key: const Key('crew_picker_done'),
-                  onPressed: problem == null ? () => _done(list) : null,
+                  onPressed: problem == null && !_checking
+                      ? () => _done(list)
+                      : null,
                   child: const Text('Done'),
                 ),
               ),
@@ -621,7 +677,8 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Referee'),
                   items: [
-                    for (final p in crew)
+                    // R24: friends who never referee are not offered.
+                    for (final p in refereeCandidates(crew, _optOuts))
                       DropdownMenuItem(
                         value: p.userId,
                         child: Text(
@@ -633,6 +690,13 @@ class _CrewPickerSheetState extends ConsumerState<CrewPickerSheet> {
                       ),
                   ],
                   onChanged: (v) => setState(() => _refereeId = v),
+                ),
+                Gap.h8,
+                Text(
+                  stakeRefereeCopy,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
                 Gap.h12,
                 Row(

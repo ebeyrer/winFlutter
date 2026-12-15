@@ -18,8 +18,6 @@ const List<(String, String)> kVoiceCommandExamples = [
   ('Add a Nice-to-Do task', '“Add nice to do task wash the car”'),
   ('Complete a task', '“Complete task call the bank”'),
   ('Delete a task', '“Delete task call the bank”'),
-  ('Add a habit', '“Add habit read 10 pages”'),
-  ('Complete a habit', '“Complete habit read”'),
   ('Add to the reflection', '“Note: the demo went well”'),
   ('Replace the reflection', '“Set reflection: a calm day”'),
   ('Go to a date', '“Tomorrow”, “Yesterday” or “2026-03-14”'),

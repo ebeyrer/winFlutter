@@ -250,6 +250,7 @@ extension PushNotificationsPlugin {
   static let notificationActionIds: Set<String> = [
     "REACT_CLOWN", "REACT_SKULL", "REACT_SNAIL", "REACT_TRY_AGAIN",
     "EXIT_STAY", "EXIT_RELEASE", "FRIEND_ACCEPT",
+    "CREW_IN", "CREW_DECLINE", "CREW_REFEREE",
   ]
 
   /// Registers the categories that the `social_push` payloads name in
@@ -284,8 +285,27 @@ extension PushNotificationsPlugin {
       intentIdentifiers: [],
       options: []
     )
+    // Crew consent (R21, R22): the crew_started push is an invite.
+    let crewInvite = UNNotificationCategory(
+      identifier: "CREW_INVITE",
+      actions: [
+        UNNotificationAction(identifier: "CREW_IN", title: "I'm in", options: []),
+        UNNotificationAction(identifier: "CREW_DECLINE", title: "Not tonight", options: []),
+      ],
+      intentIdentifiers: [],
+      options: []
+    )
+    let refereeInvite = UNNotificationCategory(
+      identifier: "REFEREE_INVITE",
+      actions: [
+        UNNotificationAction(identifier: "CREW_REFEREE", title: "I'm in + referee", options: []),
+        UNNotificationAction(identifier: "CREW_DECLINE", title: "Not tonight", options: []),
+      ],
+      intentIdentifiers: [],
+      options: []
+    )
     UNUserNotificationCenter.current().setNotificationCategories(
-      [quitAlert, exitRequest, friendRequest])
+      [quitAlert, exitRequest, friendRequest, crewInvite, refereeInvite])
   }
 
   // MARK: Pending action queue (UserDefaults, a JSON array)
@@ -330,7 +350,7 @@ extension PushNotificationsPlugin {
   ) {
     let uid = UUID().uuidString
     var entry: [String: String] = ["action": identifier, "uid": uid]
-    for key in ["alert_id", "request_id", "friendship_id"] {
+    for key in ["alert_id", "request_id", "friendship_id", "session_id"] {
       if let value = userInfo[key] as? String, !value.isEmpty {
         entry[key] = value
       }
@@ -373,6 +393,25 @@ extension PushNotificationsPlugin {
     }
   }
 
+  // MARK: Stale exit request notice
+
+  /// Posts a local notification that says a lock screen answer did not go
+  /// out. Its identifier is the request's apns-collapse-id ("exit.<id>"), so
+  /// it replaces the request in Notification Center. It has no actions.
+  static func showRequestClosedNotice(requestId: String, body: String) {
+    let content = UNMutableNotificationContent()
+    content.title = "Win the Year"
+    content.body = body
+    content.threadIdentifier = "exit.\(requestId)"
+    content.userInfo = ["route": "/crew/exit/\(requestId)", "request_id": requestId]
+    if #available(iOS 15.0, *) {
+      content.interruptionLevel = .active
+    }
+    let request = UNNotificationRequest(
+      identifier: "exit.\(requestId)", content: content, trigger: nil)
+    UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+  }
+
   // MARK: Call observer (R16)
 
   private static var callObserver: CallStateObserver?
@@ -409,6 +448,17 @@ extension PushNotificationsPlugin {
       } else {
         PushNotificationsPlugin.savePendingActions([])
       }
+      result(nil)
+      return true
+
+    case "showRequestClosedNotice":
+      let args = call.arguments as? [String: Any]
+      guard let requestId = args?["request_id"] as? String, !requestId.isEmpty else {
+        result(nil)
+        return true
+      }
+      let body = (args?["body"] as? String) ?? "That exit request is already over."
+      PushNotificationsPlugin.showRequestClosedNotice(requestId: requestId, body: body)
       result(nil)
       return true
 

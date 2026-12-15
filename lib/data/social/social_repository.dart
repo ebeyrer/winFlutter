@@ -22,7 +22,19 @@ abstract interface class SocialRepository {
   Future<void> removeFriend(String userId);
   Future<void> block(String userId);
   Future<void> unblock(String userId);
-  Future<void> report(String userId, String reason);
+  /// Reports a user. With [alertId] (and the alert's [photoPath]), the
+  /// report names the content: the server stores the alert text and keeps
+  /// the photo for review after it expires.
+  Future<void> report(
+    String userId,
+    String reason, {
+    String? alertId,
+    String? photoPath,
+  });
+
+  /// True if the server content filter allows [text] (App Review 1.2).
+  /// The server checks again on save; this is for early feedback.
+  Future<bool> isContentAllowed(String text);
 
   Future<List<Profile>> matchContacts(List<String> normalizedEmails);
 
@@ -41,11 +53,16 @@ abstract interface class SocialRepository {
   ///
   /// [reason] overrides [completed] when it is set (crew v2 reasons
   /// `approved_exit` and `interrupted`).
+  ///
+  /// [pausedSeconds] is the call pause time that this device measured. The
+  /// server credits at most this much pause (a failed resume call must not
+  /// move the planned end). Null: the server uses its own pause time.
   Future<void> endCrewSession(
     String sessionId, {
     required bool completed,
     DateTime? endedAt,
     CrewEndReason? reason,
+    int? pausedSeconds,
   });
 
   /// Returns the alerts where I am owner or crew member, newest first.
@@ -133,4 +150,36 @@ abstract interface class SocialRepository {
   /// The counts for the Crew tab badge (R6).
   Future<SocialBadgeCounts> badgeCounts();
   Future<void> markAlertsSeen();
+
+  // Crew consent (R21 to R25).
+
+  /// Open sessions of friends that wait for my answer.
+  Future<List<CrewInvite>> crewInvites();
+
+  /// Says "I'm in" ([accept] true) or "Not tonight". For the referee of a
+  /// waiting stake, [referee] true accepts the role and false declines it;
+  /// null leaves it open.
+  Future<CrewInviteAnswer> answerCrewInvite(
+    String sessionId, {
+    required bool accept,
+    bool? referee,
+  });
+
+  /// Leaves the crew of a friend's ongoing session.
+  Future<void> leaveCrew(String sessionId);
+
+  /// The answers to my own session, or null if there is none.
+  Future<CrewRsvps?> crewRsvps(String sessionId);
+
+  /// My settings about each friend (friend id -> settings).
+  Future<Map<String, FriendSettings>> friendSettings();
+  Future<void> setFriendSettings(String friendId, FriendSettings settings);
+
+  /// My friends who said "never make me referee" about me.
+  Future<Set<String>> refereeOptOuts();
+
+  /// "Tell me when friends struggle" (level 3 alerts of friends not on my
+  /// crew). Off by default.
+  Future<bool> notifyFriendStruggles();
+  Future<void> setNotifyFriendStruggles(bool value);
 }

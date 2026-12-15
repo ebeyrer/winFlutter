@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../../app/errors.dart'
+    show isObjectionableContentError, objectionableContentMessage;
 import '../../../data/social/social_models.dart';
 import '../../../ui/spacing.dart';
 
@@ -11,7 +13,8 @@ import '../../../ui/spacing.dart';
 int minutesLeftUntil(DateTime end, DateTime now) {
   final s = end.difference(now).inSeconds;
   if (s <= 0) return 0;
-  return (s / 60).ceil();
+  // Whole minutes, rounded down, like the push ("12 min left").
+  return s ~/ 60;
 }
 
 /// True if [e] is the `emergency_limit` error of `request_exit` (R17 cap).
@@ -29,6 +32,10 @@ String crewExitErrorMessage(Object e) {
   if (has('emergency_limit')) return emergencyLimitText;
   if (has('pause_limit')) return 'No call pauses left in this session.';
   if (has('request_closed')) return 'This request is already over.';
+  if (has('rate_limited')) {
+    return 'You just asked your crew. Try again in 2 minutes.';
+  }
+  if (isObjectionableContentError(e)) return objectionableContentMessage(e);
   if (has('session_ended') || has('session_not_running')) {
     return 'This focus session is already over.';
   }
