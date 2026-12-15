@@ -290,6 +290,8 @@ class ToolRegistry {
     ),
 
     // --- Daily Coach tools (M1) --------------------------------------------
+    // task.setEstimate writes tasks.estimated_minutes (the canonical
+    // estimate, null or 1..1440; see MAX_ESTIMATE_MINUTES in tools.ts).
     ToolDefinition(
       name: 'task.setEstimate',
       description: 'Set how many minutes a task is expected to take.',
@@ -298,7 +300,7 @@ class ToolRegistry {
         {
           'title': _title('Title of the task to update.'),
           'taskId': _taskId,
-          'estimateMinutes': _int(1, 720, 'Estimate in minutes.'),
+          'estimateMinutes': _int(1, 1440, 'Estimate in minutes.'),
         },
         ['title', 'estimateMinutes'],
       ),

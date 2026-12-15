@@ -219,7 +219,7 @@
           "estimateMinutes": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 720,
+            "maximum": 1440,
             "description": "Estimate in minutes."
           }
         },
@@ -403,7 +403,7 @@
             "estimateMinutes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 720
+              "maximum": 1440
             },
             "reason": {
               "type": "string",
@@ -449,7 +449,7 @@
             "estimateMinutes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 720
+              "maximum": 1440
             },
             "reason": {
               "type": "string",

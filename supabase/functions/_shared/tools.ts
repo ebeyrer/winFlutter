@@ -83,6 +83,15 @@ const startsAt: JsonSchema = {
   description: "Start time as an ISO 8601 date-time string.",
 };
 
+/**
+ * The largest task estimate, in minutes (one day). Estimates are stored in
+ * `tasks.estimated_minutes`, the one canonical estimate column, whose check
+ * (`20261217000002_task_estimated_minutes_canonical.sql`) allows null or
+ * 1..1440. Task Details already caps input at 1440. `task.setEstimate`,
+ * `PlanItem.estimateMinutes` and the Dart heuristic planner use the same range.
+ */
+export const MAX_ESTIMATE_MINUTES = 1440;
+
 function obj(properties: Record<string, JsonSchema>, required: string[]): JsonSchema {
   return { type: "object", properties, required, additionalProperties: false };
 }
@@ -157,6 +166,7 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   },
 
   // --- Daily Coach tools (M1) ---
+  // task.setEstimate writes tasks.estimated_minutes (the canonical estimate).
   {
     name: "task.setEstimate",
     description: "Set how many minutes a task is expected to take.",
@@ -164,7 +174,12 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
     inputSchema: obj({
       title: title("Title of the task to update."),
       taskId,
-      estimateMinutes: { type: "integer", minimum: 1, maximum: 720, description: "Estimate in minutes." },
+      estimateMinutes: {
+        type: "integer",
+        minimum: 1,
+        maximum: MAX_ESTIMATE_MINUTES,
+        description: "Estimate in minutes.",
+      },
     }, ["title", "estimateMinutes"]),
   },
   {
@@ -355,7 +370,7 @@ const citations: JsonSchema = {
 const planItem: JsonSchema = obj({
   taskId,
   title: title("Task title."),
-  estimateMinutes: { type: "integer", minimum: 1, maximum: 720 },
+  estimateMinutes: { type: "integer", minimum: 1, maximum: MAX_ESTIMATE_MINUTES },
   reason: { type: "string", minLength: 1, maxLength: 240 },
   citations,
 }, ["title", "reason", "citations"]);
@@ -415,7 +430,7 @@ function cleanItem(raw: unknown, allowed: ReadonlySet<string>): PlanItem | null 
   };
   const id = str(o["taskId"], 64);
   if (id) item.taskId = id;
-  const est = intIn(o["estimateMinutes"], 1, 720);
+  const est = intIn(o["estimateMinutes"], 1, MAX_ESTIMATE_MINUTES);
   if (est != null) item.estimateMinutes = est;
   return item;
 }

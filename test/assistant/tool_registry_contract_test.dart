@@ -137,6 +137,22 @@ void main() {
       expect((props['mustWins']! as Map)['maxItems'], kMaxMustWins);
     });
 
+    test('estimate range is 1..kMaxEstimateMinutes everywhere', () {
+      // tasks.estimated_minutes allows null or 1..1440.
+      expect(kMaxEstimateMinutes, 1440);
+      for (final key in ['mustWins', 'niceToDos']) {
+        final est = _props(itemsOf(key))['estimateMinutes']! as Map;
+        expect(est['minimum'], 1, reason: key);
+        expect(est['maximum'], kMaxEstimateMinutes, reason: key);
+      }
+      final tools = (doc['tools']! as List).cast<Map<String, Object?>>();
+      final setEstimate =
+          tools.singleWhere((t) => t['name'] == 'task.setEstimate');
+      final arg = _props(setEstimate['inputSchema'])['estimateMinutes']! as Map;
+      expect(arg['minimum'], 1);
+      expect(arg['maximum'], kMaxEstimateMinutes);
+    });
+
     test('focus block startsAt carries an offset (schema date-time)', () {
       final fb = (json['focusBlocks'] as List).single as Map;
       // Same pattern as ISO_DATE_TIME_RE in tools.ts.

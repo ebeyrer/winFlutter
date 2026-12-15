@@ -130,7 +130,7 @@ Deno.test("invalid commands are rejected", () => {
     { kind: "task.setCompleted", title: "x", completed: "yes" },
     { kind: "reflection.append", text: "" },
     { kind: "task.setEstimate", title: "x", estimateMinutes: 0 },
-    { kind: "task.setEstimate", title: "x", estimateMinutes: 721 },
+    { kind: "task.setEstimate", title: "x", estimateMinutes: 1441 },
     { kind: "task.moveToDate", title: "x" },
     { kind: "task.setType", title: "x", taskType: "habit" },
     { kind: "focus.schedule", startsAt: "tomorrow 9am", minutes: 30 },

@@ -248,7 +248,7 @@ void main() {
     expect(_ids(plan.niceToDos), ['b']);
   });
 
-  test('a plan item estimate stays within the shared schema (1..720)', () {
+  test('a plan item estimate stays within the shared schema (1..1440)', () {
     final ctx = const PlanContextBuilder().build(
       now: DateTime(2026, 12, 15, 8),
       tasks: [
@@ -260,11 +260,11 @@ void main() {
           completed: false,
           inProgress: false,
           createdAt: DateTime(2026, 12, 15),
-          estimatedMinutes: 1000,
+          estimatedMinutes: 2000,
         ),
       ],
     );
     final plan = _planner.plan(ctx);
-    expect(plan.mustWins.single.estimateMinutes, 720);
+    expect(plan.mustWins.single.estimateMinutes, kMaxEstimateMinutes);
   });
 }

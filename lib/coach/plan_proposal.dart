@@ -30,6 +30,12 @@ library;
 /// The largest number of Must-Wins in one plan.
 const int kMaxMustWins = 3;
 
+/// The largest task estimate, in minutes (one day). It matches the
+/// `tasks.estimated_minutes` check (null or 1..1440), `task.setEstimate` and
+/// `PlanItem.estimateMinutes` in PLAN_PROPOSAL_SCHEMA
+/// (`MAX_ESTIMATE_MINUTES` in `supabase/functions/_shared/tools.ts`).
+const int kMaxEstimateMinutes = 1440;
+
 /// Where a plan came from.
 enum PlanSource {
   heuristic('heuristic'),
