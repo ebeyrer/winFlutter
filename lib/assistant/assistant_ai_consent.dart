@@ -18,8 +18,19 @@ final assistantAiConsentProvider =
   return AssistantAiConsentController(ref.watch(sharedPreferencesProvider));
 });
 
+final voiceConsentProvider =
+    StateNotifierProvider<AssistantAiConsentController, bool?>((ref) {
+  return AssistantAiConsentController(
+    ref.watch(sharedPreferencesProvider),
+    key: 'assistant_voice_consent_v1',
+  );
+});
+
 class AssistantAiConsentController extends StateNotifier<bool?> {
-  AssistantAiConsentController(this._prefs) : super(_prefs.getBool(prefsKey));
+  AssistantAiConsentController(this._prefs, {this.key = prefsKey})
+      : super(_prefs.getBool(key));
+
+  final String key;
 
   static const prefsKey = 'assistant_ai_consent_v1';
 
@@ -30,7 +41,7 @@ class AssistantAiConsentController extends StateNotifier<bool?> {
 
   Future<void> set(bool allowed) async {
     state = allowed;
-    await _prefs.setBool(prefsKey, allowed);
+    await _prefs.setBool(key, allowed);
   }
 }
 
@@ -71,6 +82,30 @@ Future<bool?> showAssistantAiConsentDialog(BuildContext context) {
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
           child: const Text('Not now'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Allow'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<bool?> showVoiceConsentDialog(BuildContext context) {
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Use OpenAI for voice input?'),
+      content: const Text(
+        'While the mic is on, Win the Year can send audio to OpenAI to '
+        'transcribe your command and detect when you finish speaking. '
+        'You can change this in Settings.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Use device speech'),
         ),
         FilledButton(
           onPressed: () => Navigator.of(ctx).pop(true),

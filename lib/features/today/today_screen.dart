@@ -16,6 +16,7 @@ import '../../app/supabase.dart';
 import '../../assistant/assistant_ai_consent.dart';
 import '../../assistant/assistant_client.dart';
 import '../../assistant/assistant_executor.dart';
+import '../../assistant/realtime_transcriber.dart';
 import '../../data/tasks/task_details_providers.dart';
 import '../../data/tasks/task_realtime_provider.dart';
 import '../../ui/app_scaffold.dart';
@@ -170,9 +171,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   static const _kSpeechUnavailableMessage =
       'Voice input isn’t available on this device.';
   static const _kSpeechRetryMessage = 'Voice input stopped. Try again.';
-  int _assistantListenSession = 0;
+  RealtimeTranscriber? _realtime;
+  Completer<void>? _deviceDone;
+  bool _startingVoice = false;
+  bool _stoppingVoice = false;
   double _assistantSoundLevel01 = 0.0;
-  Future<void> Function()? _assistantFinishListeningAndRun;
 
   static DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
 
@@ -270,6 +273,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     _reflectionController.dispose();
     _reflectionFocus.dispose();
     _habitAddController.dispose();
+    _realtime?.cancel();
+    _finishDevice();
     _assistantController.dispose();
     _assistantFocus.dispose();
     try {
@@ -285,7 +290,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     try {
       final ok = await _speech.initialize(
         onError: (e) {
-          if (!mounted) return;
+          if (!mounted || _deviceDone == null) return;
+          _finishDevice();
           final code = e.errorMsg.toLowerCase();
           setState(() {
             _assistantSpeechError = code.contains('permission')
@@ -294,17 +300,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           });
         },
         onStatus: (status) {
-          // speech_to_text v7 reports listen lifecycle statuses here.
-          // For the auto-run interaction, treat "done"/"notListening" as the end
-          // of speech and finish the session.
-          if (!mounted) return;
-          final finish = _assistantFinishListeningAndRun;
-          if (finish == null) return;
-          if (!_assistantListening) return;
-          if (status == SpeechToText.doneStatus ||
-              status == SpeechToText.notListeningStatus) {
-            unawaited(finish());
-          }
+          if (status == SpeechToText.doneStatus) _finishDevice();
         },
       );
       final hasPerm = await _speech.hasPermission;
@@ -339,194 +335,154 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     );
   }
 
-  Future<void> _stopAssistantListening() async {
-    if (!_assistantListening) return;
-    _assistantFinishListeningAndRun = null;
-    try {
-      await _speech.stop();
-    } catch (_) {
-      // Ignore stop errors; we'll still reset UI state.
-    }
-    if (!mounted) return;
-    // Safely handle haptic feedback (may not be supported on all platforms)
-    try {
-      await HapticFeedback.selectionClick();
-    } catch (_) {
-      // Ignore haptic feedback errors
-    }
+  void _finishDevice() {
+    final done = _deviceDone;
+    if (done != null && !done.isCompleted) done.complete();
+  }
+
+  void _voiceLevel(double level) {
+    if (!mounted || !_assistantListening) return;
     setState(() {
-      _assistantListening = false;
-      _assistantSoundLevel01 = 0.0;
+      _assistantSoundLevel01 = _assistantSoundLevel01 * 0.65 + level * 0.35;
     });
+  }
+
+  Future<void> _stopAssistantListening() async {
+    if (!_assistantListening || _stoppingVoice) return;
+    _stoppingVoice = true;
+    if (_realtime != null) {
+      _realtime!.stop();
+      return;
+    }
+    final done = _deviceDone;
+    if (done == null) return;
+    try {
+      await _speech.stop().timeout(const Duration(seconds: 4));
+      await done.future.timeout(const Duration(seconds: 4));
+    } catch (_) {
+      if (_deviceDone == done && !done.isCompleted) {
+        _assistantSpeechError = _kSpeechRetryMessage;
+        _finishDevice();
+      }
+    }
+  }
+
+  Future<void> _listenOnDevice() async {
+    if (!await _ensureSpeechReady() || !mounted || _stoppingVoice) return;
+    final done = _deviceDone = Completer<void>();
+    try {
+      await _speech.listen(
+        pauseFor: const Duration(milliseconds: 3500),
+        onSoundLevelChange: (level) =>
+            _voiceLevel(((level + 2) / 12).clamp(0.0, 1.0)),
+        listenOptions: SpeechListenOptions(
+          listenMode: ListenMode.dictation,
+          partialResults: true,
+        ),
+        onResult: (result) {
+          if (!mounted || _deviceDone != done || done.isCompleted) return;
+          final words = result.recognizedWords.trim();
+          if (words.isNotEmpty) _setAssistantTranscript(words);
+          if (result.finalResult) _finishDevice();
+        },
+      );
+      await done.future;
+    } finally {
+      _deviceDone = null;
+      await _speech.cancel();
+    }
   }
 
   Future<void> _startAssistantListeningAndAutoRun({
     required AssistantClient assistantClient,
     required DateTime baseDate,
   }) async {
-    // Wrap entire function in try-catch to prevent crashes on macOS
+    if (_assistantLoading || _startingVoice) return;
+    if (_assistantListening) return _stopAssistantListening();
+
+    final client = assistantClient.supabase;
+    var stream = canStreamVoice(
+      web: kIsWeb,
+      platform: defaultTargetPlatform,
+      authenticated: assistantClient.enableRemote &&
+          client?.auth.currentSession != null,
+    ) && ref.read(assistantAiConsentProvider) != false;
+    _startingVoice = true;
     try {
-      if (_assistantLoading) return;
-
-      // If already listening, interpret a second tap as "stop + run now".
-      if (_assistantListening) {
-        await _stopAssistantListening();
-        if (!mounted) return;
-        await _runAssistant(
-          assistantClient: assistantClient,
-          baseDate: baseDate,
+      if (stream) {
+        final allowed = await resolveAssistantAiConsent(
+          controller: ref.read(voiceConsentProvider.notifier),
+          ask: () => showVoiceConsentDialog(context),
         );
-        return;
+        if (!mounted || allowed == null) return;
+        stream = allowed;
       }
-
-      final ok = await _ensureSpeechReady();
-      if (!ok) {
-        if (!mounted) return;
-        _messenger(context).showSnackBar(
-          SnackBar(
-            content: Text(_assistantSpeechError ?? _kSpeechUnavailableMessage),
-          ),
-        );
-        return;
-      }
-
-      final hasPerm = await _speech.hasPermission;
-      if (hasPerm == false) {
-        if (!mounted) return;
-        setState(() {
-          _assistantSpeechError = _kSpeechPermissionMessage;
-        });
-        _messenger(context).showSnackBar(
-          SnackBar(content: Text(_assistantSpeechError!)),
-        );
-        return;
-      }
-
-      // End customize mode if active; voice input should feel immediate.
-      if (_isCustomizingDashboard) {
-        setState(() => _isCustomizingDashboard = false);
-      }
-
-      // Session token prevents double-run if callbacks race.
-      final session = ++_assistantListenSession;
-      var didAutoRun = false;
-
-      Future<void> finishListeningAndRun() async {
-        // Guard against duplicate stop+run from multiple callbacks (finalResult,
-        // status changes, safety timeout).
-        if (didAutoRun) return;
-        if (!_assistantListening) return;
-        didAutoRun = true;
-        _assistantFinishListeningAndRun = null;
-
-        // Keep the transcript card visible between "listen" and "run".
-        if (mounted) setState(() => _assistantThinking = true);
-        await _stopAssistantListening();
-
-        // Give the speech plugin a beat to deliver any final transcript update.
-        await Future<void>.delayed(const Duration(milliseconds: 120));
-
-        if (!mounted) return;
-        if (session != _assistantListenSession) return;
-        await _runAssistant(
-          assistantClient: assistantClient,
-          baseDate: baseDate,
-        );
-      }
-
-      // Safely handle haptic feedback (may not be supported on all platforms)
-      try {
-        await HapticFeedback.selectionClick();
-      } catch (_) {
-        // Ignore haptic feedback errors
-      }
-
-      if (!mounted) return;
-      // Clear the old words. An empty attempt must not run the last command
-      // again.
-      _setAssistantTranscript('');
-      setState(() {
-        _assistantListening = true;
-        _assistantSpeechError = null;
-        _assistantSoundLevel01 = 0.0;
-      });
-
-      try {
-        await _speech.listen(
-          pauseFor: const Duration(seconds: 2),
-          onSoundLevelChange: (level) {
-            if (!mounted) return;
-            if (session != _assistantListenSession) return;
-            final next = ((level + 2) / 12).clamp(0.0, 1.0);
-            final smooth = _assistantSoundLevel01 * 0.65 + next * 0.35;
-            setState(() => _assistantSoundLevel01 = smooth);
-          },
-          listenOptions: SpeechListenOptions(
-            listenMode: ListenMode.confirmation,
-            partialResults: true,
-          ),
-          onResult: (result) async {
-            if (!mounted) return;
-            if (session != _assistantListenSession) return;
-
-            final words = result.recognizedWords.trim();
-            if (words.isNotEmpty) {
-              _setAssistantTranscript(words);
-            }
-
-            // When the engine considers the result final, stop listening and run.
-            if (result.finalResult) {
-              await finishListeningAndRun();
-            }
-          },
-        );
-      } catch (e) {
-        if (!mounted) return;
-        setState(() {
-          _assistantListening = false;
-          _assistantSoundLevel01 = 0.0;
-          _assistantSpeechError =
-              kIsWeb ? _kSpeechUnavailableMessage : _kSpeechRetryMessage;
-        });
-        _messenger(context).showSnackBar(
-          SnackBar(content: Text(_assistantSpeechError!)),
-        );
-        return;
-      }
-
-      // After the engine starts, the status callback ("done") also ends the
-      // session. Thus a silent attempt does not stay in "Listening" until
-      // the safety net below.
-      if (session == _assistantListenSession && _assistantListening) {
-        _assistantFinishListeningAndRun = finishListeningAndRun;
-      }
-
-      // Safety net: if we never get a finalResult/status, stop + run eventually.
-      // This should not normally trigger because `pauseFor` ends listening on silence.
-      Future<void>.delayed(const Duration(seconds: 60), () async {
-        if (!mounted) return;
-        if (session != _assistantListenSession) return;
-        if (!_assistantListening) return;
-        await finishListeningAndRun();
-      });
-    } catch (e, stackTrace) {
-      // Catch any unhandled exceptions to prevent crashes
-      if (!mounted) return;
-      setState(() {
-        _assistantListening = false;
-        _assistantSoundLevel01 = 0.0;
-        _assistantSpeechError = _kSpeechUnavailableMessage;
-      });
-      _messenger(context).showSnackBar(
-        SnackBar(
-          content: Text(_assistantSpeechError!),
-          duration: const Duration(seconds: 4),
-        ),
-      );
-      // Log the error for debugging
-      debugPrint('AI button error: $e');
-      debugPrint('Stack trace: $stackTrace');
+    } finally {
+      _startingVoice = false;
     }
+
+    _setAssistantTranscript('');
+    setState(() {
+      _isCustomizingDashboard = false;
+      _assistantListening = true;
+      _stoppingVoice = false;
+      _assistantSpeechError = null;
+      _assistantSoundLevel01 = 0;
+    });
+    unawaited(HapticFeedback.selectionClick().catchError((_) {}));
+    final safety = Timer(const Duration(seconds: 60), _stopAssistantListening);
+    try {
+      String? result;
+      if (stream) {
+        final realtime = _realtime = RealtimeTranscriber();
+        try {
+          result = await realtime.listen(
+            secret: () async {
+              final response = await client!.functions.invoke('voice_session');
+              final data = response.data as Map<String, dynamic>;
+              return data['value'] as String;
+            },
+            transcript: (text) {
+              if (mounted) _setAssistantTranscript(text);
+            },
+            level: _voiceLevel,
+          );
+        } catch (_) {
+          // Missing recorder or unsupported audio configuration.
+        } finally {
+          _realtime = null;
+        }
+      }
+      if (!mounted) return;
+      _setAssistantTranscript(result ?? '');
+      if (result == null && !_stoppingVoice) {
+        if (stream) {
+          _messenger(context).showSnackBar(
+            const SnackBar(
+              content: Text('Using device speech. Please repeat your command.'),
+            ),
+          );
+        }
+        await _listenOnDevice();
+      }
+    } catch (_) {
+      _assistantSpeechError = _kSpeechRetryMessage;
+    } finally {
+      safety.cancel();
+    }
+    if (!mounted) return;
+    final error = _assistantSpeechError;
+    setState(() {
+      _assistantListening = false;
+      _assistantSoundLevel01 = 0;
+      _assistantThinking = error == null;
+    });
+    unawaited(HapticFeedback.selectionClick().catchError((_) {}));
+    if (error != null) {
+      _messenger(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    await _runAssistant(assistantClient: assistantClient, baseDate: baseDate);
   }
 
   Future<void> _pickDate() async {
@@ -1541,9 +1497,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     required AssistantClient assistantClient,
     required DateTime baseDate,
   }) async {
-    if (_assistantListening) {
-      await _stopAssistantListening();
-    }
     final transcript = _assistantController.text.trim();
     if (_assistantLoading) return;
     if (transcript.isEmpty) {

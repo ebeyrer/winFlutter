@@ -361,6 +361,14 @@ class SettingsScreen extends ConsumerWidget {
               onChanged: (v) =>
                   ref.read(assistantAiConsentProvider.notifier).set(v),
             ),
+            SwitchListTile.adaptive(
+              title: const Text('Use OpenAI for voice input'),
+              subtitle: const Text(
+                'Sends microphone audio to OpenAI for transcription.',
+              ),
+              value: ref.watch(voiceConsentProvider) ?? false,
+              onChanged: (v) => ref.read(voiceConsentProvider.notifier).set(v),
+            ),
             const Divider(),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
