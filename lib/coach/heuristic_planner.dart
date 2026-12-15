@@ -201,7 +201,10 @@ class HeuristicPlanner {
     return PlanItem(
       taskId: c.taskId,
       title: c.title,
-      estimateMinutes: c.estimateMinutes ?? defaultEstimateMinutes,
+      // The shared schema allows 1..720 (tasks.estimate_minutes allows up
+      // to 1440).
+      estimateMinutes:
+          (c.estimateMinutes ?? defaultEstimateMinutes).clamp(1, 720),
       reason: reasons.join('. '),
       citations: c.carryoverCitations,
     );

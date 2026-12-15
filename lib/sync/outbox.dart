@@ -386,6 +386,8 @@ class Outbox {
     );
   }
 
+  // 0x7fffffff, not `1 << 32`: on the web `1 << 32` is 0 and nextInt(0)
+  // throws a RangeError.
   String _newToken() => '${_clock().microsecondsSinceEpoch.toRadixString(36)}-'
-      '${_random.nextInt(1 << 32).toRadixString(36)}';
+      '${_random.nextInt(0x7fffffff).toRadixString(36)}';
 }

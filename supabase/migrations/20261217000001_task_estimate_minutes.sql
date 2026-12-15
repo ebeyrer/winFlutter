@@ -47,8 +47,11 @@ begin
       check (estimate_minutes is null or estimate_minutes between 1 and 1440)
     $sql$;
   end if;
+
+  -- Inside the guard: without public.tasks there is no column to comment.
+  execute $sql$
+    comment on column public.tasks.estimate_minutes is
+      'Planned minutes for the task (1 to 1440), or null for no estimate.'
+  $sql$;
 end
 $$;
-
-comment on column public.tasks.estimate_minutes is
-  'Planned minutes for the task (1 to 1440), or null for no estimate.';
