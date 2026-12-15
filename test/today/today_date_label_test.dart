@@ -25,6 +25,39 @@ void main() {
     });
   });
 
+  group('todayHeaderSubtitle', () {
+    test('gives the full date for relative labels', () {
+      expect(
+        todayHeaderSubtitle(DateTime(2026, 1, 29), now),
+        'Thursday, January 29',
+      );
+      expect(
+        todayHeaderSubtitle(DateTime(2026, 1, 28), now),
+        'Wednesday, January 28',
+      );
+    });
+
+    test('adds the year across a year end', () {
+      final jan1 = DateTime(2026, 1, 1, 9);
+      expect(
+        todayHeaderSubtitle(DateTime(2025, 12, 31), jan1),
+        'Wednesday, December 31, 2025',
+      );
+    });
+
+    test('gives the distance for other dates', () {
+      expect(todayHeaderSubtitle(DateTime(2026, 1, 26), now), '3 days ago');
+      expect(todayHeaderSubtitle(DateTime(2026, 2, 3), now), 'In 5 days');
+      expect(todayHeaderSubtitle(DateTime(2026, 2, 12), now), 'In 2 weeks');
+      expect(todayHeaderSubtitle(DateTime(2026, 2, 13), now), 'In 15 days');
+    });
+
+    test('counts calendar days across a daylight saving change', () {
+      final march = DateTime(2026, 3, 7, 23, 30);
+      expect(todayHeaderSubtitle(DateTime(2026, 3, 10), march), 'In 3 days');
+    });
+  });
+
   group('shiftCalendarDays', () {
     test('moves by calendar day across month and year ends', () {
       expect(shiftCalendarDays(DateTime(2026, 1, 31), 1), DateTime(2026, 2, 1));

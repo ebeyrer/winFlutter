@@ -137,6 +137,8 @@ abstract final class DesignAccessibility {
 /// - Always implement all three states for async content
 /// - Errors must be user-actionable: retry, open settings, learn more
 /// - Empty states should guide users to take action
+/// - Two empty states on one screen: the second uses
+///   `EmptyStateEmphasis.secondary`, so the screen keeps one primary action
 ///
 /// ### Icons
 /// - Add icons only when they improve scanning or disambiguate meaning
@@ -146,6 +148,8 @@ abstract final class DesignAccessibility {
 /// - Subtle and functional only (state changes, navigation)
 /// - 200ms `easeOutCubic` (`kMotionShort`, `kMotionCurve` in theme.dart)
 /// - Respect `MediaQuery.disableAnimations` (reduce motion)
+/// - New content (empty states) enters with `EntranceMotion`: a 300ms fade
+///   and 8px rise
 /// - Haptics through `lib/ui/haptics.dart` only
 ///
 /// ### Primary action

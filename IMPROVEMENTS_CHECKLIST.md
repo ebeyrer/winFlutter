@@ -77,7 +77,7 @@ This checklist turns the current scaffold into a **professional, personal-feelin
 - [ ] **Acceptance criteria**:
   - [ ] Reusable widgets exist for:
     - [ ] `SectionHeader` (title + optional trailing action)
-    - [ ] `EmptyStateCard` (icon + title + description + CTA)
+    - [x] `EmptyStateCard` (icon + title + description + CTA)
     - [ ] `InfoBanner` (neutral/warn/error styles)
     - [ ] `PrimaryActionBar` (sticky bottom actions on forms, if desired)
 - [ ] **Likely files**: `lib/ui/components/**` or `lib/ui/widgets/**`
@@ -166,13 +166,14 @@ This checklist turns the current scaffold into a **professional, personal-feelin
 > Current state: date nav exists (prev/next/today) and a placeholder card. No tasks/habits/reflections/scoring.
 
 ### 4.1 Upgrade date controls (prev/next + date picker)
-- [ ] **Goal**: Make date selection fast and clear.
-- [ ] **Acceptance criteria**:
-  - [ ] Prev / Next buttons remain.
-  - [ ] Add a date picker (`showDatePicker`) that sets the selected date.
-  - [ ] “Go to Today” appears only when not on today (optional polish).
-  - [ ] Date is displayed in a friendly format (e.g. “Mon, Jan 5” + smaller YMD).
-- [ ] **Likely files**: `lib/features/today/today_screen.dart`
+- [x] **Goal**: Make date selection fast and clear.
+- [x] **Acceptance criteria**:
+  - [x] Prev / Next buttons remain.
+  - [x] Add a date picker (`showDatePicker`) that sets the selected date.
+  - [x] “Go to Today” appears only when not on today (optional polish).
+  - [x] Date is displayed in a friendly format (e.g. “Mon, Jan 5” + smaller YMD).
+- [x] **Likely files**: `lib/features/today/today_screen.dart`
+- Done 2026-12-15: two-line header (`TodayDateHeaderLabel`): "Today" over "Tuesday, December 15", or "Fri, Dec 18" over "In 3 days". The label slides in from the side of the move (reduce motion: no slide).
 
 ### 4.2 Tasks: Must‑Win + Nice‑to‑Do lists (CRUD)
 - [ ] **Goal**: This is the daily execution core.
@@ -182,7 +183,7 @@ This checklist turns the current scaffold into a **professional, personal-feelin
   - [ ] Toggle completed.
   - [ ] Edit title.
   - [ ] Delete with confirmation.
-  - [ ] Empty states for each list with a helpful CTA.
+  - [x] Empty states for each list with a helpful CTA.
 - [ ] **Implementation notes**:
   - [ ] Keep interactions “1-hand friendly”: quick add, swipe actions optional.
   - [ ] Use optimistic updates with rollback (optional).
