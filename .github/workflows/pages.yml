@@ -4,7 +4,7 @@ name: Pages
 # GitHub Pages. Runs on pushes to main that change it, or by hand.
 on:
   push:
-    branches: [main]
+    branches: [main, integration/persona-fixes] # TEMP: first deploy
     paths: ["web_invite/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
