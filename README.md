@@ -358,6 +358,12 @@ flutter test
 - `assets/env.example` is safe to commit and should contain only placeholders.
 - **OpenAI keys never belong in the Flutter app**. If you enable LLM translation, set `OPENAI_API_KEY` on the **Supabase Edge Function** environment instead.
 - If you’re publishing screenshots/logs, avoid including `SUPABASE_ANON_KEY` or any JWTs.
+- `tools/secret_scan/run.sh` (first step of the CI `app` job) fails if a service role key, OpenAI key or private key appears in `lib/`, `assets/` or the native projects.
+- Every table in `public` must have RLS on. `supabase/tests/security_hardening_test.sql` checks this, plus `search_path` on every `SECURITY DEFINER` function, and fails CI when a new migration misses either.
+
+What is **not** protected on the device (by design today):
+- **Demo mode** (`DEMO_MODE=true`) keeps tasks, habits, reflections and notes as plain JSON in SharedPreferences / UserDefaults. Do not use demo mode for real personal data. Supabase mode keeps the session in the Keychain (`SecureSessionStorage`).
+- **Focus restrictions** are friction, not a lock. On a rooted Android device or with a debugger, the session state in SharedPreferences (`allowedAppsJson`, `cardRequired`, `emergencyUntilMillis`) can be edited. The iOS Screen Time selection lives in App Group UserDefaults and is not secret.
 
 ---
 
