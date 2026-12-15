@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'dart:async';
@@ -635,7 +636,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     ref.listen<AsyncValue<TaskChangeEvent?>>(
       taskRealtimeChangesProvider,
       (previous, next) {
-        final event = next.valueOrNull;
+        final event = next.value;
         if (event != null) {
           // Trigger a refresh by incrementing the refresh counter.
           ref.read(_allTasksRefreshProvider.notifier).state++;
@@ -809,7 +810,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
             Builder(
               builder: (context) {
                 final zombiesAsync = ref.watch(zombieTasksProvider);
-                final zombies = zombiesAsync.valueOrNull;
+                final zombies = zombiesAsync.value;
                 if (zombies == null || zombies.isEmpty) {
                   return const SizedBox.shrink();
                 }

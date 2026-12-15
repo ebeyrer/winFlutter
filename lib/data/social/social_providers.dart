@@ -13,7 +13,7 @@ import 'supabase_social_repository.dart';
 /// The social providers and the per-user local state watch this provider.
 /// Thus a sign-in as a different user gives fresh data.
 final socialUserIdProvider = Provider<String?>((ref) {
-  return ref.watch(authStateProvider.select((a) => a.valueOrNull?.userId));
+  return ref.watch(authStateProvider.select((a) => a.value?.userId));
 });
 
 /// The social repository.

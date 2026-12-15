@@ -19,7 +19,7 @@ class ActiveSessionTaskUnlockController
   @override
   Future<ActiveSessionTaskUnlockConfig?> build() async {
     final prefs = ref.watch(sharedPreferencesProvider);
-    final session = ref.watch(activeFocusSessionProvider).valueOrNull;
+    final session = ref.watch(activeFocusSessionProvider).value;
     if (session == null || !session.isActive) {
       // Best-effort cleanup: if no active session, an unlock config is meaningless.
       await prefs.remove(_kKey);
@@ -74,9 +74,9 @@ class ActiveSessionTaskUnlockController
   Future<void> updateRequiredTaskIds({
     required List<String> requiredTaskIds,
   }) async {
-    final current = state.valueOrNull;
+    final current = state.value;
     if (current == null) return;
-    final session = ref.read(activeFocusSessionProvider).valueOrNull;
+    final session = ref.read(activeFocusSessionProvider).value;
     if (session == null || !session.isActive) return;
     await setForActiveSession(
       session: session,

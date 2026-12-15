@@ -10,7 +10,7 @@ import 'supabase.dart';
 final isAdminProvider = FutureProvider<bool?>((ref) async {
   final env = ref.watch(envProvider);
   final supabase = ref.watch(supabaseProvider);
-  final auth = ref.watch(authStateProvider).valueOrNull;
+  final auth = ref.watch(authStateProvider).value;
 
   // Demo mode is never admin.
   if (env.demoMode || auth?.isDemo == true) {

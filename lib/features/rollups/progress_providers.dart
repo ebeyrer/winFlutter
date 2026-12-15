@@ -73,7 +73,7 @@ final progressStatsProvider = Provider.autoDispose
   final yesterdayTasks = ref.watch(
     todayControllerProvider(yesterdayYmd).select((d) => d.tasks),
   );
-  final ledger = ref.watch(dayLedgerProvider(yesterdayYmd)).valueOrNull;
+  final ledger = ref.watch(dayLedgerProvider(yesterdayYmd)).value;
   // A Must-Win that moved off yesterday before 03:00 still counts there.
   final yesterday =
       tallyWithLedger(tasks: yesterdayTasks, ledger: ledger ?? const []);

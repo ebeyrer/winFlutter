@@ -553,14 +553,14 @@ void main() {
     );
     expect(started, isTrue);
     await pumpEventQueue();
-    final id = container.read(activeFocusSessionProvider).valueOrNull!.id;
+    final id = container.read(activeFocusSessionProvider).value!.id;
     expect(repo.calls, ['start:$id']);
 
     engine.authorized = false;
     await service().onAppResumed();
     await pumpEventQueue();
 
-    expect(container.read(activeFocusSessionProvider).valueOrNull, isNull);
+    expect(container.read(activeFocusSessionProvider).value, isNull);
     expect(sessions.history.first.endReason, FocusSessionEndReason.userEarlyExit);
     expect(repo.calls, ['start:$id', 'heartbeat:$id', 'end:$id:early']);
   });
@@ -579,12 +579,12 @@ void main() {
     );
     expect(started, isTrue);
     await pumpEventQueue();
-    final id = container.read(activeFocusSessionProvider).valueOrNull!.id;
+    final id = container.read(activeFocusSessionProvider).value!.id;
 
     await service().onAppResumed();
     await pumpEventQueue();
 
-    expect(container.read(activeFocusSessionProvider).valueOrNull, isNotNull);
+    expect(container.read(activeFocusSessionProvider).value, isNotNull);
     expect(repo.calls, ['start:$id', 'heartbeat:$id']);
   });
 

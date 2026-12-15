@@ -208,7 +208,7 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
     ];
 
     // Add admin dashboard if user is admin
-    if (isAdminAsync.valueOrNull == true) {
+    if (isAdminAsync.value == true) {
       destinations.add(
         const _NavItem(
           icon: Icons.admin_panel_settings_outlined,

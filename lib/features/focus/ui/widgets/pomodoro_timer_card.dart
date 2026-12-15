@@ -46,7 +46,7 @@ class _PomodoroTimerCardState extends ConsumerState<PomodoroTimerCard> {
     final timer = ref.watch(pomodoroTimerControllerProvider);
     final controller = ref.read(pomodoroTimerControllerProvider.notifier);
 
-    final now = ref.watch(nowTickerProvider).valueOrNull ?? DateTime.now();
+    final now = ref.watch(nowTickerProvider).value ?? DateTime.now();
     final remaining = timer.remainingAt(now);
     final shown = timer.displayRemainingAt(now);
     final progress = timer.progressAt(now);

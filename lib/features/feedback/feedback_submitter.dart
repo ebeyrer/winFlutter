@@ -14,7 +14,7 @@ abstract class FeedbackSubmitter {
 
 final feedbackSubmitterProvider = Provider<FeedbackSubmitter?>((ref) {
   final env = ref.watch(envProvider);
-  final auth = ref.watch(authStateProvider).valueOrNull;
+  final auth = ref.watch(authStateProvider).value;
   final supabase = ref.watch(supabaseProvider);
   final client = supabase.client;
 

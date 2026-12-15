@@ -80,7 +80,7 @@ final _routerRefreshNotifierProvider = Provider<_RouterRefreshNotifier>((ref) {
 });
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final auth = ref.watch(authStateProvider).valueOrNull;
+  final auth = ref.watch(authStateProvider).value;
   final refreshNotifier = ref.watch(_routerRefreshNotifierProvider);
 
   return GoRouter(

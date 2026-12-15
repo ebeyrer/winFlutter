@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
 import '../../app/auth.dart';
@@ -104,7 +105,7 @@ class PushNotificationService {
     // Re-sync token on auth changes (e.g., user signs in later).
     _authSub ??= _ref.listen<AsyncValue<AuthState>>(authStateProvider,
         (previous, next) {
-      final auth = next.valueOrNull;
+      final auth = next.value;
       if (auth == null || !auth.isSignedIn || auth.isDemo) return;
       unawaited(drainPendingNotificationActions());
       unawaited(() async {
@@ -305,7 +306,7 @@ class PushNotificationService {
   Future<void> _upsertDeviceToken(String token) async {
     // Only when Supabase is configured + user is signed in.
     final supabaseState = _ref.read(supabaseProvider);
-    final auth = _ref.read(authStateProvider).valueOrNull;
+    final auth = _ref.read(authStateProvider).value;
     if (!supabaseState.isInitialized) return;
     if (auth == null || !auth.isSignedIn || auth.isDemo) return;
 

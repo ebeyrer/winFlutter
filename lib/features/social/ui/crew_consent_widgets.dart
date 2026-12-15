@@ -120,7 +120,7 @@ class CrewInvitesSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final list = ref.watch(crewInvitesProvider).valueOrNull ?? const [];
+    final list = ref.watch(crewInvitesProvider).value ?? const [];
     if (list.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -317,7 +317,7 @@ class MyCrewRsvpsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rsvps = ref.watch(myCrewRsvpsProvider).valueOrNull;
+    final rsvps = ref.watch(myCrewRsvpsProvider).value;
     if (rsvps == null || rsvps.members.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -404,7 +404,7 @@ class _FriendSettingsTilesState extends ConsumerState<FriendSettingsTiles> {
 
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(friendSettingsProvider).valueOrNull;
+    final all = ref.watch(friendSettingsProvider).value;
     final s = _local ?? all?[widget.friend.userId] ?? FriendSettings.none;
     final enabled = all != null && !_busy;
     return Column(
@@ -475,7 +475,7 @@ class _FriendStrugglesTileState extends ConsumerState<FriendStrugglesTile> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(notifyFriendStrugglesProvider);
-    final value = _local ?? async.valueOrNull ?? false;
+    final value = _local ?? async.value ?? false;
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('Tell me when friends struggle'),

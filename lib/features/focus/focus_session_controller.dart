@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 
 import '../../data/focus/focus_policy_repository.dart';
 import '../../data/focus/focus_session_repository.dart';
@@ -124,7 +125,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
   }
 
   Future<void> reconcileIfExpired() async {
-    final active = state.valueOrNull;
+    final active = state.value;
     if (active == null || !active.isActive) return;
     final now = DateTime.now();
     if (active.isPaused) {
@@ -147,7 +148,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
   /// Returns false if no session is active, a pause runs already, or the
   /// session has no pauses left. The caller tells the server.
   Future<bool> pauseForCall() async {
-    final active = state.valueOrNull;
+    final active = state.value;
     if (active == null || !active.isActive) return false;
     if (active.isPaused || active.pausesLeft <= 0) return false;
     final now = DateTime.now();
@@ -170,7 +171,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
   /// Ends the call pause that runs now. It moves the planned end by the
   /// pause time (at most [FocusSession.maxPause]).
   Future<void> resumeFromPause() async {
-    final active = state.valueOrNull;
+    final active = state.value;
     if (active == null || !active.isActive || !active.isPaused) return;
     final now = DateTime.now();
     final newEnd = active.effectivePlannedEndAt(now);
@@ -243,7 +244,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
       );
     }
 
-    final active = state.valueOrNull;
+    final active = state.value;
     if (active != null && active.isActive) return false;
 
     ref.read(focusStartErrorProvider.notifier).state = null;
@@ -332,7 +333,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     required FocusSessionEndReason reason,
     DateTime? endedAt,
   }) async {
-    final active = state.valueOrNull;
+    final active = state.value;
     if (active == null) {
       // A crew session can still be active (for example, after a crash).
       _crewOrphanEnded();
@@ -360,9 +361,10 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
           notificationIdForFocusSession(active.id),
         );
 
-    // Preserve the previous session while we perform the slow platform cleanup,
-    // so the UI can show "Ending..." instead of blank-loading the whole card.
-    state = const AsyncLoading<FocusSession?>().copyWithPrevious(state);
+    // Riverpod keeps the previous session in a loading state, so the UI can
+    // show "Ending..." during the slow platform cleanup instead of
+    // blank-loading the whole card.
+    state = const AsyncLoading<FocusSession?>();
     state = await AsyncValue.guard(() async {
       await _engine.endSession();
       try {
@@ -400,7 +402,7 @@ class ActiveFocusSessionController extends AsyncNotifier<FocusSession?> {
     required Duration duration,
     required int maxPerSession,
   }) async {
-    final active = state.valueOrNull;
+    final active = state.value;
     if (active == null || !active.isActive) return;
     if (active.emergencyUnlocksUsed >= maxPerSession) {
       throw StateError('No emergency exceptions remaining for this session');

@@ -108,7 +108,7 @@ class _FocusPolicyEditorScreenState
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final engine = ref.read(restrictionEngineProvider);
-    final policies = ref.watch(focusPolicyListProvider).valueOrNull ?? const [];
+    final policies = ref.watch(focusPolicyListProvider).value ?? const [];
     _policy ??= policies.where((p) => p.id == widget.policyId).firstOrNull;
     final policy = _policy;
 

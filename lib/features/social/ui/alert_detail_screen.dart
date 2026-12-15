@@ -186,7 +186,7 @@ class _ClownPhotoState extends ConsumerState<_ClownPhoto> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(clownPhotoUrlProvider(widget.path));
-    final url = async.valueOrNull;
+    final url = async.value;
     final noUrl = !async.isLoading && (async.hasError || url == null);
     if (_failed || noUrl) return const PhotoMissingRow(expired: false);
 

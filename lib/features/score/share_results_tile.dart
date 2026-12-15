@@ -55,8 +55,8 @@ class _ShareResultsTileState extends ConsumerState<ShareResultsTile> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(shareDayResultsProvider);
-    final value = _pending ?? async.valueOrNull;
-    if (async.valueOrNull == null && !async.isLoading && _pending == null) {
+    final value = _pending ?? async.value;
+    if (async.value == null && !async.isLoading && _pending == null) {
       // No server (demo mode or offline at load): hide the row.
       return const SizedBox.shrink();
     }

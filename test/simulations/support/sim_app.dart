@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:win_flutter/app/auth.dart';
 import 'package:win_flutter/app/env.dart';
@@ -67,10 +67,8 @@ Future<Widget> simApp({
       ...prefs,
     },
     dark: dark,
+    env: Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: false),
     overrides: [
-      envProvider.overrideWithValue(
-        Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: false),
-      ),
       authStateProvider.overrideWith((ref) => Stream.value(auth)),
       socialRepositoryProvider.overrideWithValue(repo),
       notificationServiceProvider

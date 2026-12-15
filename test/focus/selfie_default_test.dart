@@ -122,7 +122,7 @@ void main() {
                   onPressed: () => ref
                       .read(dumbPhoneSessionGateControllerProvider.notifier)
                       .setRequireSelfieToEndEarly(context, false),
-                  child: Text('on=${s.valueOrNull?.requireSelfieToEndEarly}'),
+                  child: Text('on=${s.value?.requireSelfieToEndEarly}'),
                 );
               },
             ),

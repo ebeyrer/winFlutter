@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/app.dart';
 import 'app/bootstrap.dart';
 import 'app/theme.dart';
+import 'features/account/sign_out_service.dart';
+import 'app/provider_retry.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,6 +26,8 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final container = ProviderContainer(
+    observers: [liveProviderTracker],
+    retry: noProviderRetry,
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
     ],

@@ -12,12 +12,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/app/app.dart';
 import 'package:win_flutter/app/env.dart';
 import 'package:win_flutter/app/theme.dart';
+import 'package:win_flutter/app/provider_retry.dart';
 
 /// One iPhone screen size, in logical points.
 class AuditDevice {
@@ -130,6 +132,7 @@ Future<ProviderScope> auditScope({
   bool dark = false,
   Map<String, Object> prefs = const {},
   List<Override> overrides = const [],
+  Env? env,
 }) async {
   SharedPreferences.setMockInitialValues({
     'app_theme_brightness': dark ? 'dark' : 'light',
@@ -138,10 +141,13 @@ Future<ProviderScope> auditScope({
   final p = await SharedPreferences.getInstance();
   return ProviderScope(
     key: UniqueKey(),
+    retry: noProviderRetry,
     overrides: [
       sharedPreferencesProvider.overrideWithValue(p),
+      // Riverpod 3 refuses two overrides of one provider, so a caller sets
+      // the env with [env], not with [overrides].
       envProvider.overrideWithValue(
-        Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: true),
+        env ?? Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: true),
       ),
       ...overrides,
     ],

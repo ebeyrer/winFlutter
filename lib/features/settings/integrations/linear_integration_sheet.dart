@@ -131,7 +131,7 @@ class _LinearIntegrationSheetState extends ConsumerState<LinearIntegrationSheet>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final stateAsync = ref.watch(linearIntegrationControllerProvider);
-    final state = stateAsync.valueOrNull;
+    final state = stateAsync.value;
 
     final masked = (state?.maskedApiKey ?? '').trim();
     final hasKey = state?.hasApiKey == true;

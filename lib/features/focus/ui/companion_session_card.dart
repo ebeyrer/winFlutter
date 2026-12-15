@@ -20,7 +20,7 @@ final companionStopSenderProvider =
     Provider<Future<void> Function()>((ref) {
   return () async {
     final client = ref.read(supabaseProvider).client;
-    final auth = ref.read(authStateProvider).valueOrNull;
+    final auth = ref.read(authStateProvider).value;
     final uid = client?.auth.currentUser?.id;
     if (client == null ||
         auth == null ||
@@ -78,13 +78,13 @@ class _CompanionSessionCardState extends ConsumerState<CompanionSessionCard> {
     final scheme = theme.colorScheme;
     final c = widget.companion;
     final crew = c.crew;
-    final now = ref.watch(nowTickerProvider).valueOrNull ?? DateTime.now();
+    final now = ref.watch(nowTickerProvider).value ?? DateTime.now();
 
     // During a call pause the time stops; the iPhone moves the end later.
     final pausedAt = crew?.pausedAt;
     final remaining =
         c.session.plannedEndAt.difference(pausedAt ?? now);
-    final friends = ref.watch(acceptedFriendsProvider).valueOrNull;
+    final friends = ref.watch(acceptedFriendsProvider).value;
 
     return Card(
       key: const Key('companion_session_card'),

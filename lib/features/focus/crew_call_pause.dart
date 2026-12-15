@@ -116,7 +116,7 @@ class CrewCallPause {
   /// True while the session of [sessionId] runs, is not paused again, and
   /// its crew session is active. Else a late resume has no use.
   bool _stillResumed(String sessionId) {
-    final s = _ref.read(activeFocusSessionProvider).valueOrNull;
+    final s = _ref.read(activeFocusSessionProvider).value;
     return s != null &&
         s.id == sessionId &&
         s.isActive &&
@@ -165,7 +165,7 @@ class CrewCallWatcher {
     });
     _sessionSub = _ref.listen<AsyncValue<FocusSession?>>(
       activeFocusSessionProvider,
-      (_, next) => unawaited(_sync(next.valueOrNull)),
+      (_, next) => unawaited(_sync(next.value)),
       fireImmediately: true,
     );
   }
@@ -186,7 +186,7 @@ class CrewCallWatcher {
 
   @visibleForTesting
   Future<void> onCallStateChanged(bool active) async {
-    final session = _ref.read(activeFocusSessionProvider).valueOrNull;
+    final session = _ref.read(activeFocusSessionProvider).value;
     if (session == null || !session.isActive) return;
     final pauser = _ref.read(crewCallPauseProvider);
     if (active) {

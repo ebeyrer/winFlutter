@@ -32,8 +32,8 @@ class TodayTrackersCard extends ConsumerWidget {
 
     // A tracker edit in Settings changes the list. Load the card again.
     ref.listen(trackersListProvider, (prev, next) {
-      final before = prev?.valueOrNull;
-      final after = next.valueOrNull;
+      final before = prev?.value;
+      final after = next.value;
       if (before != null && after != null && !identical(before, after)) {
         ref.invalidate(provider);
       }

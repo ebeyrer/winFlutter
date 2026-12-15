@@ -46,7 +46,7 @@ class _ReminderSettingsTileState extends ConsumerState<ReminderSettingsTile> {
     );
     // F22: a reminder that iOS blocks is not "every day at 8:00".
     final blocked = store.reminderEnabled &&
-        ref.watch(notificationAuthStatusProvider).valueOrNull ==
+        ref.watch(notificationAuthStatusProvider).value ==
             NotificationAuthStatus.denied;
     return ListTile(
       contentPadding: EdgeInsets.zero,

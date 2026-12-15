@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/auth.dart';
@@ -18,7 +18,7 @@ final todayFocusControllerProvider =
 
   // Match TodayController behavior: only treat as "Supabase mode" when we have a
   // tasks repo AND a signed-in session.
-  final auth = ref.watch(authStateProvider).valueOrNull;
+  final auth = ref.watch(authStateProvider).value;
   final isSupabaseMode = tasksRepo != null && (auth?.isSignedIn ?? false);
 
   final controller = TodayFocusController(

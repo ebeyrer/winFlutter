@@ -24,7 +24,7 @@ final focusPolicyRepositoryProvider = Provider<FocusPolicyRepository>((ref) {
 final supabaseFocusSessionSyncProvider =
     Provider<SupabaseFocusSessionSync?>((ref) {
   final supabase = ref.watch(supabaseProvider);
-  final auth = ref.watch(authStateProvider).valueOrNull;
+  final auth = ref.watch(authStateProvider).value;
 
   if (!supabase.isInitialized) return null;
   if (auth == null || !auth.isSignedIn || auth.isDemo) return null;

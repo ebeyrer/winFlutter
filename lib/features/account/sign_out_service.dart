@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -360,15 +361,43 @@ final Set<ProviderOrFamily> _keepOnUserChange = {
 /// provider of user data is reset with no change here. A provider that a
 /// widget watches builds again at once. Other providers build again at the
 /// next read.
+///
+/// [container] must have [liveProviderTracker] in its observers, or nothing
+/// is reset.
 void resetUserProviders(ProviderContainer container) {
-  for (final element in container.getAllProviderElements().toList()) {
-    final origin = element.origin;
-    if (_keepOnUserChange.contains(origin)) continue;
-    final family = origin.from;
+  for (final provider in liveProviderTracker.providersOf(container)) {
+    if (_keepOnUserChange.contains(provider)) continue;
+    final family = provider.from;
     if (family != null && _keepOnUserChange.contains(family)) continue;
-    container.invalidate(origin);
+    container.invalidate(provider);
   }
 }
+
+/// Tracks the providers that are alive in each container.
+///
+/// Riverpod 3 no longer lists the providers of a container in its public
+/// API, so [resetUserProviders] reads them from here. Add it to the observers
+/// of each container that [resetUserProviders] resets.
+final class LiveProviderTracker extends ProviderObserver {
+  final _live = Expando<Set<ProviderBase<Object?>>>();
+
+  /// The providers alive in [container], as a copy.
+  List<ProviderBase<Object?>> providersOf(ProviderContainer container) =>
+      _live[container]?.toList() ?? const [];
+
+  @override
+  void didAddProvider(ProviderObserverContext context, Object? value) {
+    (_live[context.container] ??= {}).add(context.provider);
+  }
+
+  @override
+  void didDisposeProvider(ProviderObserverContext context) {
+    _live[context.container]?.remove(context.provider);
+  }
+}
+
+/// The tracker of the app's containers.
+final liveProviderTracker = LiveProviderTracker();
 
 final localUserDataCleanerProvider = Provider<LocalUserDataCleaner>((ref) {
   final engine = ref.watch(restrictionEngineProvider);
@@ -379,7 +408,7 @@ final localUserDataCleanerProvider = Provider<LocalUserDataCleaner>((ref) {
     releaseRestrictions: () => releaseFocusRestrictions(engine),
     cancelFocusNotifications: () async {
       // The memory state first, then the store (read before the clear).
-      final known = ref.read(activeFocusSessionProvider).valueOrNull?.id;
+      final known = ref.read(activeFocusSessionProvider).value?.id;
       final stored =
           ref.read(focusSessionRepositoryProvider).getActiveSession();
       final notifications = ref.read(notificationServiceProvider);

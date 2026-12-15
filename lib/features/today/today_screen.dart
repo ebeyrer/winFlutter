@@ -567,7 +567,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     ref.listen<AsyncValue<TaskChangeEvent?>>(
       taskRealtimeChangesProvider,
       (previous, next) {
-        final event = next.valueOrNull;
+        final event = next.value;
         if (event != null && taskChangeAffectsDate(event, ymd)) {
           debugPrint(
             '[TodayScreen] Refreshing tasks due to realtime event: $event',
@@ -594,7 +594,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final today = ref.watch(todayControllerProvider(ymd));
     final controller = ref.read(todayControllerProvider(ymd).notifier);
     final activeSessionAsync = ref.watch(activeFocusSessionProvider);
-    final activeSession = activeSessionAsync.valueOrNull;
+    final activeSession = activeSessionAsync.value;
     final hasActiveSession = activeSession != null && activeSession.isActive;
     final env = ref.watch(envProvider);
     final supabaseState = ref.watch(supabaseProvider);
@@ -2617,7 +2617,7 @@ class _FocusActionLane extends ConsumerWidget {
     final task = focusTask;
     final theme = Theme.of(context);
     final blocksApps =
-        ref.watch(restrictionPermissionsProvider).valueOrNull?.isSupported ??
+        ref.watch(restrictionPermissionsProvider).value?.isSupported ??
             !kIsWeb;
 
     if (task == null) {
@@ -2658,7 +2658,7 @@ class _FocusActionLane extends ConsumerWidget {
     String starterStep = task.starterStep ?? '';
     if (taskDetailsRepoPresent) {
       final detailsAsync = ref.watch(taskDetailsProvider(task.id));
-      starterStep = detailsAsync.valueOrNull?.nextStep ?? '';
+      starterStep = detailsAsync.value?.nextStep ?? '';
     }
     final hasStarterStep = starterStep.trim().isNotEmpty;
 
@@ -2856,7 +2856,7 @@ class _ActiveFocusSessionCardState
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    final now = ref.watch(nowTickerProvider).valueOrNull ?? DateTime.now();
+    final now = ref.watch(nowTickerProvider).value ?? DateTime.now();
     final remainingRaw = session.plannedEndAt.difference(now);
     final remaining = remainingRaw.isNegative ? Duration.zero : remainingRaw;
     final totalSeconds =

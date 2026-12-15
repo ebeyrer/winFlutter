@@ -528,7 +528,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   // for admins. Use the same condition here, so that the
                   // "Open settings" button never goes to a dead end.
                   final canConfigureLinear = kDebugMode ||
-                      ref.watch(isAdminProvider).valueOrNull == true;
+                      ref.watch(isAdminProvider).value == true;
                   final header = _buildTaskHeaderCard(
                     context,
                     title: title,

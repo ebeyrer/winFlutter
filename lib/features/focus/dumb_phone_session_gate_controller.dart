@@ -80,7 +80,7 @@ class DumbPhoneSessionGateController
   Future<DumbPhoneSessionGateState> build() async {
     final prefs = ref.watch(sharedPreferencesProvider);
 
-    final session = ref.watch(activeFocusSessionProvider).valueOrNull;
+    final session = ref.watch(activeFocusSessionProvider).value;
 
     final explicit = prefs.getBool(_kRequireSelfieToEndEarly);
     final hasCrew = await _hasCrew();
@@ -127,7 +127,7 @@ class DumbPhoneSessionGateController
     }
 
     final prefs = ref.read(sharedPreferencesProvider);
-    final current = state.valueOrNull;
+    final current = state.value;
     final sessionActive = current?.sessionActive == true;
 
     if (sessionActive) {
@@ -179,7 +179,7 @@ class DumbPhoneSessionGateController
       final ok = await _ensureUnlockTasksSatisfied(context);
       if (!ok) return;
     }
-    final current = state.valueOrNull;
+    final current = state.value;
     if (current?.requireSelfieToEndEarly == true &&
         reason == FocusSessionEndReason.userEarlyExit) {
       if (!context.mounted) return;
@@ -193,7 +193,7 @@ class DumbPhoneSessionGateController
 
   Future<bool> _ensureUnlockTasksSatisfied(BuildContext context) async {
     final config =
-        ref.read(activeSessionTaskUnlockControllerProvider).valueOrNull;
+        ref.read(activeSessionTaskUnlockControllerProvider).value;
     final requiredCount = config?.requiredCount ?? 0;
     final ymd = config?.ymd;
     if (requiredCount <= 0 || ymd == null || ymd.isEmpty) return true;
