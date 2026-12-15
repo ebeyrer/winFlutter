@@ -198,6 +198,8 @@ Local serve (requires Supabase CLI):
 supabase functions serve assistant --no-verify-jwt
 ```
 
+`--no-verify-jwt` is for local serve only. Deploy without it: `supabase/config.toml` sets `verify_jwt = true` for `assistant` and `apple_siwa`.
+
 Deploy:
 
 ```bash
@@ -215,7 +217,7 @@ Common Function env vars (set in Supabase for the deployed function):
 - Optional (recommended):
   - `OPENAI_API_KEY` (enables LLM translation; otherwise heuristic fallback)
   - `OPENAI_MODEL` (default: `gpt-4o-mini`)
-  - `ASSISTANT_ALLOWED_ORIGINS` (Origin allowlist)
+  - `ASSISTANT_ALLOWED_ORIGINS` (Origin allowlist; unset = loopback origins only, so a web client needs it)
   - `ASSISTANT_RPM` (per-user rate limit; default `20`)
   - `ASSISTANT_MAX_TRANSCRIPT_CHARS` (default `2000`)
   - `ASSISTANT_OPENAI_TIMEOUT_MS` (default `12000`)

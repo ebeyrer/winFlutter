@@ -24,7 +24,7 @@ supabase functions serve assistant --no-verify-jwt
 
 - **What it does**: runs the edge function locally so the Flutter client can call it via `Supabase.instance.client.functions.invoke('assistant', ...)`.
 
-> Note: In production you should verify JWTs. Locally, `--no-verify-jwt` is convenient during development.
+> Note: `--no-verify-jwt` is for local serve only. Never pass it to `supabase functions deploy`. `supabase/config.toml` pins `verify_jwt = true` for `assistant` and `apple_siwa`, so a plain deploy keeps JWT checks on.
 
 ## Deploy
 
