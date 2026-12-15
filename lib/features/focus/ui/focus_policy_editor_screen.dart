@@ -338,7 +338,9 @@ class _AllowedAppsCard extends StatelessWidget {
                 },
                 icon: const Icon(Icons.apps),
                 label: Text(
-                  android.isEmpty ? 'Choose allowed apps' : 'Change allowed apps',
+                  android.isEmpty
+                      ? 'Choose allowed apps'
+                      : 'Change allowed apps',
                 ),
               ),
             ),
