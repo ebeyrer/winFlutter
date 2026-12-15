@@ -12,6 +12,10 @@ enum FocusSessionEndReason {
   userEarlyExit,
   emergencyException,
   engineFailure,
+
+  /// The crew excused the user (an approved emergency exit, crew v2 R17).
+  /// It is not a failure.
+  approvedExit,
 }
 
 class FocusSession {
@@ -25,7 +29,15 @@ class FocusSession {
     this.endedAt,
     this.endReason,
     required this.emergencyUnlocksUsed,
+    this.pauseCount = 0,
+    this.pausedAt,
   });
+
+  /// The longest time of one call pause (crew v2 R16).
+  static const Duration maxPause = Duration(minutes: 10);
+
+  /// The number of call pauses for one session (crew v2 R16).
+  static const int maxPauses = 2;
 
   final String id;
   final String policyId;
@@ -45,7 +57,54 @@ class FocusSession {
 
   final int emergencyUnlocksUsed;
 
+  /// The number of call pauses that this session used (crew v2 R16).
+  final int pauseCount;
+
+  /// The start of the call pause that runs now, or null.
+  ///
+  /// While a pause runs, [plannedEndAt] stays the same. The resume moves it
+  /// by the pause time (at most [maxPause]).
+  final DateTime? pausedAt;
+
   bool get isActive => status == FocusSessionStatus.active;
+
+  bool get isPaused => pausedAt != null;
+
+  int get pausesLeft => (maxPauses - pauseCount).clamp(0, maxPauses);
+
+  /// The time that the pause that runs now adds at [now].
+  Duration pauseElapsed(DateTime now) {
+    final p = pausedAt;
+    if (p == null) return Duration.zero;
+    final d = now.difference(p);
+    if (d.isNegative) return Duration.zero;
+    return d > maxPause ? maxPause : d;
+  }
+
+  /// The planned end at [now], with the pause that runs now.
+  DateTime effectivePlannedEndAt(DateTime now) =>
+      plannedEndAt.add(pauseElapsed(now));
+
+  FocusSession copyWith({
+    DateTime? plannedEndAt,
+    int? emergencyUnlocksUsed,
+    int? pauseCount,
+    DateTime? pausedAt,
+    bool clearPausedAt = false,
+  }) =>
+      FocusSession(
+        id: id,
+        policyId: policyId,
+        startedAt: startedAt,
+        plannedEndAt: plannedEndAt ?? this.plannedEndAt,
+        status: status,
+        friction: friction,
+        endedAt: endedAt,
+        endReason: endReason,
+        emergencyUnlocksUsed: emergencyUnlocksUsed ?? this.emergencyUnlocksUsed,
+        pauseCount: pauseCount ?? this.pauseCount,
+        pausedAt: clearPausedAt ? null : (pausedAt ?? this.pausedAt),
+      );
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -57,6 +116,8 @@ class FocusSession {
         if (endedAt != null) 'endedAt': endedAt!.toIso8601String(),
         if (endReason != null) 'endReason': endReason!.name,
         'emergencyUnlocksUsed': emergencyUnlocksUsed,
+        if (pauseCount > 0) 'pauseCount': pauseCount,
+        if (pausedAt != null) 'pausedAt': pausedAt!.toIso8601String(),
       };
 
   static FocusSession fromJson(Map<String, Object?> json) => FocusSession(
@@ -78,6 +139,8 @@ class FocusSession {
             ),
         emergencyUnlocksUsed:
             (json['emergencyUnlocksUsed'] as num?)?.toInt() ?? 0,
+        pauseCount: (json['pauseCount'] as num?)?.toInt() ?? 0,
+        pausedAt: _dt(json['pausedAt'] as String?),
       );
 
   static DateTime? _dt(String? raw) =>

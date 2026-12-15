@@ -5,6 +5,12 @@
 /// - aps["mutable-content"] is 1. Thus iOS starts the extension.
 /// - The top-level key "image_url" is a string URL of the clown photo.
 ///   The key is absent when the alert has no photo.
+/// - aps.category (when set) picks the lock screen actions (R10):
+///   FRIEND_REQUEST, QUIT_ALERT, EXIT_REQUEST.
+/// - aps["interruption-level"] is "time-sensitive" for exit_request, else
+///   "active".
+/// - The top-level keys alert_id, request_id and friendship_id are set when
+///   they apply. The native action handler reads them.
 
 export const APP_TITLE = "Win the Year";
 
@@ -14,15 +20,29 @@ export const PHOTO_BUCKET = "clown-photos";
 /// The signed URL expires after this number of seconds.
 export const PHOTO_URL_EXPIRY_SECONDS = 3600;
 
+export type InterruptionLevel = "active" | "time-sensitive";
+
 export type ApnsPayload = {
   aps: {
     alert: { title: string; body: string };
     sound: string;
     "mutable-content": 1;
     "thread-id": string;
+    category?: string;
+    "interruption-level": InterruptionLevel;
   };
   route: string;
   image_url?: string;
+  alert_id?: string;
+  request_id?: string;
+  friendship_id?: string;
+};
+
+/// The ids that the app and the notification actions need.
+export type PayloadIds = {
+  alertId?: string | null;
+  requestId?: string | null;
+  friendshipId?: string | null;
 };
 
 /// Returns the thread id of a push. iOS groups pushes with the same thread id.
@@ -32,11 +52,18 @@ export function threadIdFor(actorId: string): string {
   return `social.${actorId}`;
 }
 
+function nonEmpty(v: string | null | undefined): v is string {
+  return typeof v === "string" && v.length > 0;
+}
+
 export function buildApnsPayload(args: {
   message: string;
   route: string;
   threadId: string;
   imageUrl?: string | null;
+  category?: string | null;
+  interruptionLevel?: InterruptionLevel;
+  ids?: PayloadIds;
 }): ApnsPayload {
   const payload: ApnsPayload = {
     aps: {
@@ -44,12 +71,15 @@ export function buildApnsPayload(args: {
       sound: "default",
       "mutable-content": 1,
       "thread-id": args.threadId,
+      "interruption-level": args.interruptionLevel ?? "active",
     },
     route: args.route,
   };
-  if (typeof args.imageUrl === "string" && args.imageUrl.length > 0) {
-    payload.image_url = args.imageUrl;
-  }
+  if (nonEmpty(args.category)) payload.aps.category = args.category;
+  if (nonEmpty(args.imageUrl)) payload.image_url = args.imageUrl;
+  if (nonEmpty(args.ids?.alertId)) payload.alert_id = args.ids.alertId;
+  if (nonEmpty(args.ids?.requestId)) payload.request_id = args.ids.requestId;
+  if (nonEmpty(args.ids?.friendshipId)) payload.friendship_id = args.ids.friendshipId;
   return payload;
 }
 

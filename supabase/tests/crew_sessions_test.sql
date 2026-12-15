@@ -13,7 +13,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(83);
+select plan(84);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -463,7 +463,8 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- detect_went_dark_fires_30_min_after_planned_end (s1: started T-20 min, end T+60 min)
+-- 20261213000002: the job auto-completes a session with no report (no alert)
+-- s1: started T-20 min, end T+60 min
 -- ---------------------------------------------------------------------------
 update public.crew_sessions
 set started_at = now() - interval '20 minutes',
@@ -474,76 +475,63 @@ where session_id = 's1';
 select is(
   public.detect_went_dark(now() + interval '89 minutes'),
   0,
-  'detect_went_dark makes no alert 29 min after the planned end'
+  'the job does nothing 29 min after the planned end'
 );
 select is(
   public.detect_went_dark(now() + interval '91 minutes'),
   1,
-  'detect_went_dark_fires_30_min_after_planned_end: returns 1'
+  'auto_complete_30_min_after_planned_end: returns 1'
 );
-select is(
-  (select kind from public.quit_alerts where session_id = 's1'),
-  'went_dark',
-  'detect_went_dark_fires_30_min_after_planned_end: kind is went_dark'
-);
-select is(
-  (select minutes_in from public.quit_alerts where session_id = 's1'),
-  80,
-  'detect_went_dark_fires_30_min_after_planned_end: minutes_in is 80 (the planned length)'
-);
-select is(
-  (select task_title from public.quit_alerts where session_id = 's1'),
-  null::text,
-  'the went_dark alert keeps the hidden task hidden'
-);
-select ok(
-  exists (
-    select 1
-    from public.crew_sessions s
-    join public.quit_alerts a on a.id = s.alert_id
-    where s.session_id = 's1'
-      and s.ended_at is null
-  ),
-  'detect_went_dark sets alert_id and leaves ended_at null'
-);
-
--- ---------------------------------------------------------------------------
--- detect_went_dark_once_only
--- ---------------------------------------------------------------------------
-select is(
-  public.detect_went_dark(now() + interval '92 minutes'),
-  0,
-  'detect_went_dark_once_only: a second run returns 0'
-);
-
--- ---------------------------------------------------------------------------
--- end_after_went_dark_keeps_alert
--- ---------------------------------------------------------------------------
-select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
-select ok(
-  public.end_crew_session('s1', 'early_exit') is null,
-  'end_after_went_dark_keeps_alert: the RPC returns null'
-);
-
-reset role;
 select is(
   pg_temp.alert_count('s1'),
-  1::bigint,
-  'end_after_went_dark_keeps_alert: no second alert'
+  0::bigint,
+  'auto_complete_30_min_after_planned_end: no went_dark alert (F1)'
 );
 select ok(
   exists (
     select 1 from public.crew_sessions
     where session_id = 's1'
-      and ended_at is not null
-      and end_reason = 'early_exit'
-      and alert_id is not null
+      and end_reason = 'completed'
+      and auto_completed
+      and ended_at = planned_end_at
   ),
-  'end_after_went_dark_keeps_alert: the end sets ended_at and keeps alert_id'
+  'auto_complete_30_min_after_planned_end: completed at the planned end'
+);
+select is(
+  (select current from public.crew_streaks
+   where user_low = least('11111111-1111-1111-1111-111111111111'::uuid, '22222222-2222-2222-2222-222222222222'::uuid)
+     and user_high = greatest('11111111-1111-1111-1111-111111111111'::uuid, '22222222-2222-2222-2222-222222222222'::uuid)) >= 1,
+  true,
+  'auto_complete_30_min_after_planned_end: the pair streak counts the day'
 );
 
 -- ---------------------------------------------------------------------------
--- detect_went_dark_ignores_heartbeat_gap_before_end (s6: no heartbeat for 50 min, end T+60 min)
+-- auto_complete_once_only
+-- ---------------------------------------------------------------------------
+select is(
+  public.detect_went_dark(now() + interval '92 minutes'),
+  0,
+  'auto_complete_once_only: a second run returns 0'
+);
+
+-- ---------------------------------------------------------------------------
+-- late_completed_report_after_auto_complete: no alert, no change
+-- ---------------------------------------------------------------------------
+select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
+select ok(
+  public.end_crew_session('s1', 'completed') is null,
+  'late_completed_after_auto_complete: the RPC returns null'
+);
+
+reset role;
+select is(
+  pg_temp.alert_count('s1'),
+  0::bigint,
+  'late_completed_after_auto_complete: still no alert'
+);
+
+-- ---------------------------------------------------------------------------
+-- late_early_exit_report_still_counts (s6: queued offline early exit)
 -- ---------------------------------------------------------------------------
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
 select lives_ok(
@@ -554,19 +542,37 @@ select lives_ok(
 
 reset role;
 update public.crew_sessions
-set started_at = now() - interval '50 minutes',
-    last_heartbeat_at = now() - interval '50 minutes',
-    planned_end_at = now() + interval '60 minutes'
+set started_at = now() - interval '100 minutes',
+    planned_end_at = now() - interval '40 minutes'
 where session_id = 's6';
 
 select is(
-  public.detect_went_dark(now() + interval '30 minutes'),
-  0,
-  'detect_went_dark_ignores_heartbeat_gap_before_end: returns 0'
+  public.detect_went_dark(now()),
+  1,
+  'late_early_exit: the job auto-completes s6'
+);
+
+-- The phone was offline. Its queued early exit (70 min before now) arrives late.
+select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
+select ok(
+  (public.end_crew_session('s6', 'early_exit', now() - interval '70 minutes', now())).kind = 'early_exit',
+  'late_early_exit_report_still_counts: the RPC returns an early_exit alert'
+);
+
+reset role;
+select ok(
+  exists (
+    select 1 from public.crew_sessions
+    where session_id = 's6'
+      and end_reason = 'early_exit'
+      and not auto_completed
+      and alert_id is not null
+  ),
+  'late_early_exit_report_still_counts: the session is an early exit'
 );
 
 -- ---------------------------------------------------------------------------
--- detect_went_dark_ignores_old_sessions (s7: planned end 2 days ago)
+-- old_sessions_end_without_streak (s7: planned end 2 days ago)
 -- ---------------------------------------------------------------------------
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
 select lives_ok(
@@ -576,7 +582,6 @@ select lives_ok(
 );
 
 reset role;
--- Without the 1-day bound, this session makes an alert (no end report after the planned end).
 update public.crew_sessions
 set started_at = now() - interval '3 days',
     last_heartbeat_at = now() - interval '3 days',
@@ -585,8 +590,13 @@ where session_id = 's7';
 
 select is(
   public.detect_went_dark(now()),
-  0,
-  'detect_went_dark_ignores_old_sessions: a planned end more than 1 day ago makes no alert'
+  1,
+  'old_sessions_end: an abandoned session ends'
+);
+select is(
+  pg_temp.alert_count('s7'),
+  0::bigint,
+  'old_sessions_end: no alert'
 );
 
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');

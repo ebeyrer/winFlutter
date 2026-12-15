@@ -269,7 +269,7 @@ void main() {
   });
 
   group('availability', () {
-    test('only on iOS, with a backend, and not in demo mode', () {
+    test('only on iOS and macOS, with a backend, and not in demo mode', () {
       bool available({
         bool demoMode = false,
         bool isWeb = false,
@@ -287,7 +287,8 @@ void main() {
       expect(available(demoMode: true), isFalse);
       expect(available(isWeb: true), isFalse);
       expect(available(platform: TargetPlatform.android), isFalse);
-      expect(available(platform: TargetPlatform.macOS), isFalse);
+      expect(available(platform: TargetPlatform.macOS), isTrue);
+      expect(available(platform: TargetPlatform.windows), isFalse);
       expect(available(backendReady: false), isFalse);
     });
   });

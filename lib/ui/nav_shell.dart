@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../app/theme.dart';
 import '../app/user_settings.dart';
+import '../features/social/social_badge.dart';
+import '../features/social/ui/crew_screen.dart';
+import 'app_tabs.dart';
 import 'components/corner_nav_bubble_bar.dart';
 import 'haptics.dart';
 import 'spacing.dart';
@@ -20,14 +23,18 @@ class NavShell extends ConsumerWidget {
     final oneHandEnabled = settings.oneHandModeEnabled;
     final hand = settings.oneHandModeHand;
 
-    const destinations = [
-      CornerNavBubbleDestination(icon: Icons.today, label: 'Today'),
-      CornerNavBubbleDestination(
-        icon: Icons.check_circle_outline,
-        label: 'Tasks',
-      ),
-      CornerNavBubbleDestination(icon: Icons.lock_outline, label: 'Focus'),
-      CornerNavBubbleDestination(icon: Icons.settings, label: 'Settings'),
+    // R6: the Crew tab shows the count of things that wait for the user.
+    final crewBadge =
+        ref.watch(socialBadgeCountsProvider).valueOrNull?.total ?? 0;
+    int badgeFor(AppTab tab) => tab == AppTab.crew ? crewBadge : 0;
+
+    final destinations = [
+      for (final tab in appTabOrder)
+        CornerNavBubbleDestination(
+          icon: tab.selectedIcon,
+          label: tab.label,
+          badgeCount: badgeFor(tab),
+        ),
     ];
 
     return Scaffold(
@@ -51,6 +58,7 @@ class NavShell extends ConsumerWidget {
                             ? Corner.bottomLeft
                             : Corner.bottomRight,
                         onSelected: (index) {
+                          _onTabOpened(ref, index);
                           navigationShell.goBranch(
                             index,
                             initialLocation:
@@ -75,32 +83,20 @@ class NavShell extends ConsumerWidget {
               child: NavigationBar(
                 height: navBarHeight,
                 selectedIndex: navigationShell.currentIndex,
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.today_outlined),
-                    selectedIcon: Icon(Icons.today),
-                    label: 'Today',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.check_circle_outline),
-                    selectedIcon: Icon(Icons.check_circle),
-                    label: 'Tasks',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.lock_outline),
-                    selectedIcon: Icon(Icons.lock),
-                    label: 'Focus',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.settings_outlined),
-                    selectedIcon: Icon(Icons.settings),
-                    label: 'Settings',
-                  ),
+                destinations: [
+                  for (final tab in appTabOrder)
+                    NavigationDestination(
+                      icon: _withBadge(Icon(tab.icon), badgeFor(tab)),
+                      selectedIcon:
+                          _withBadge(Icon(tab.selectedIcon), badgeFor(tab)),
+                      label: tab.label,
+                    ),
                 ],
                 onDestinationSelected: (index) {
                   if (index != navigationShell.currentIndex) {
                     Haptics.selection();
                   }
+                  _onTabOpened(ref, index);
                   navigationShell.goBranch(
                     index,
                     initialLocation: index == navigationShell.currentIndex,
@@ -108,6 +104,19 @@ class NavShell extends ConsumerWidget {
                 },
               ),
             ),
+    );
+  }
+
+  /// The Crew tab marks the alerts as seen and loads fresh data.
+  static void _onTabOpened(WidgetRef ref, int index) {
+    if (AppTab.at(index) == AppTab.crew) CrewScreen.onOpened(ref);
+  }
+
+  static Widget _withBadge(Widget icon, int count) {
+    if (count <= 0) return icon;
+    return Badge(
+      label: Text(count > 99 ? '99+' : '$count'),
+      child: icon,
     );
   }
 }

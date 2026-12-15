@@ -102,3 +102,39 @@ Deno.test("a signing exception gives no image and does not throw", async () => {
   assertEquals(url, undefined);
   assertEquals(logs.length, 1);
 });
+
+Deno.test("payload: category, interruption level and ids", () => {
+  const p = buildApnsPayload({
+    message: "m",
+    route: "/crew/exit/r1",
+    threadId: "t",
+    category: "EXIT_REQUEST",
+    interruptionLevel: "time-sensitive",
+    ids: { requestId: "r1", alertId: null, friendshipId: "" },
+  });
+  const json = JSON.parse(JSON.stringify(p));
+  assertEquals(json.aps.category, "EXIT_REQUEST");
+  assertEquals(json.aps["interruption-level"], "time-sensitive");
+  assertEquals(json.request_id, "r1");
+  assertEquals("alert_id" in json, false);
+  assertEquals("friendship_id" in json, false);
+  assertEquals("request_id" in json.aps, false);
+});
+
+Deno.test("payload: no category key and active level by default", () => {
+  const json = JSON.parse(
+    JSON.stringify(buildApnsPayload({ message: "m", route: "/r", threadId: "t" })),
+  );
+  assertEquals("category" in json.aps, false);
+  assertEquals(json.aps["interruption-level"], "active");
+  const q = JSON.parse(JSON.stringify(buildApnsPayload({
+    message: "m",
+    route: "/r",
+    threadId: "t",
+    category: "QUIT_ALERT",
+    ids: { alertId: "a1", friendshipId: "f1" },
+  })));
+  assertEquals(q.aps.category, "QUIT_ALERT");
+  assertEquals(q.alert_id, "a1");
+  assertEquals(q.friendship_id, "f1");
+});

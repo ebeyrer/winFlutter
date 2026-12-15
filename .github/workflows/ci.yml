@@ -1,0 +1,121 @@
+# Checks for every pull request and every push to main.
+#
+# Branch protection on main requires the jobs below to pass before a merge.
+# If you rename a job, update the required checks in the repository settings
+# (Settings > Branches > main), or the merge button waits forever.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only token: no job here writes to the repository.
+permissions:
+  contents: read
+
+# A new push to the same branch cancels the older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  app:
+    name: Flutter analyze and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install packages
+        run: flutter pub get
+
+      # Infos are style hints (268 today). Warnings and errors fail the job.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        run: flutter test
+
+  database:
+    name: Database migrations and SQL tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same Postgres major version as the Supabase project.
+      - name: Install PostgreSQL 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-17
+
+      # Applies every migration to a scratch server, then runs supabase/tests.
+      - name: Run the SQL harness
+        env:
+          PG_BIN: /usr/lib/postgresql/17/bin
+        run: tools/db_harness/run.sh
+
+  functions:
+    name: Edge function tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test
+        run: deno test --allow-env --allow-read --allow-net=localhost supabase/functions
+
+  apple:
+    name: iOS and macOS build
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      # assets/env is git-ignored (it holds the Supabase keys). An empty file
+      # is enough to compile; nothing here runs the app.
+      - name: Placeholder env
+        run: touch assets/env
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Build iOS (no signing)
+        env:
+          LANG: en_US.UTF-8
+          LC_ALL: en_US.UTF-8
+        run: flutter build ios --debug --no-codesign
+
+      # Actions runs bash with pipefail, so a failed xcodebuild fails the step.
+      - name: Build macOS (no signing)
+        env:
+          LANG: en_US.UTF-8
+          LC_ALL: en_US.UTF-8
+        run: |
+          flutter build macos --debug --config-only
+          xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -derivedDataPath build/macos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build | tail -n 40

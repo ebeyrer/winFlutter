@@ -22,27 +22,72 @@ export const REACTION_LABELS: Record<ReactionKey, string> = {
   try_again: "Try again",
 };
 
-export type MessageInput = {
-  type: "friend_request" | "quit_alert" | "reaction";
-  actorName: string;
-  kind?: AlertKind;
-  minutes?: number;
-  taskTitle?: string | null;
-  /// early_exit only: true when the alert has a clown photo.
-  hasPhoto?: boolean;
-  /// lost_day only.
-  mustWinsDone?: number;
-  mustWinsTotal?: number;
-  reactionKey?: ReactionKey;
-  /// reaction only: the kind of the alert that got the reaction.
-  alertKind?: AlertKind;
-};
+export type AlertKind = "early_exit" | "went_dark" | "lost_day" | "interrupted";
 
-export type AlertKind = "early_exit" | "went_dark" | "lost_day";
+export type ExitKind = "talk_down" | "emergency";
+
+export type MessageInput =
+  | { type: "friend_request"; actorName: string }
+  | { type: "friend_accepted"; actorName: string }
+  | { type: "crew_started"; actorName: string; minutes: number }
+  | {
+    type: "quit_alert";
+    actorName: string;
+    kind: AlertKind;
+    minutes?: number;
+    taskTitle?: string | null;
+    /// early_exit only: true when the alert has a clown photo.
+    hasPhoto?: boolean;
+    /// early_exit only: R14 escalation level (1 to 3).
+    escalationLevel?: number;
+    /// lost_day only.
+    mustWinsDone?: number;
+    mustWinsTotal?: number;
+  }
+  | { type: "photo_added"; actorName: string }
+  | {
+    type: "reaction";
+    actorName: string;
+    reactionKey: ReactionKey;
+    /// The kind of the alert that got the reaction.
+    alertKind?: AlertKind;
+  }
+  | {
+    type: "exit_request";
+    actorName: string;
+    kind: ExitKind;
+    minutesLeft: number;
+    reason?: string | null;
+  }
+  | {
+    type: "exit_response";
+    actorName: string;
+    kind: ExitKind;
+    response: "stay" | "release";
+  }
+  | { type: "stake_owed"; actorName: string; amountCents: number; charity: string };
 
 function taskSuffix(taskTitle?: string | null): string {
   const task = (taskTitle ?? "").trim();
   return task.length > 0 ? ` Task: ${task}.` : "";
+}
+
+/// R14 copy: level 2 and 3 name the count of quits this week.
+export function escalationSuffix(level: number | null | undefined): string {
+  if (level === 2) return " 2nd quit this week.";
+  if (level !== undefined && level !== null && level >= 3) return " 3rd quit this week.";
+  return "";
+}
+
+/// 1000 -> "$10", 1050 -> "$10.50".
+export function formatUsd(cents: number): string {
+  const whole = Math.floor(cents / 100);
+  const rest = cents % 100;
+  return rest === 0 ? `$${whole}` : `$${whole}.${String(rest).padStart(2, "0")}`;
+}
+
+function unit(n: number): string {
+  return `${n} min`;
 }
 
 export function buildMessage(input: MessageInput): string {
@@ -50,19 +95,44 @@ export function buildMessage(input: MessageInput): string {
   switch (input.type) {
     case "friend_request":
       return `${name} wants to be your accountability friend.`;
+    case "friend_accepted":
+      return `${name} accepted. You are crew now.`;
+    case "crew_started":
+      return `${name} started ${unit(input.minutes)} of focus. You are on the crew.`;
+    case "photo_added":
+      return `${name} added a clown photo to the quit. See it.`;
     case "reaction": {
-      const label = input.reactionKey ? REACTION_LABELS[input.reactionKey] : undefined;
+      const label = REACTION_LABELS[input.reactionKey];
       if (!label) throw new Error("unknown_reaction_key");
       if (input.alertKind === "lost_day") {
         return `${name} reacted to your lost day: ${label}`;
       }
       return `${name} reacted to your quit: ${label}`;
     }
+    case "exit_request": {
+      if (input.kind === "emergency") {
+        const reason = (input.reason ?? "").trim();
+        const why = reason.length > 0 ? `: ${reason}` : "";
+        return `${name} asks to leave focus for an emergency${why}. Let them go?`;
+      }
+      return `${name} wants to quit focus with ${unit(input.minutesLeft)} left. Stay or let go?`;
+    }
+    case "exit_response": {
+      if (input.response === "stay") return `${name} says: stay. You can finish this.`;
+      if (input.kind === "emergency") return `${name} excused you. Go take care of it.`;
+      return `${name} says: let go.`;
+    }
+    case "stake_owed":
+      return `${name} quit early and owes ${
+        formatUsd(input.amountCents)
+      } to ${input.charity}. You are the referee.`;
     case "quit_alert": {
       const n = input.minutes ?? 0;
       if (input.kind === "early_exit") {
         const photo = input.hasPhoto ? " See the clown photo." : "";
-        return `${name} quit focus ${n} min early.${taskSuffix(input.taskTitle)}${photo}`;
+        return `${name} quit focus ${n} min early.${escalationSuffix(input.escalationLevel)}${
+          taskSuffix(input.taskTitle)
+        }${photo}`;
       }
       if (input.kind === "went_dark") {
         return `${name} never checked in from focus.${taskSuffix(input.taskTitle)}`;
@@ -73,6 +143,7 @@ export function buildMessage(input: MessageInput): string {
         const noun = total === 1 ? "Must-Win" : "Must-Wins";
         return `${name} lost the day: ${done} of ${total} ${noun} done.`;
       }
+      // interrupted alerts are feed only (R15). They never get a push.
       throw new Error("unknown_alert_kind");
     }
   }

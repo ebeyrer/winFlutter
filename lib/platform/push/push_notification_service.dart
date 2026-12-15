@@ -7,7 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
 import '../../app/auth.dart';
 import '../../app/supabase.dart';
+import '../../data/social/social_providers.dart';
 import '../deep_link/deep_link_handler.dart';
+import 'notification_action_router.dart';
 
 /// The most recent remote focus command id delivered via silent push.
 ///
@@ -15,6 +17,40 @@ import '../deep_link/deep_link_handler.dart';
 /// containing `remote_focus_command_id`.
 final pendingRemoteFocusCommandIdProvider =
     StateProvider<String?>((ref) => null);
+
+/// The push permission state of this device (docs/CREW_V2_SPEC.md R2).
+enum NotificationAuthStatus {
+  notDetermined('notDetermined'),
+  denied('denied'),
+  authorized('authorized'),
+  provisional('provisional'),
+  ephemeral('ephemeral'),
+
+  /// Not iOS, no native plugin, or an unknown answer. The app never asks.
+  unsupported('unsupported');
+
+  const NotificationAuthStatus(this.wire);
+
+  final String wire;
+
+  /// True if the app can show alerts.
+  bool get canAlert =>
+      this == authorized || this == provisional || this == ephemeral;
+
+  static NotificationAuthStatus fromWire(String? value) {
+    for (final s in values) {
+      if (s.wire == value) return s;
+    }
+    return unsupported;
+  }
+}
+
+/// The push permission state. AutoDispose: a screen that shows it reads it
+/// fresh; call `ref.invalidate` after the app resumes.
+final notificationAuthStatusProvider =
+    FutureProvider.autoDispose<NotificationAuthStatus>((ref) {
+  return ref.watch(pushNotificationServiceProvider).getAuthorizationStatus();
+});
 
 final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) {
   return PushNotificationService(ref);
@@ -62,11 +98,15 @@ class PushNotificationService {
     // If the user tapped a push before Flutter booted, open its route now.
     _openRoute(await _safeInvoke<String>('getPendingNotificationRoute'));
 
+    // Lock screen actions that arrived while Flutter did not run (R10).
+    unawaited(drainPendingNotificationActions());
+
     // Re-sync token on auth changes (e.g., user signs in later).
     _authSub ??= _ref.listen<AsyncValue<AuthState>>(authStateProvider,
         (previous, next) {
       final auth = next.valueOrNull;
       if (auth == null || !auth.isSignedIn || auth.isDemo) return;
+      unawaited(drainPendingNotificationActions());
       unawaited(() async {
         final t = await _safeInvoke<String>('getToken');
         if (t != null && t.trim().isNotEmpty) {
@@ -77,7 +117,55 @@ class PushNotificationService {
     _ref.onDispose(() {
       _authSub?.close();
       _authSub = null;
+      _callStates.close();
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Crew v2: lock screen actions (R10) and the call observer (R16)
+  // ---------------------------------------------------------------------------
+
+  late final NotificationActionRouter _actionRouter =
+      NotificationActionRouter(() => _ref.read(socialRepositoryProvider));
+
+  final StreamController<bool> _callStates = StreamController.broadcast();
+  bool _draining = false;
+
+  /// True when a phone call becomes active, false when it ends (iOS only).
+  Stream<bool> get callStateChanges => _callStates.stream;
+
+  /// Starts the native call observer. Returns true if a call is active now.
+  Future<bool> startCallObserver() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+    return (await _safeInvoke<bool>('startCallObserver')) ?? false;
+  }
+
+  Future<void> stopCallObserver() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    await _safeInvoke<void>('stopCallObserver');
+  }
+
+  /// Sends the queued lock screen actions, then removes the ones that are
+  /// done from the native queue. The others stay for the next try.
+  Future<void> drainPendingNotificationActions() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    if (_draining) return;
+    _draining = true;
+    try {
+      final raw =
+          await _safeInvoke<List<Object?>>('getPendingNotificationActions');
+      if (raw == null || raw.isEmpty) return;
+      final actions =
+          raw.map(NotificationAction.fromMap).whereType<NotificationAction>();
+      final done = await _actionRouter.handleAll(actions);
+      if (done.isEmpty) return;
+      await _safeInvoke<void>(
+        'clearPendingNotificationActions',
+        {'uids': done},
+      );
+    } finally {
+      _draining = false;
+    }
   }
 
   Future<void> clearPendingRemoteFocusCommandId() async {
@@ -92,6 +180,31 @@ class PushNotificationService {
   Future<bool> requestAlertPermission() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
     return (await _safeInvoke<bool>('requestAlertPermission')) ?? false;
+  }
+
+  /// Returns the push permission state (iOS only). It never throws.
+  Future<NotificationAuthStatus> getAuthorizationStatus() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      return NotificationAuthStatus.unsupported;
+    }
+    return NotificationAuthStatus.fromWire(
+      await _safeInvoke<String>('getAuthorizationStatus'),
+    );
+  }
+
+  /// Opens the notification settings of this app (iOS only).
+  /// Returns true if iOS opened them. It never throws.
+  Future<bool> openNotificationSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+    return (await _safeInvoke<bool>('openNotificationSettings')) ?? false;
+  }
+
+  /// The APNs environment of this build: `development` or `production` (R1).
+  /// Returns null on other platforms or if the native plugin is missing.
+  Future<String?> getApnsEnvironment() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
+    final env = await _safeInvoke<String>('getApnsEnvironment');
+    return env == 'development' || env == 'production' ? env : null;
   }
 
   /// Opens the route of a tapped push. It ignores a route that is not valid.
@@ -113,14 +226,14 @@ class PushNotificationService {
     }
   }
 
-  Future<void> _handleMethodCall(MethodCall call) async {
+  Future<Object?> _handleMethodCall(MethodCall call) async {
     switch (call.method) {
       case 'onToken':
         final token = (call.arguments as Map?)?['token'] as String?;
         if (token != null && token.trim().isNotEmpty) {
           await _upsertDeviceToken(token.trim());
         }
-        return;
+        return null;
 
       case 'onRemoteFocusCommand':
         final id = (call.arguments as Map?)?['commandId'] as String?;
@@ -128,12 +241,47 @@ class PushNotificationService {
           _ref.read(pendingRemoteFocusCommandIdProvider.notifier).state =
               id.trim();
         }
-        return;
+        return null;
 
       case 'onNotificationTap':
         final route = (call.arguments as Map?)?['route'];
         _openRoute(route is String ? route : null);
-        return;
+        return null;
+
+      case 'onNotificationAction':
+        // Native removes the action from its queue only on true.
+        final action = NotificationAction.fromMap(call.arguments);
+        if (action == null) return true;
+        return _actionRouter.handle(action);
+
+      case 'onCallStateChanged':
+        final active = (call.arguments as Map?)?['active'];
+        if (active is bool && !_callStates.isClosed) _callStates.add(active);
+        return null;
+    }
+    return null;
+  }
+
+  /// Deletes the row of this device for the signed-in user (sign-out).
+  ///
+  /// Call it before the auth session goes away (RLS: own rows only). Then the
+  /// next user of this phone does not get the pushes of this user. It never
+  /// throws.
+  Future<void> unregisterDeviceToken() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    final supabaseState = _ref.read(supabaseProvider);
+    if (!supabaseState.isInitialized) return;
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final token = (await _safeInvoke<String>('getToken'))?.trim();
+    if (uid == null || token == null || token.isEmpty) return;
+    try {
+      await Supabase.instance.client
+          .from('user_devices')
+          .delete()
+          .eq('user_id', uid)
+          .eq('push_token', token);
+    } catch (_) {
+      // Best effort. The server also drops a token that APNs rejects.
     }
   }
 
@@ -145,6 +293,7 @@ class PushNotificationService {
     if (auth == null || !auth.isSignedIn || auth.isDemo) return;
 
     final now = DateTime.now().toUtc().toIso8601String();
+    final apnsEnvironment = await getApnsEnvironment();
     final data = <String, Object?>{
       'user_id': Supabase.instance.client.auth.currentUser?.id,
       'platform': 'ios',
@@ -152,6 +301,8 @@ class PushNotificationService {
       'push_token': token,
       'last_seen_at': now,
       'updated_at': now,
+      // R1: the push sends to the APNs host of this environment.
+      if (apnsEnvironment != null) 'apns_environment': apnsEnvironment,
     };
 
     // If auth.currentUser is unexpectedly null, bail.

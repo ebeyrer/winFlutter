@@ -18,6 +18,9 @@ class AlertsScreen extends ConsumerWidget {
     final meAsync = ref.watch(myProfileProvider);
 
     Widget body;
+    // F19: open on the tab that has alerts. A crew member with no own
+    // alerts sees the friends' alerts first.
+    var initialTab = 0;
     if (alertsAsync.hasError || meAsync.hasError) {
       body = Center(
         child: Column(
@@ -43,6 +46,7 @@ class AlertsScreen extends ConsumerWidget {
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       final mine = [for (final a in all) if (a.owner.userId == myId) a];
       final others = [for (final a in all) if (a.owner.userId != myId) a];
+      if (mine.isEmpty && others.isNotEmpty) initialTab = 1;
       body = TabBarView(
         children: [
           _AlertList(alerts: mine),
@@ -52,6 +56,9 @@ class AlertsScreen extends ConsumerWidget {
     }
 
     return DefaultTabController(
+      // A new key makes a new controller once the data says which tab.
+      key: ValueKey('alerts-tab-$initialTab'),
+      initialIndex: initialTab,
       length: 2,
       child: Scaffold(
         appBar: AppBar(
@@ -93,8 +100,9 @@ class _AlertList extends ConsumerWidget {
               separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 final a = alerts[i];
+                final me = ref.watch(socialUserIdProvider);
                 return ListTile(
-                  title: Text(alertHeaderText(a)),
+                  title: Text(alertHeaderText(a, mine: a.owner.userId == me)),
                   subtitle: Text(_shortDate(a.createdAt)),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/social/alerts/${a.id}'),

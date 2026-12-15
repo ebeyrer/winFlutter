@@ -22,7 +22,9 @@ import '../account/delete_account_sheet.dart';
 import '../account/sign_out_service.dart';
 import '../onboarding/reminder_settings_tile.dart';
 import '../score/share_results_tile.dart';
+import '../social/ui/my_card.dart';
 import '../../ui/components/fit_segments.dart';
+import '../social/crew_session_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -73,6 +75,7 @@ class SettingsScreen extends ConsumerWidget {
     BuildContext context, {
     required bool enabled,
     required SignOutService? service,
+    bool crewActive = false,
   }) async {
     if (!enabled || service == null) return;
 
@@ -80,9 +83,14 @@ class SettingsScreen extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Log out?'),
-        content: const Text(
-          "You'll be signed out on this device. Data that is only on this "
-          'device, such as your habits, will be removed.',
+        content: Text(
+          crewActive
+              // Crew v2 (F5): the crew sees the end of the session.
+              ? 'Signing out ends your focus session and your crew will see '
+                  "it as a quit. You'll be signed out on this device, and data "
+                  'that is only on this device will be removed.'
+              : "You'll be signed out on this device. Data that is only on "
+                  'this device, such as your habits, will be removed.',
         ),
         actions: [
           TextButton(
@@ -190,16 +198,19 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
 
-        // -- Friends --
-        const SectionHeader(title: 'Friends'),
+        // -- Crew --
+        const SectionHeader(title: 'Crew'),
         _Group(
           children: [
+            // R4: my @username, with a tap to my card in the Crew tab.
+            const MyCardSettingsTile(),
+            const Divider(),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Friends'),
               subtitle: const Text('Add friends and answer requests'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/social/friends'),
+              onTap: () => context.go('/crew'),
             ),
             const Divider(),
             ListTile(
@@ -207,7 +218,7 @@ class SettingsScreen extends ConsumerWidget {
               title: const Text('Alerts'),
               subtitle: const Text('Quits, lost days and reactions'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/social/alerts'),
+              onTap: () => context.go('/crew'),
             ),
             const Divider(),
             const ShareResultsTile(),
@@ -411,6 +422,9 @@ class SettingsScreen extends ConsumerWidget {
                   context,
                   enabled: auth?.isDemo != true,
                   service: ref.read(signOutServiceProvider),
+                  crewActive:
+                      ref.read(crewSessionServiceProvider).activeSessionId !=
+                          null,
                 ),
               ),
             ],

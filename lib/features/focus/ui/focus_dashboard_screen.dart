@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/auth.dart';
 import '../../../app/supabase.dart';
+import '../../../data/social/social_models.dart';
 import '../../../domain/focus/focus_session.dart';
 import '../../../domain/focus/focus_policy.dart';
 import '../../../domain/focus/focus_friction.dart';
@@ -25,15 +26,21 @@ import '../focus_policy_controller.dart';
 import 'focus_policy_editor_screen.dart';
 import '../focus_session_controller.dart';
 import '../focus_ticker_provider.dart';
+import '../remote_focus_session_provider.dart';
 import '../w_celebration_decider.dart';
 import '../task_unlock/active_session_task_unlock_controller.dart';
 import 'choose_blocked_apps_dialog.dart';
+import 'companion_session_card.dart';
+import 'crew_end_flow.dart';
+import 'session_ended_sheet.dart';
 import 'focus_block_copy.dart';
 import 'widgets/hold_to_confirm_button.dart';
 import 'widgets/task_unlock_picker_sheet.dart';
 import '../../../ui/components/clown_cam_gate_sheet.dart';
 import '../../../ui/components/shame_delay_sheet.dart';
+import '../../social/crew_preferences.dart';
 import '../../social/ui/crew_picker_sheet.dart';
+import '../../../data/social/social_providers.dart' show socialRepositoryProvider;
 import '../../../app/errors.dart';
 import '../../../ui/components/error_state.dart';
 import '../../../ui/components/fit_segments.dart';
@@ -84,6 +91,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
     );
 
     final active = ref.watch(activeFocusSessionProvider);
+    final companion = ref.watch(companionSessionProvider).valueOrNull;
     final startError = ref.watch(focusStartErrorProvider);
     final policies = ref.watch(focusPolicyListProvider);
 
@@ -108,7 +116,12 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
             padding: const EdgeInsets.all(AppSpace.s16),
             children: [
               // "Start on iPhone" card: show on macOS so the user can start Focus on the iPhone from the Mac.
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) ...[
+              // On the Mac: the iPhone session, live, while one runs.
+              if (companion != null) ...[
+                CompanionSessionCard(companion: companion),
+                Gap.h12,
+              ] else if (!kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.macOS) ...[
                 const RemoteStartOnIPhoneCard(),
                 Gap.h12,
               ],
@@ -143,6 +156,21 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
               Builder(
                 builder: (context) {
                   final sessionActive = active.valueOrNull?.isActive == true;
+                  if (!sessionActive && companion != null) {
+                    // One session at a time for the account: the synced
+                    // session is the iPhone's until it ends.
+                    return Card(
+                      key: const Key('focus_start_blocked_by_iphone'),
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.s12),
+                        child: Text(
+                          'You can start a session here when the one on your '
+                          'iPhone ends.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                    );
+                  }
                   if (sessionActive) {
                     return Card(
                       child: Padding(
@@ -223,6 +251,9 @@ class _ActiveSessionCard extends ConsumerStatefulWidget {
 class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
   String? _didScheduleReconcileForSessionId;
 
+  /// The call pause (session id + start) whose auto-resume is scheduled.
+  String? _didScheduleResumeForPause;
+
   @override
   void didUpdateWidget(covariant _ActiveSessionCard oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -255,9 +286,12 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
     }
 
     final now = ref.watch(nowTickerProvider).valueOrNull ?? DateTime.now();
-    final remaining = session.plannedEndAt.difference(now);
+    // A call pause (crew v2 R16) freezes the countdown and moves the end.
+    final paused = session.isPaused;
+    final plannedEndAt = session.effectivePlannedEndAt(now);
+    final remaining = plannedEndAt.difference(now);
     final mmss = _formatRemaining(remaining);
-    final totalDuration = session.plannedEndAt.difference(session.startedAt);
+    final totalDuration = plannedEndAt.difference(session.startedAt);
     final elapsed = now.difference(session.startedAt);
     final progress = totalDuration.inSeconds > 0
         ? (elapsed.inSeconds / totalDuration.inSeconds).clamp(0.0, 1.0)
@@ -304,7 +338,19 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
 
     // Ensure we auto-complete once the timer elapses.
     // IMPORTANT: Do not modify providers during build; defer to after the frame.
-    if (remaining <= Duration.zero &&
+    // A call pause ends on its own after FocusSession.maxPause.
+    final pauseKey = '${session.id}:${session.pausedAt?.toIso8601String()}';
+    if (paused &&
+        session.pauseElapsed(now) >= FocusSession.maxPause &&
+        _didScheduleResumeForPause != pauseKey) {
+      _didScheduleResumeForPause = pauseKey;
+      final activeController = ref.read(activeFocusSessionProvider.notifier);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        activeController.reconcileIfExpired();
+      });
+    }
+    if (!paused &&
+        remaining <= Duration.zero &&
         _didScheduleReconcileForSessionId != session.id) {
       _didScheduleReconcileForSessionId = session.id;
       final activeController = ref.read(activeFocusSessionProvider.notifier);
@@ -324,7 +370,7 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
             Gap.w8,
             Expanded(
               child: Text(
-                'Session Active',
+                paused ? 'Session Paused' : 'Session Active',
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -367,7 +413,8 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
         Gap.h4,
         Center(
           child: Text(
-            'remaining',
+            paused ? 'Paused' : 'remaining',
+            key: const Key('focus_remaining_label'),
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -379,16 +426,26 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Started ${DateFormat.jm().format(session.startedAt)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            // Flexible: on a narrow phone with some times ("10:58 PM") the
+            // two labels were a fraction of a pixel too wide.
+            Flexible(
+              child: Text(
+                'Started ${DateFormat.jm().format(session.startedAt)}',
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
-            Text(
-              'Ends ${DateFormat.jm().format(session.plannedEndAt)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            Gap.w8,
+            Flexible(
+              child: Text(
+                'Ends ${DateFormat.jm().format(plannedEndAt)}',
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
           ],
@@ -462,6 +519,37 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                 final gateController =
                     ref.read(dumbPhoneSessionGateControllerProvider.notifier);
 
+                final activeController =
+                    ref.read(activeFocusSessionProvider.notifier);
+
+                // F15: with less than 60 s left the session is done. End it
+                // as completed: no talk-down, no photo check, no alert.
+                if (endsAsCompleted(session, DateTime.now())) {
+                  await activeController.endSession(
+                    reason: FocusSessionEndReason.completed,
+                  );
+                  return;
+                }
+
+                // Crew v2 (R8, R17): the crew gets a chance to talk the user
+                // down first. With no crew (or offline) this goes straight on.
+                List<Profile>? crew;
+                try {
+                  crew = await activeCrewProfiles(ref, session.id)
+                      .timeout(const Duration(seconds: 5));
+                } catch (_) {
+                  crew = null;
+                }
+                if (!context.mounted) return;
+                final crewGate = await runCrewEndGate(
+                  context,
+                  ref,
+                  session,
+                  crew: crew,
+                  crewLoaded: true,
+                );
+                if (crewGate != CrewEndGate.proceed) return;
+
                 // Apply the configured "unlock delay" as a baseline.
                 // (Android also enforces this delay on the native blocking screen.)
                 if (effectiveFriction.unlockDelaySeconds > 0) {
@@ -506,7 +594,16 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
                 final stillActive =
                     ref.read(activeFocusSessionProvider).valueOrNull?.isActive ==
                         true;
-                if (!stillActive) {}
+                // F24: say what happened.
+                if (!stillActive) {
+                  await showSessionEndedSheet(
+                    context,
+                    kind: crew != null
+                        ? SessionEndedKind.earlyWithCrew
+                        : SessionEndedKind.solo,
+                    crew: crew ?? const [],
+                  );
+                }
               },
         ),
         Gap.h8,
@@ -519,6 +616,11 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
+        ),
+        CrewSessionTools(
+          session: session,
+          now: now,
+          enabled: !widget.isEnding,
         ),
       ],
     );
@@ -760,6 +862,8 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
             ),
           ),
         ],
+        // R13: the main button below says "Start solo" or "Start with crew",
+        // so the crew row needs no second start button.
         const CrewRow(),
         Gap.h8,
         // This setting was in Settings before. It writes the same stored
@@ -774,7 +878,10 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                 ? 'Not supported on web'
                 : sessionActive
                     ? 'You can change this after the session'
-                    : 'Take a clown photo before you can quit',
+                    : gate?.requireSelfieExplicit == null
+                        ? 'Take a clown photo before you can quit. '
+                            'On by default when you focus with a crew.'
+                        : 'Take a clown photo before you can quit',
           ),
           value: !kIsWeb && requireSelfieToEndEarly,
           onChanged: (kIsWeb || sessionActive || gateAsync.isLoading)
@@ -796,99 +903,23 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                               ref,
                               fromDashboard: true,
                             )
-                    : () async {
-                        final now = DateTime.now();
-                        final policy = selected;
-                        if (policy == null) return;
-                        final ymd = DateFormat('yyyy-MM-dd').format(now);
-
-                        final computedEndsAt = _mode == _StartSessionMode.duration
-                            ? now.add(Duration(minutes: _minutes.toInt()))
-                            : _endAtForToday(now: now)!;
-                        final computedDuration = _mode == _StartSessionMode.duration
-                            ? Duration(minutes: _minutes.toInt())
-                            : computedEndsAt.difference(now);
-
-                        final ok = await _confirmStart(
-                          context: context,
-                          policy: policy,
-                          endsAt: computedEndsAt,
-                          duration: computedDuration,
-                          friction: presetFriction,
-                          requiredUnlockTaskCount: requiredUnlockCount,
-                          requireSelfieToEndEarly: requireSelfieToEndEarly,
-                        );
-                        if (!ok) return;
-                        if (!context.mounted) return;
-
-                        List<String> unlockTaskIds = const [];
-                        if (requiredUnlockCount > 0) {
-                          final picked = await TaskUnlockPickerSheet.show(
-                            context,
-                            ymd: ymd,
-                            requiredCount: requiredUnlockCount,
-                            initialSelectedTaskIds: const [],
-                          );
-                          if (picked == null) return;
-                          unlockTaskIds = picked.taskIds;
-                        }
-
-                        final gateController = ref.read(
-                          dumbPhoneSessionGateControllerProvider.notifier,
-                        );
-
-                        if (!context.mounted) return;
-                        final started = await gateController.startSession(
-                          context: context,
-                          policyId: policy.id,
-                          duration: _mode == _StartSessionMode.duration
-                              ? Duration(minutes: _minutes.toInt())
-                              : null,
-                          endsAt: _mode == _StartSessionMode.endAt
-                              ? computedEndsAt
-                              : null,
-                          frictionOverride: presetFriction,
-                        );
-                        if (!started) {
-                          final error = ref.read(focusStartErrorProvider);
-                          if (error is NoBlockedAppsSelectedException &&
-                              context.mounted) {
-                            await showChooseBlockedAppsDialog(context, ref);
-                          }
-                          return;
-                        }
-                        if (!context.mounted) return;
-
-                        final session =
-                            ref.read(activeFocusSessionProvider).valueOrNull;
-                        if (session != null && session.isActive) {
-                          final unlockController = ref.read(
-                            activeSessionTaskUnlockControllerProvider.notifier,
-                          );
-                          if (requiredUnlockCount > 0) {
-                            if (!context.mounted) return;
-                            await unlockController.safeSetForActiveSession(
-                              context: context,
-                              session: session,
-                              ymd: ymd,
-                              requiredCount: requiredUnlockCount,
-                              requiredTaskIds: unlockTaskIds,
-                            );
-                          } else {
-                            await unlockController.clear();
-                          }
-                        }
-
-                        if (!context.mounted) return;
-                        await ref
-                            .read(todayControllerProvider(ymd).notifier)
-                            .enableFocusModeAndSelectDefaultTask();
-                        if (!context.mounted) return;
-                        context.go('/today?ymd=$ymd');
-                      },
+                    : () => _start(
+                          selected: selected,
+                          presetFriction: presetFriction,
+                          requiredUnlockCount: requiredUnlockCount,
+                        ),
                 icon: const Icon(Icons.play_arrow, size: 18),
                 label: Text(
-                  policies.isEmpty ? 'Create a policy' : 'Start session',
+                  policies.isEmpty
+                      ? 'Create a policy'
+                      : _startLabel(
+                          hasSocial: ref.watch(socialRepositoryProvider) != null,
+                          crewIds: ref
+                              .watch(effectiveCrewProvider)
+                              .valueOrNull
+                              ?.choice
+                              .memberIds,
+                        ),
                 ),
               ),
             ),
@@ -896,6 +927,121 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
         ),
       ],
     );
+  }
+
+  /// The label of the start button (R13). Without social (demo mode) or
+  /// while the crew loads, it stays "Start session".
+  static String _startLabel({
+    required bool hasSocial,
+    required List<String>? crewIds,
+  }) {
+    if (!hasSocial || crewIds == null) return 'Start session';
+    return crewIds.isEmpty ? 'Start solo' : 'Start with crew';
+  }
+
+  /// Starts the session. With [solo], the session has no crew (R13).
+  Future<void> _start({
+    required FocusPolicy? selected,
+    required FocusFrictionSettings presetFriction,
+    required int requiredUnlockCount,
+    bool solo = false,
+  }) async {
+    final now = DateTime.now();
+    final policy = selected;
+    if (policy == null) return;
+    // R3: the photo check default follows the crew. "Start solo" has none.
+    final gate = ref.read(dumbPhoneSessionGateControllerProvider).valueOrNull;
+    final requireSelfieToEndEarly = gate == null
+        ? false
+        : effectiveRequireSelfie(
+            explicit: gate.requireSelfieExplicit,
+            hasCrew: !solo && gate.hasCrew,
+          );
+    final ymd = DateFormat('yyyy-MM-dd').format(now);
+
+    final computedEndsAt = _mode == _StartSessionMode.duration
+        ? now.add(Duration(minutes: _minutes.toInt()))
+        : _endAtForToday(now: now)!;
+    final computedDuration = _mode == _StartSessionMode.duration
+        ? Duration(minutes: _minutes.toInt())
+        : computedEndsAt.difference(now);
+
+    final ok = await _confirmStart(
+      context: context,
+      policy: policy,
+      endsAt: computedEndsAt,
+      duration: computedDuration,
+      friction: presetFriction,
+      requiredUnlockTaskCount: requiredUnlockCount,
+      requireSelfieToEndEarly: requireSelfieToEndEarly,
+    );
+    if (!ok) return;
+    if (!mounted) return;
+
+    List<String> unlockTaskIds = const [];
+    if (requiredUnlockCount > 0) {
+      final picked = await TaskUnlockPickerSheet.show(
+        context,
+        ymd: ymd,
+        requiredCount: requiredUnlockCount,
+        initialSelectedTaskIds: const [],
+      );
+      if (picked == null) return;
+      unlockTaskIds = picked.taskIds;
+    }
+
+    final gateController = ref.read(
+      dumbPhoneSessionGateControllerProvider.notifier,
+    );
+
+    if (!mounted) return;
+    final started = await gateController.startSession(
+      context: context,
+      policyId: policy.id,
+      duration: _mode == _StartSessionMode.duration
+          ? Duration(minutes: _minutes.toInt())
+          : null,
+      endsAt: _mode == _StartSessionMode.endAt
+          ? computedEndsAt
+          : null,
+      frictionOverride: presetFriction,
+    );
+    if (!started) {
+      final error = ref.read(focusStartErrorProvider);
+      if (error is NoBlockedAppsSelectedException &&
+          mounted) {
+        await showChooseBlockedAppsDialog(context, ref);
+      }
+      return;
+    }
+    if (!mounted) return;
+
+    final session =
+        ref.read(activeFocusSessionProvider).valueOrNull;
+    if (session != null && session.isActive) {
+      final unlockController = ref.read(
+        activeSessionTaskUnlockControllerProvider.notifier,
+      );
+      if (requiredUnlockCount > 0) {
+        if (!mounted) return;
+        await unlockController.safeSetForActiveSession(
+          context: context,
+          session: session,
+          ymd: ymd,
+          requiredCount: requiredUnlockCount,
+          requiredTaskIds: unlockTaskIds,
+        );
+      } else {
+        await unlockController.clear();
+      }
+    }
+
+    if (!mounted) return;
+    await ref
+        .read(todayControllerProvider(ymd).notifier)
+        .enableFocusModeAndSelectDefaultTask();
+    if (!mounted) return;
+    context.go('/today?ymd=$ymd');
   }
 
   static Future<bool> _confirmStart({
@@ -1074,8 +1220,15 @@ class _RemoteStartOnIPhoneCardState
         'target_platform': 'ios',
       };
 
+      // The crew of the session: the crew row choice, or solo. Null keeps
+      // the iPhone's last crew (no social account, or still loading).
+      CrewChoice? crew;
       if (command == 'start') {
         insertPayload['duration_minutes'] = _minutes;
+        crew = ref.read(effectiveCrewProvider).valueOrNull?.choice;
+        if (ref.read(socialRepositoryProvider) != null && crew != null) {
+          insertPayload['crew'] = crewChoiceToWire(crew);
+        }
       }
 
       final effectivePolicyId = _policyId?.trim();
@@ -1088,6 +1241,12 @@ class _RemoteStartOnIPhoneCardState
           .insert(insertPayload)
           .select('id, status, command, error_message, created_at')
           .single();
+
+      if (crew != null && insertPayload.containsKey('crew')) {
+        // Keep the crew for next time, as a local start does.
+        await ref.read(crewPreferencesProvider).save(crew);
+        ref.read(pendingCrewChoiceProvider.notifier).state = null;
+      }
 
       final id = (inserted['id'] as String?)?.trim();
       final status = (inserted['status'] as String?)?.trim();
@@ -1132,10 +1291,6 @@ class _RemoteStartOnIPhoneCardState
 
   Future<void> _sendStartCommand() async {
     await _sendCommand(command: 'start');
-  }
-
-  Future<void> _sendStopCommand() async {
-    await _sendCommand(command: 'stop');
   }
 
   void _startPollingCommandStatus(String id) {
@@ -1191,7 +1346,7 @@ class _RemoteStartOnIPhoneCardState
             'completed' => nextCommand == 'stop'
                 ? 'iPhone stopped Focus.'
                 : 'iPhone started Focus.',
-            'failed' => 'The iPhone could not run the request.',
+            'failed' => _failureText(row['error_message']),
             'expired' => 'The iPhone did not answer in time. Try again.',
             _ => null,
           };
@@ -1205,6 +1360,12 @@ class _RemoteStartOnIPhoneCardState
     } catch (_) {
       // Ignore polling errors; keep polling for a bit.
     }
+  }
+
+  static String _failureText(Object? error) {
+    final text = error is String ? error.trim() : '';
+    if (text.isEmpty) return 'The iPhone could not run the request.';
+    return 'The iPhone could not run the request: $text';
   }
 
   @override
@@ -1259,14 +1420,11 @@ class _RemoteStartOnIPhoneCardState
                   icon: const Icon(Icons.send),
                   label: Text(_sending ? 'Sending…' : 'Start on iPhone'),
                 ),
-                Gap.w12,
-                OutlinedButton.icon(
-                  onPressed: _sending ? null : _sendStopCommand,
-                  icon: const Icon(Icons.stop_circle_outlined),
-                  label: const Text('Stop'),
-                ),
               ],
             ),
+            // The crew for the iPhone session (the same choice as a local
+            // start). The start button sends it.
+            const CrewRow(),
             Gap.h8,
             DropdownButtonFormField<String?>(
               value: _policyId,

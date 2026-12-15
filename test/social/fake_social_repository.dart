@@ -46,6 +46,36 @@ class FakeSocialRepository implements SocialRepository {
   bool? lastStartHideTaskName;
   DateTime? lastStartPlannedEndAt;
   DateTime? lastEndedAt;
+  CrewStake? lastStartStake;
+
+  // Crew v2 state.
+  final Map<String, ExitRequest> exitRequests = {};
+  int emergencyLeft = 3;
+  List<CrewStreak> streakList = [];
+  List<CrewActivity> activityList = [];
+  List<StakePledge> pledgeList = [];
+  SocialBadgeCounts badges = SocialBadgeCounts.zero;
+  int _exitSeq = 0;
+
+  /// Lets a test answer for a crew member.
+  void addExitResponse(String requestId, Profile member, ExitResponseKind r) {
+    final req = exitRequests[requestId]!;
+    final approved =
+        req.kind == ExitRequestKind.emergency && r == ExitResponseKind.release;
+    exitRequests[requestId] = ExitRequest(
+      id: req.id,
+      kind: req.kind,
+      status: approved ? ExitRequestStatus.approved : req.status,
+      expiresAt: req.expiresAt,
+      responses: [
+        ...req.responses,
+        ExitResponse(member: member, response: r, createdAt: DateTime.now()),
+      ],
+      sessionId: req.sessionId,
+      ownerId: req.ownerId,
+      reason: req.reason,
+    );
+  }
 
   void _enter(String? call) {
     if (offline) throw const SocketException('offline');
@@ -163,8 +193,10 @@ class FakeSocialRepository implements SocialRepository {
     required List<String> memberIds,
     String? taskTitle,
     required bool hideTaskName,
+    CrewStake? stake,
   }) async {
     _enter('start:$sessionId');
+    lastStartStake = stake;
     lastStartMemberIds = List.of(memberIds);
     lastStartTaskTitle = taskTitle;
     lastStartHideTaskName = hideTaskName;
@@ -181,8 +213,16 @@ class FakeSocialRepository implements SocialRepository {
     String sessionId, {
     required bool completed,
     DateTime? endedAt,
+    CrewEndReason? reason,
   }) async {
-    _enter('end:$sessionId:${completed ? 'completed' : 'early'}');
+    final tag = switch (reason) {
+      null => completed ? 'completed' : 'early',
+      CrewEndReason.completed => 'completed',
+      CrewEndReason.earlyExit => 'early',
+      CrewEndReason.approvedExit => 'approved',
+      CrewEndReason.interrupted => 'interrupted',
+    };
+    _enter('end:$sessionId:$tag');
     lastEndedAt = endedAt;
   }
 
@@ -286,5 +326,134 @@ class FakeSocialRepository implements SocialRepository {
     _enter(null);
     final d = DateTime(date.year, date.month, date.day);
     return [for (final e in ledger) if (e.date == d) e];
+  }
+
+  // -------------------------------------------------------------------------
+  // Crew v2
+  // -------------------------------------------------------------------------
+
+  @override
+  Future<ExitRequest> requestExit(String sessionId, ExitRequestKind kind,
+      {String? reason}) async {
+    _enter('requestExit:$sessionId:${kind.wire}');
+    if (kind == ExitRequestKind.emergency && emergencyLeft <= 0) {
+      throw StateError('emergency_limit');
+    }
+    final id = 'exit-${++_exitSeq}';
+    final req = ExitRequest(
+      id: id,
+      kind: kind,
+      status: ExitRequestStatus.pending,
+      expiresAt: DateTime.now().add(kind == ExitRequestKind.emergency
+          ? const Duration(minutes: 5)
+          : const Duration(seconds: 60)),
+      sessionId: sessionId,
+      ownerId: me?.userId,
+      reason: reason,
+    );
+    exitRequests[id] = req;
+    return req;
+  }
+
+  @override
+  Future<ExitRequest> respondExitRequest(
+      String requestId, ExitResponseKind response) async {
+    _enter('respondExit:$requestId:${response.wire}');
+    final me = this.me;
+    if (me != null) addExitResponse(requestId, me, response);
+    return exitRequests[requestId]!;
+  }
+
+  @override
+  Future<void> withdrawExitRequest(String requestId) async {
+    _enter('withdrawExit:$requestId');
+    final req = exitRequests[requestId];
+    if (req == null) return;
+    exitRequests[requestId] = ExitRequest(
+      id: req.id,
+      kind: req.kind,
+      status: ExitRequestStatus.withdrawn,
+      expiresAt: req.expiresAt,
+      responses: req.responses,
+      sessionId: req.sessionId,
+      ownerId: req.ownerId,
+      reason: req.reason,
+    );
+  }
+
+  @override
+  Future<ExitRequest?> exitRequestStatus(String requestId) async {
+    _enter(null);
+    return exitRequests[requestId];
+  }
+
+  @override
+  Future<int> emergencyExitsLeft() async {
+    _enter(null);
+    return emergencyLeft;
+  }
+
+  @override
+  Future<void> pauseCrewSession(String sessionId) async {
+    _enter('pause:$sessionId');
+  }
+
+  @override
+  Future<void> resumeCrewSession(String sessionId) async {
+    _enter('resume:$sessionId');
+  }
+
+  @override
+  Future<List<CrewStreak>> crewStreaks() async {
+    _enter(null);
+    return List.of(streakList);
+  }
+
+  @override
+  Future<List<CrewActivity>> crewActivity() async {
+    _enter(null);
+    return List.of(activityList);
+  }
+
+  /// The crew sessions that [myCrewSession] returns, by session id.
+  final Map<String, OwnCrewSession> ownCrewSessions = {};
+
+  @override
+  Future<OwnCrewSession?> myCrewSession(String sessionId) async {
+    _enter(null);
+    return ownCrewSessions[sessionId];
+  }
+
+  @override
+  Future<List<StakePledge>> stakePledges() async {
+    _enter(null);
+    return List.of(pledgeList);
+  }
+
+  @override
+  Future<void> markStakePaid(String pledgeId) async =>
+      _enter('stakePaid:$pledgeId');
+
+  @override
+  Future<void> confirmStakePaid(String pledgeId) async =>
+      _enter('stakeConfirm:$pledgeId');
+
+  @override
+  Future<void> forgiveStake(String pledgeId) async =>
+      _enter('stakeForgive:$pledgeId');
+
+  @override
+  Future<SocialBadgeCounts> badgeCounts() async {
+    _enter(null);
+    return badges;
+  }
+
+  @override
+  Future<void> markAlertsSeen() async {
+    _enter('markAlertsSeen');
+    badges = SocialBadgeCounts(
+      incomingRequests: badges.incomingRequests,
+      openExitRequests: badges.openExitRequests,
+    );
   }
 }

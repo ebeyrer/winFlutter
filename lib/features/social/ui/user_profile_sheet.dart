@@ -7,8 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
-import '../../../platform/push/push_notification_service.dart';
 import '../../../ui/spacing.dart';
+import 'notification_primer.dart';
 
 /// The fixed reasons for a report. The user cannot type a free text.
 const List<String> reportReasons = [
@@ -19,10 +19,19 @@ const List<String> reportReasons = [
   'Other',
 ];
 
+/// The neutral message when the server refuses a friend request (for
+/// example, the other person blocked me). It does not say why.
+const String cannotAddText = "You can't add this person.";
+
 /// Maps an error from the social repository to a short message.
-String socialErrorMessage(Object error) {
+///
+/// [notAllowed] is the text for a refused action (code 42501).
+String socialErrorMessage(
+  Object error, {
+  String notAllowed = 'That is not allowed.',
+}) {
   if (error is PostgrestException && error.code == '42501') {
-    return 'That is not allowed.';
+    return notAllowed;
   }
   if (error is SocketException) {
     return 'No connection. Try again.';
@@ -53,6 +62,7 @@ class UserProfileSheet extends ConsumerWidget {
     Future<void> Function() action,
     String done, {
     bool askPushPermission = false,
+    String? notAllowed,
   }) async {
     // Capture everything before the await. The sheet can close meanwhile.
     final messenger = ScaffoldMessenger.of(context);
@@ -63,18 +73,13 @@ class UserProfileSheet extends ConsumerWidget {
     try {
       await action();
       message = done;
-      if (askPushPermission) {
-        // A failure here must not break the action.
-        try {
-          unawaited(
-            container
-                .read(pushNotificationServiceProvider)
-                .requestAlertPermission(),
-          );
-        } catch (_) {}
-      }
+      // R2: ask for push in context. The primer opens on the root navigator,
+      // so it stays when this sheet closes.
+      if (askPushPermission && context.mounted) primeNotifications(context);
     } catch (e) {
-      message = socialErrorMessage(e);
+      message = notAllowed == null
+          ? socialErrorMessage(e)
+          : socialErrorMessage(e, notAllowed: notAllowed);
     }
     container.invalidate(friendEdgesProvider);
     // Close only this sheet, and only if it is still open.
@@ -88,6 +93,40 @@ class UserProfileSheet extends ConsumerWidget {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// F20: removing a friend asks first. It also ends the shared streak.
+  Future<void> _confirmRemove(BuildContext context, WidgetRef ref) async {
+    final repo = ref.read(socialRepositoryProvider);
+    if (repo == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Remove ${profile.label}?'),
+        content: const Text(
+          'You leave each other\'s crews and your crew streak ends. '
+          'You can add each other again later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirm_remove_friend'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await _run(
+      context,
+      ref,
+      () => repo.removeFriend(profile.userId),
+      'Friend removed.',
+    );
   }
 
   Future<void> _confirmBlock(BuildContext context, WidgetRef ref) async {
@@ -170,19 +209,14 @@ class UserProfileSheet extends ConsumerWidget {
                   ref,
                   () => repo.sendRequest(profile.userId),
                   'Request sent.',
+                  askPushPermission: true,
+                  notAllowed: cannotAddText,
                 ),
         child: const Text('Add friend'),
       );
     } else if (current.status == FriendStatus.accepted) {
       primary = OutlinedButton(
-        onPressed: repo == null
-            ? null
-            : () => _run(
-                  context,
-                  ref,
-                  () => repo.removeFriend(profile.userId),
-                  'Friend removed.',
-                ),
+        onPressed: repo == null ? null : () => _confirmRemove(context, ref),
         child: const Text('Remove friend'),
       );
     } else if (current.incoming) {
@@ -219,11 +253,13 @@ class UserProfileSheet extends ConsumerWidget {
               style: theme.textTheme.titleLarge,
               textAlign: TextAlign.center,
             ),
-            Text(
-              '@${profile.username}',
-              style: theme.textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
+            // F27: with no display name the label is already the handle.
+            if (profile.handleLine case final handle?)
+              Text(
+                handle,
+                style: theme.textTheme.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
             Gap.h16,
             primary,
             Gap.h8,

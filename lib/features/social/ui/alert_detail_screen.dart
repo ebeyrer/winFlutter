@@ -7,10 +7,14 @@ import '../../../ui/spacing.dart';
 import 'user_profile_sheet.dart';
 
 const String _notFoundText = 'This alert is no longer available.';
+const String _loadErrorText =
+    'Could not load this alert. Check your connection and try again.';
 
 /// Returns the header sentence of [alert]. It has the same words as the push.
-String alertHeaderText(QuitAlert alert) {
-  final name = alert.owner.label;
+///
+/// With [mine], the viewer is the owner: the sentence says "You" / "Your".
+String alertHeaderText(QuitAlert alert, {bool mine = false}) {
+  final name = mine ? 'You' : alert.owner.label;
   switch (alert.kind) {
     case AlertKind.earlyExit:
       final left = alert.minutesLeft;
@@ -23,6 +27,10 @@ String alertHeaderText(QuitAlert alert) {
       final done = alert.mustWinsDone ?? 0;
       final noun = total == 1 ? 'Must-Win' : 'Must-Wins';
       return '$name lost the day: $done of $total $noun done.';
+    case AlertKind.interrupted:
+      return mine
+          ? 'Your session was interrupted (the app closed).'
+          : "$name's session was interrupted (the app closed).";
   }
 }
 
@@ -50,8 +58,9 @@ class AlertDetailScreen extends ConsumerWidget {
     Widget body;
     Profile? sender;
     if (alertAsync.hasError || meAsync.hasError) {
+      // F17: a failed load is not a missing alert.
       body = _Message(
-        text: _notFoundText,
+        text: _loadErrorText,
         onRetry: () {
           ref.invalidate(alertProvider(alertId));
           ref.invalidate(myProfileProvider);
@@ -128,7 +137,8 @@ class _AlertBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(AppSpace.s16),
       children: [
-        Text(alertHeaderText(alert), style: theme.textTheme.titleLarge),
+        Text(alertHeaderText(alert, mine: isOwner),
+            style: theme.textTheme.titleLarge),
         if (task != null && task.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s8),
           Text('Task: $task', style: theme.textTheme.bodyLarge),
@@ -136,6 +146,9 @@ class _AlertBody extends StatelessWidget {
         if (alert.photoPath != null) ...[
           const SizedBox(height: AppSpace.s16),
           _ClownPhoto(path: alert.photoPath!),
+        ] else if (alert.photoExpiredAt(DateTime.now())) ...[
+          const SizedBox(height: AppSpace.s16),
+          const PhotoMissingRow(expired: true),
         ],
         const SizedBox(height: AppSpace.s16),
         if (isOwner)
@@ -147,16 +160,27 @@ class _AlertBody extends StatelessWidget {
   }
 }
 
-/// The clown photo of an early exit. It shows nothing if the photo cannot
-/// load, so that the alert stays readable.
-class _ClownPhoto extends ConsumerWidget {
+/// The clown photo of an early exit. If the photo cannot load, it
+/// collapses to a small row, so that the alert stays readable (F18).
+class _ClownPhoto extends ConsumerStatefulWidget {
   const _ClownPhoto({required this.path});
 
   final String path;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final url = ref.watch(clownPhotoUrlProvider(path)).valueOrNull;
+  ConsumerState<_ClownPhoto> createState() => _ClownPhotoState();
+}
+
+class _ClownPhotoState extends ConsumerState<_ClownPhoto> {
+  bool _failed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(clownPhotoUrlProvider(widget.path));
+    final url = async.valueOrNull;
+    final noUrl = !async.isLoading && (async.hasError || url == null);
+    if (_failed || noUrl) return const PhotoMissingRow(expired: false);
+
     final theme = Theme.of(context);
     return Semantics(
       label: 'Clown photo',
@@ -168,16 +192,46 @@ class _ClownPhoto extends ConsumerWidget {
           child: ColoredBox(
             color: theme.colorScheme.surfaceContainerHighest,
             child: url == null
-                ? const SizedBox.shrink()
+                ? const Center(child: CircularProgressIndicator())
                 : Image.network(
                     url,
                     fit: BoxFit.cover,
-                    errorBuilder: (context, error, stack) =>
-                        const SizedBox.shrink(),
+                    errorBuilder: (context, error, stack) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && !_failed) {
+                          setState(() => _failed = true);
+                        }
+                      });
+                      return const SizedBox.shrink();
+                    },
                   ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A small row in place of a clown photo that is gone or cannot load.
+class PhotoMissingRow extends StatelessWidget {
+  const PhotoMissingRow({super.key, required this.expired});
+
+  final bool expired;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Row(
+      key: const Key('photo_missing'),
+      children: [
+        Icon(Icons.hide_image_outlined, size: 18, color: color),
+        const SizedBox(width: AppSpace.s8),
+        Text(
+          expired ? 'Photo expired' : 'Photo unavailable',
+          style: theme.textTheme.bodyMedium?.copyWith(color: color),
+        ),
+      ],
     );
   }
 }

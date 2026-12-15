@@ -19,6 +19,7 @@ const routes = <String>[
   '/focus',
   '/focus/policies',
   '/focus/history',
+  '/crew',
   '/settings',
   '/settings/rollups',
   '/settings/trackers',

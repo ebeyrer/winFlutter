@@ -95,15 +95,21 @@ class SupabaseFocusSessionSync {
     }
   }
 
-  /// Delete the active session from Supabase.
+  /// Delete the active session [sessionId] from Supabase.
   ///
-  /// Call this when a session ends (completed, early exit, etc).
-  Future<void> clearActiveSession() async {
+  /// Call this when a session ends (completed, early exit, etc). The row is
+  /// deleted only if it is still [sessionId], so that a device never deletes
+  /// the session of another device.
+  Future<void> clearActiveSession({required String sessionId}) async {
     final uid = _requireUserId();
     if (uid == null) return;
 
     try {
-      await _client.from(_table).delete().eq('user_id', uid);
+      await _client
+          .from(_table)
+          .delete()
+          .eq('user_id', uid)
+          .eq('session_id', sessionId);
     } on PostgrestException catch (e) {
       if (_isMissingTable(e)) return;
       rethrow;
