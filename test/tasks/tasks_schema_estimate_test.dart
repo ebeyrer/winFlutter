@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:win_flutter/data/tasks/supabase_task_details_repository.dart';
+import 'package:win_flutter/data/tasks/task_details_models.dart';
 import 'package:win_flutter/data/tasks/tasks_schema.dart';
 import 'package:win_flutter/data/tasks/tasks_schema_detector.dart';
 
@@ -23,59 +24,51 @@ const _noEstimate = TasksSchema(
   hasGoalDate: true,
   hasInProgress: true,
   hasStarterStep: true,
-  hasEstimatedMinutes: true,
-);
-
-const _withEstimate = TasksSchema(
-  hasDetails: true,
-  hasGoalDate: true,
-  hasInProgress: true,
-  hasStarterStep: true,
-  hasEstimatedMinutes: true,
-  hasEstimate: true,
+  hasEstimatedMinutes: false,
 );
 
 void main() {
   final client = SupabaseClient('http://localhost', 'anon');
 
-  group('hasEstimate probe', () {
-    test('detect() probes tasks.estimate_minutes', () async {
-      final probe = _FakeProbe({'estimate_minutes': true});
+  group('canonical estimate column', () {
+    test('detect() probes tasks.estimated_minutes, not estimate_minutes',
+        () async {
+      final probe = _FakeProbe({'estimated_minutes': true});
       final schema = await TasksSchemaDetector.detect(client, probe: probe);
-      expect(probe.probed, contains('estimate_minutes'));
-      expect(schema.hasEstimate, isTrue);
-    });
-
-    test('a missing column gives hasEstimate false', () async {
-      final schema = await TasksSchemaDetector.detect(
-        client,
-        probe: _FakeProbe({'estimated_minutes': true}),
-      );
-      expect(schema.hasEstimate, isFalse);
-      // The older Focus v2 column is a separate probe.
+      expect(probe.probed, contains('estimated_minutes'));
+      expect(probe.probed, isNot(contains('estimate_minutes')));
       expect(schema.hasEstimatedMinutes, isTrue);
     });
 
     test('the full schema has the estimate', () {
-      expect(TasksSchema.full.hasEstimate, isTrue);
+      expect(TasksSchema.full.hasEstimatedMinutes, isTrue);
+      expect(TasksSchema.full.taskSelectColumns, contains('estimated_minutes'));
+    });
+
+    test('Task Details reads the estimate from estimated_minutes', () {
+      final details = TaskDetails.fromDbJson('t1', {
+        'estimated_minutes': 25,
+        'estimate_minutes': 99,
+      });
+      expect(details.estimateMinutes, 25);
     });
   });
 
-  group('filterUpdatePatch with estimate_minutes', () {
+  group('filterUpdatePatch with estimated_minutes', () {
     test('keeps the estimate when the column exists', () {
-      final filtered = _withEstimate.filterUpdatePatch(
-        {'estimate_minutes': 30},
+      final filtered = TasksSchema.full.filterUpdatePatch(
+        {'estimated_minutes': 30},
         attemptedGoalDate: false,
         attemptedInProgress: false,
         attemptedEstimate: true,
       );
-      expect(filtered['estimate_minutes'], 30);
+      expect(filtered['estimated_minutes'], 30);
     });
 
     test('throws if the estimate is attempted but missing', () {
       expect(
         () => _noEstimate.filterUpdatePatch(
-          {'estimate_minutes': 30},
+          {'estimated_minutes': 30},
           attemptedGoalDate: false,
           attemptedInProgress: false,
           attemptedEstimate: true,
@@ -84,7 +77,10 @@ void main() {
           isA<StateError>().having(
             (e) => e.message,
             'message',
-            contains('20261217000002_task_estimate_minutes.sql'),
+            allOf(
+              contains('tasks.estimated_minutes'),
+              contains('20261217000002_task_estimated_minutes_canonical.sql'),
+            ),
           ),
         ),
       );
@@ -92,7 +88,7 @@ void main() {
 
     test('removes the estimate silently when not attempted', () {
       final filtered = _noEstimate.filterUpdatePatch(
-        {'title': 't', 'estimate_minutes': 30},
+        {'title': 't', 'estimated_minutes': 30},
         attemptedGoalDate: false,
         attemptedInProgress: false,
       );

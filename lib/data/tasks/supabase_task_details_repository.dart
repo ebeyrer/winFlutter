@@ -23,7 +23,7 @@ class SupabaseTaskDetailsRepository implements TaskDetailsRepository {
     try {
       final row = await _client
           .from('tasks')
-          .select('id,notes,estimate_minutes,actual_minutes,next_step')
+          .select('id,notes,estimated_minutes,actual_minutes,next_step')
           .eq('id', taskId)
           .eq('user_id', uid)
           .maybeSingle();
@@ -48,7 +48,7 @@ class SupabaseTaskDetailsRepository implements TaskDetailsRepository {
     if (notes != null) patch['notes'] = notes;
     if (nextStep != null) patch['next_step'] = nextStep;
     if (estimateMinutes != null) {
-      patch['estimate_minutes'] = taskEstimateForDb(estimateMinutes);
+      patch['estimated_minutes'] = taskEstimateForDb(estimateMinutes);
     }
     if (actualMinutes != null) patch['actual_minutes'] = actualMinutes;
 
@@ -57,7 +57,7 @@ class SupabaseTaskDetailsRepository implements TaskDetailsRepository {
         .update(patch)
         .eq('id', taskId)
         .eq('user_id', uid)
-        .select('id,notes,estimate_minutes,actual_minutes,next_step')
+        .select('id,notes,estimated_minutes,actual_minutes,next_step')
         .single();
 
     return TaskDetails.fromDbJson(taskId, Map<String, Object?>.from(row));
@@ -124,9 +124,9 @@ class SupabaseTaskDetailsRepository implements TaskDetailsRepository {
   }
 }
 
-/// The `tasks.estimate_minutes` value for [minutes]. The column allows 1 to
-/// 1440 or null (see `20261217000002_task_estimate_minutes.sql`), so 0 or
-/// less means "no estimate" and a larger value is capped at one day.
+/// The `tasks.estimated_minutes` value for [minutes]. The column allows 1 to
+/// 1440 or null (see `20261217000002_task_estimated_minutes_canonical.sql`),
+/// so 0 or less means "no estimate" and a larger value is capped at one day.
 int? taskEstimateForDb(int minutes) {
   if (minutes < 1) return null;
   return minutes > 1440 ? 1440 : minutes;

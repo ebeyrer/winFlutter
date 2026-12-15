@@ -35,7 +35,7 @@ class TaskDetails {
       taskId: taskId,
       notes: (json['notes'] as String?) ?? '',
       nextStep: (json['next_step'] as String?) ?? '',
-      estimateMinutes: (json['estimate_minutes'] as num?)?.toInt(),
+      estimateMinutes: (json['estimated_minutes'] as num?)?.toInt(),
       actualMinutes: (json['actual_minutes'] as num?)?.toInt(),
     );
   }

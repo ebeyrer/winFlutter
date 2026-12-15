@@ -11,7 +11,6 @@ class TasksSchema {
     required this.hasInProgress,
     required this.hasStarterStep,
     required this.hasEstimatedMinutes,
-    this.hasEstimate = false,
   });
 
   /// The schema of the shipped database, which has every optional column.
@@ -21,7 +20,6 @@ class TasksSchema {
     hasInProgress: true,
     hasStarterStep: true,
     hasEstimatedMinutes: true,
-    hasEstimate: true,
   );
 
   /// `tasks.details`
@@ -36,13 +34,12 @@ class TasksSchema {
   /// `tasks.starter_step`
   final bool hasStarterStep;
 
-  /// `tasks.estimated_minutes` (Focus v2)
+  /// `tasks.estimated_minutes` (1 to 1440 or null), the one canonical task
+  /// estimate. Focus v2 added the column; Task Details and the Daily Coach use
+  /// it too. `20261217000002_task_estimated_minutes_canonical.sql` adds the
+  /// range check. The older `tasks.estimate_minutes` column is deprecated and
+  /// never read or written.
   final bool hasEstimatedMinutes;
-
-  /// `tasks.estimate_minutes` (1 to 1440 or null), the estimate that the
-  /// Daily Coach plans with. Added by
-  /// `20261217000002_task_estimate_minutes.sql`.
-  final bool hasEstimate;
 
   static const _baseColumns =
       'id,user_id,title,type,date,completed,created_at,updated_at';
@@ -91,7 +88,8 @@ class TasksSchema {
   /// Applies schema constraints to a patch destined for `.update(...)`.
   ///
   /// - If the caller attempts to set a column that doesn't exist (goal_date,
-  ///   in_progress, estimate_minutes), we throw a deterministic error instructing how to migrate.
+  ///   in_progress, or estimated_minutes with [attemptedEstimate]), we throw
+  ///   a deterministic error instructing how to migrate.
   /// - Optional fields (`details`, Focus v2 fields) are silently removed if the
   ///   column doesn't exist to keep back-compat (these features are optional).
   Map<String, Object?> filterUpdatePatch(
@@ -120,12 +118,11 @@ class TasksSchema {
     }
     if (!hasInProgress) filtered.remove('in_progress');
 
-    if (attemptedEstimate && !hasEstimate) {
+    if (attemptedEstimate && !hasEstimatedMinutes) {
       throw StateError(
-        'Your Supabase schema is missing `tasks.estimate_minutes`. Apply `supabase/migrations/20261217000002_task_estimate_minutes.sql`, then restart the app.',
+        'Your Supabase schema is missing `tasks.estimated_minutes`. Apply `supabase/migrations/20260119_000001_focus_v2_task_fields.sql` and `supabase/migrations/20261217000002_task_estimated_minutes_canonical.sql`, then restart the app.',
       );
     }
-    if (!hasEstimate) filtered.remove('estimate_minutes');
 
     return filtered;
   }

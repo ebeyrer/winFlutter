@@ -212,7 +212,7 @@ String friendlyError(Object error, {bool? debug}) {
 
     if (looksLikeMissingColumn('notes') ||
         looksLikeMissingColumn('next_step') ||
-        looksLikeMissingColumn('estimate_minutes') ||
+        looksLikeMissingColumn('estimated_minutes') ||
         looksLikeMissingColumn('actual_minutes')) {
       return 'Your Supabase schema is missing Task Details columns on `tasks`. Run `docs/SUPABASE_TASK_DETAILS_SCHEMA.sql` in the Supabase SQL editor, then restart the app.';
     }
