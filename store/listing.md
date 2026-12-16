@@ -31,7 +31,7 @@ Other subtitle, if you prefer the social angle: `Win today. Friends keep score.`
 ## Keywords [100] (App Store only)
 
 ```
-todo,to do,adhd,focus,habit,planner,accountability,app blocker,goals,streak,timer,routine,friends
+todo,to do,focus,habit,planner,accountability,app blocker,goals,streak,timer,routine,checklist
 ```
 
 97 characters. No word repeats the name or the subtitle (Apple indexes those already).
@@ -73,7 +73,6 @@ MADE FOR BRAINS THAT DRIFT
 YOUR DATA
 No ads and no third-party tracking. You need an account, and an internet connection to save tasks. You can delete your account and all of its data in Settings.
 
-Win the Year is a planning and focus tool. It is not a medical device and does not diagnose or treat any condition.
 ```
 
 ## What's New
@@ -108,7 +107,7 @@ All names and tasks in the images are made up (Alex, Sam, Maya, Jordan). The dat
 
 ## Check before you submit (borderline items)
 
-1. **"ADHD" in the keywords, and "Made for brains that drift".** Neither claims to treat or diagnose anything, and the description ends with a plain "not a medical device" line. Still, `docs/production-readiness.md` (section 4) asks for a lawyer before health-adjacent marketing (FTC Health Breach Notification Rule, Washington's My Health My Data Act). Drop `adhd` from the keywords if the lawyer says so; `deep work` or `checklist` fit in its place.
+1. **No health or medical wording.** Evan's call: the app is about clearing away distractions, not a health product. The `adhd` keyword and the "not a medical device" line were removed; "Made for brains that drift" stays as plain, playful copy.
 2. **The clown photo.** A real feature that App Review will see. The copy matches the app: on by default for crew sessions, crew-only, and it can be turned off. It is a face photo, so keep the wording playful but exact, and keep it out of the images (it is).
 3. **Stakes (charity pledges).** Left out of the copy and the images on purpose. No money moves in the app, but "stake" and "owe" wording invites gambling and payment questions in review.
 4. **Google Play.** The blocking on Android uses an Accessibility service, which needs the Play permissions declaration (`docs/production-readiness.md` 2.2). The Play images use the Android look, but Android is not release-ready yet. The phrase "Screen Time" appears only for iPhone and iPad.
