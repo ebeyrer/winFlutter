@@ -58,7 +58,13 @@ class Env {
   bool isReleaseConfigComplete({bool release = kReleaseMode}) =>
       release ? missingReleaseConfig().isEmpty : isSupabaseConfigured;
 
-  static Env fromSources() {
+  /// Parses DEMO_MODE. Demo mode signs in a fake local user and skips the
+  /// server, so it is a development switch only: a release build ignores
+  /// it, even if `assets/env` or `--dart-define` turns it on.
+  static bool demoModeFrom(String raw, {bool release = kReleaseMode}) =>
+      !release && raw.toLowerCase().trim() == 'true';
+
+  static Env fromSources({bool release = kReleaseMode}) {
     // Prefer compile-time defines, then dotenv.
     const urlDefine = String.fromEnvironment('SUPABASE_URL');
     const keyDefine = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -84,7 +90,7 @@ class Env {
     final demoRaw = demoDefine.isNotEmpty
         ? demoDefine
         : (dotenvGet('DEMO_MODE').isEmpty ? 'false' : dotenvGet('DEMO_MODE'));
-    final demoMode = demoRaw.toLowerCase().trim() == 'true';
+    final demoMode = demoModeFrom(demoRaw, release: release);
 
     final inviteRaw =
         inviteDefine.isNotEmpty ? inviteDefine : dotenvGet('INVITE_BASE_URL');
