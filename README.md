@@ -44,7 +44,7 @@ supabase db push
 cp assets/env.example assets/env
 ```
 
-Set `SUPABASE_URL` and the public `SUPABASE_ANON_KEY` in `assets/env`, leave `DEMO_MODE=false` and run `flutter run`. Matching `--dart-define` values take precedence. Release builds also require `PRIVACY_POLICY_URL`. Set `TERMS_URL` and `INVITE_BASE_URL` as needed. The Pages workflow publishes `web_invite/`, including the privacy and terms pages.
+Set `SUPABASE_URL` and the public `SUPABASE_ANON_KEY` in `assets/env`, leave `DEMO_MODE=false` and run `flutter run`. Matching `--dart-define` values take precedence. Release builds also require `PRIVACY_POLICY_URL` and `INVITE_BASE_URL`. Set `TERMS_URL` as needed. See `docs/RELEASE_CHECKLIST.md` and `tools/release.sh` before a release build. The Pages workflow publishes `web_invite/`, including the privacy and terms pages.
 
 ### Configure backend features
 
