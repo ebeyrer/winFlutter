@@ -25,7 +25,7 @@ bool isEmergencyLimitError(Object e) =>
 bool isPauseLimitError(Object e) => e.toString().contains('pause_limit');
 
 /// Friendly copy for the errors of the crew v2 RPCs. The server raises the
-/// code as the exception message text (see docs/CREW_V2_SPEC.md).
+/// code as the exception message text.
 String crewExitErrorMessage(Object e) {
   final text = e.toString();
   bool has(String code) => text.contains(code);

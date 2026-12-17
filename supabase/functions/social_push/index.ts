@@ -1,8 +1,7 @@
 /// Supabase Edge Function: social_push
 ///
 /// Purpose:
-/// - Send visible APNs pushes for the social features (docs/CREW_V2_SPEC.md,
-///   section "Push"). The database triggers call this function through pg_net.
+/// - Send visible APNs pushes for the social features. The database triggers call this function through pg_net.
 ///
 /// Expected request body:
 ///   { "type": <type>, "id": "<ref>" }

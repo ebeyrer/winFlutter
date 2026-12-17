@@ -1,6 +1,5 @@
 -- Migration: crew session integrity
 --
--- Contract: docs/CREW_V2_SPEC.md (R8, R9, R16, R17 and "Auto-complete").
 -- A persona review found cases where the server credited a quit or shamed
 -- an honest user. This file fixes the database part:
 --

@@ -46,20 +46,20 @@ Status is as of 2026-12-17 (env labelled "TestFlight build 1.0.0+7", main at `cf
 
 | Item | Prevents | How to check | Who | Status |
 |------|----------|--------------|-----|--------|
-| `PrivacyInfo.xcprivacy` valid and in the app | Upload rejected for a missing privacy manifest or required-reason API (ITMS-91053). | Script: `plutil -lint`, then present in `Runner.app` | Script | Pass. Still decide on "Product Interaction" (production-readiness 2.1) |
-| App Store Connect privacy label matches `PrivacyInfo.xcprivacy` | A label that disagrees with the app (guideline 5.1.2). | Compare with `docs/launch/APP_STORE_LISTING.md` section 7 | You | Open |
+| `PrivacyInfo.xcprivacy` valid and in the app | Upload rejected for a missing privacy manifest or required-reason API (ITMS-91053). | Script: `plutil -lint`, then present in `Runner.app` | Script | Pass. Still decide on "Product Interaction" |
+| App Store Connect privacy label matches `PrivacyInfo.xcprivacy` | A label that disagrees with the app (guideline 5.1.2). | Compare with section 7 of `docs/launch/APP_STORE_LISTING.md` (removed in c898a9b; read it with `git show c898a9b^:docs/launch/APP_STORE_LISTING.md`) | You | Open |
 | `ITSAppUsesNonExemptEncryption = false` | Each build waits on the export compliance question before testers get it. | `test/platform/release_permissions_test.dart`, and the script reads the archive | Script | Pass |
 | Usage strings for camera, contacts, microphone, speech, Screen Time | iOS ends the app when it touches a protected API with no usage string; vague strings are a rejection (5.1.1). | `test/platform/release_permissions_test.dart` (runs in `flutter test`) | Script | Pass |
 | Account deletion in the app | Apps with sign-up must let users delete the account in the app (5.1.1(v)). | Settings > Account > Delete account, on TestFlight, with a throwaway account | You | Pass (built and tested: `account_deletion_service.dart`, `delete_my_account_test.sql`) |
 | Sign in with Apple token revoked on deletion | 5.1.1(v) asks SIWA apps to revoke tokens. The app has no third-party login (only email and SIWA), so 4.8 does not require SIWA, but it offers it. | Delete a SIWA test account; the `apple_siwa` function revokes | You | Pass in code; check once on a device |
-| Family Controls distribution entitlement | Without Apple's approval for the app and both shield extensions, the release archive cannot be signed for distribution. | Apple Developer > Identifiers | You | Open (`APP_STORE_LISTING.md` open item 4) |
+| Family Controls distribution entitlement | Without Apple's approval for the app and both shield extensions, the release archive cannot be signed for distribution. | Apple Developer > Identifiers | You | Open (open item 4 of the removed `APP_STORE_LISTING.md`) |
 | iPad works, iPad screenshots | The app targets iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`). Review tests on iPad (2.4.1) and the listing needs iPad screenshots. | Run on an iPad simulator; or limit to iPhone | You | Open |
 
 ## App Review submission
 
 | Item | Prevents | How to check | Who | Status |
 |------|----------|--------------|-----|--------|
-| Demo account with seeded data, and review notes | Rejection for an app the reviewer cannot sign in to or understand (2.1), especially Screen Time and the clown photo. | `APP_STORE_LISTING.md` section 8 has the notes and the data to seed | You | **Fail**: open item 3, no demo account yet |
+| Demo account with seeded data, and review notes | Rejection for an app the reviewer cannot sign in to or understand (2.1), especially Screen Time and the clown photo. | Section 8 of the removed `APP_STORE_LISTING.md` has the notes and the data to seed | You | **Fail**: open item 3, no demo account yet |
 | No debug banner in screenshots | Screenshots that do not show the shipped app (2.3.3). The app does not set `debugShowCheckedModeBanner`, so debug builds show the banner. | Take screenshots from a profile or release build | You | `docs/launch/screens/` are references only |
 
 ## Build

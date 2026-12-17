@@ -84,7 +84,6 @@ ThemeMode _themeModeFromString(String? raw) {
 }
 
 /// Design system radius constants.
-/// See `docs/superpowers/specs/2026-12-08-ui-modernize-design.md`.
 ///
 /// - `kRadiusSmall` (8px): Chips, pills, tags
 /// - `kRadiusMedium` (12px): Buttons, inputs, cards

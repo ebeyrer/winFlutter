@@ -251,7 +251,7 @@ class TodayController extends StateNotifier<TodayDayData> {
 
   /// Enable Today focus mode and ensure a stable default focus task is selected.
   ///
-  /// ADHD-friendly default:
+  /// Low-friction default:
   /// - Preserve an existing `focusTaskId`.
   /// - Otherwise, pick the first incomplete Must-Win (if any) and persist it.
   Future<void> enableFocusModeAndSelectDefaultTask() {

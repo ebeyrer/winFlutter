@@ -122,15 +122,15 @@ class FocusSession {
   Map<String, Object?> toJson() => {
         'id': id,
         'policyId': policyId,
-        'startedAt': startedAt.toIso8601String(),
-        'plannedEndAt': plannedEndAt.toIso8601String(),
+        'startedAt': startedAt.toUtc().toIso8601String(),
+        'plannedEndAt': plannedEndAt.toUtc().toIso8601String(),
         'status': status.name,
         if (friction != null) 'friction': friction!.toJson(),
-        if (endedAt != null) 'endedAt': endedAt!.toIso8601String(),
+        if (endedAt != null) 'endedAt': endedAt!.toUtc().toIso8601String(),
         if (endReason != null) 'endReason': endReason!.name,
         'emergencyUnlocksUsed': emergencyUnlocksUsed,
         if (pauseCount > 0) 'pauseCount': pauseCount,
-        if (pausedAt != null) 'pausedAt': pausedAt!.toIso8601String(),
+        if (pausedAt != null) 'pausedAt': pausedAt!.toUtc().toIso8601String(),
         if (pausedSeconds > 0) 'pausedSeconds': pausedSeconds,
       };
 
@@ -158,8 +158,11 @@ class FocusSession {
         pausedSeconds: (json['pausedSeconds'] as num?)?.toInt() ?? 0,
       );
 
+  /// Times are stored as UTC instants, so a change of time zone between
+  /// save and load keeps the real end. Older saves have no zone and parse
+  /// as local time, as they did before.
   static DateTime? _dt(String? raw) =>
-      raw == null ? null : DateTime.tryParse(raw);
+      raw == null ? null : DateTime.tryParse(raw)?.toLocal();
 
   static FocusFrictionSettings? _friction(Object? raw) {
     if (raw is Map<String, Object?>) {

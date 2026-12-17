@@ -449,7 +449,7 @@ class SupabaseSocialRepository implements SocialRepository {
   }
 
   // -------------------------------------------------------------------------
-  // Crew v2 (docs/CREW_V2_SPEC.md)
+  // Crew v2
   // -------------------------------------------------------------------------
 
   Map<String, dynamic> _one(dynamic data) {

@@ -20,7 +20,7 @@
 /// - APNS_BUNDLE_ID        (topic)
 /// - APNS_USE_SANDBOX      (optional: "true" sends to sandbox first. Default: production)
 ///
-/// APNs environment (R1 in docs/CREW_V2_SPEC.md):
+/// APNs environment:
 /// - user_devices.apns_environment wins when it is set.
 /// - On HTTP 400 BadDeviceToken the push tries the other host once and stores
 ///   the environment that works on the device row.

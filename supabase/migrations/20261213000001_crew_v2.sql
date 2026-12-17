@@ -1,8 +1,5 @@
 -- Migration: Crew accountability v2
 --
--- Contract: docs/CREW_V2_SPEC.md (rules R1-R18). This file implements the
--- database part of each rule.
---
 -- Purpose:
 -- - R1: each APNs device row stores its environment (user_devices.apns_environment).
 -- - R5: pushes friend_accepted (friend_accept_events) and crew_started.
@@ -344,7 +341,7 @@ begin
   limit 1;
 
   if v_url is null or v_key is null then
-    raise warning 'call_edge_function(%): missing Vault secret(s): %. No request sent. See docs/SOCIAL_PUSH_SETUP.md.',
+    raise warning 'call_edge_function(%): missing Vault secret(s): %. No request sent.',
       p_function,
       case
         when v_url is null and v_key is null then 'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY'

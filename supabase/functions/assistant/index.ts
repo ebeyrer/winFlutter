@@ -1,6 +1,6 @@
 /// Supabase Edge Function: assistant
 ///
-/// Contract (matches docs/AI_COMMANDS_IMPLEMENTATION_REQUIREMENTS.md):
+/// Contract:
 /// POST { transcript, baseDateYmd } -> { say, commands[], debug? }
 ///
 /// Guardrails:
