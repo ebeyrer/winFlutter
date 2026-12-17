@@ -1,7 +1,7 @@
 -- pgTAP tests for crew consent (20261215000003_crew_consent.sql).
 --
 -- R21 the crew RSVP, R22 the referee answer, R23 stale pledges,
--- R24 per-friend settings, R25 level 3 opt-in. See docs/CREW_V2_SPEC.md.
+-- R24 per-friend settings, R25 level 3 opt-in.
 --
 -- The file runs in one transaction and rolls back at the end. now() is the
 -- start time of the transaction. Pushes are checked in the pg_net queue

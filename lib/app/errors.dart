@@ -169,7 +169,7 @@ String friendlyError(Object error, {bool? debug}) {
         looksLikeMissingColumn('next_step') ||
         looksLikeMissingColumn('estimate_minutes') ||
         looksLikeMissingColumn('actual_minutes')) {
-      return 'Your Supabase schema is missing Task Details columns on `tasks`. Run `docs/SUPABASE_TASK_DETAILS_SCHEMA.sql` in the Supabase SQL editor, then restart the app.';
+      return 'Your Supabase schema is missing Task Details columns on `tasks`. Apply the Supabase migrations, then restart the app.';
     }
 
     if (combined.contains('task_subtasks') &&
@@ -177,7 +177,7 @@ String friendlyError(Object error, {bool? debug}) {
             combined.contains('could not find the table') ||
             (combined.contains('relation') &&
                 combined.contains('does not exist')))) {
-      return 'Your Supabase schema is missing the `task_subtasks` table. Run `docs/SUPABASE_TASK_DETAILS_SCHEMA.sql` in the Supabase SQL editor, then restart the app.';
+      return 'Your Supabase schema is missing the `task_subtasks` table. Apply the Supabase migrations, then restart the app.';
     }
 
     if (combined.contains('permission denied') || combined.contains('rls')) {

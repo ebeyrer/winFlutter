@@ -19,7 +19,7 @@ import 'notification_action_router.dart';
 final pendingRemoteFocusCommandIdProvider =
     StateProvider<String?>((ref) => null);
 
-/// The push permission state of this device (docs/CREW_V2_SPEC.md R2).
+/// The push permission state of this device.
 enum NotificationAuthStatus {
   notDetermined('notDetermined'),
   denied('denied'),

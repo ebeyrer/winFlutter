@@ -5,7 +5,7 @@ export type GeneratePrdRequest = {
 
 export type GeneratePrdResponse = {
   /**
-   * The path committed in the repo, e.g. `docs/PRD_feature_slug.md`
+   * The path committed in the repo.
    */
   path: string;
   /**

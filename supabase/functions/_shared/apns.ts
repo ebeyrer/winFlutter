@@ -1,4 +1,4 @@
-/// Pure APNs environment logic (R1 in docs/CREW_V2_SPEC.md).
+/// Pure APNs environment logic.
 /// This file has no network code and no npm imports. Deno tests cover it
 /// (supabase/functions/social_push/apns_test.ts).
 ///

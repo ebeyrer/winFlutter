@@ -102,7 +102,7 @@ abstract interface class SocialRepository {
   Future<List<DayLedgerEntry>> myDayTaskLedger({required DateTime date});
 
   // -------------------------------------------------------------------------
-  // Crew v2 (docs/CREW_V2_SPEC.md)
+  // Crew v2
   // -------------------------------------------------------------------------
 
   /// Asks the crew to let me end the session (R8 talk-down, R17 emergency).

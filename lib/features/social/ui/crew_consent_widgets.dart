@@ -15,7 +15,7 @@ import 'crew_picker_sheet.dart' show formatStakeCents;
 import 'crew_screen.dart' show crewActivityProvider;
 import 'user_profile_sheet.dart' show socialErrorMessage;
 
-// Crew consent (docs/CREW_V2_SPEC.md R21 to R25): the invite, the referee
+// Crew consent: the invite, the referee
 // answer, leaving a crew, the owner's view of the answers and the
 // notification settings.
 

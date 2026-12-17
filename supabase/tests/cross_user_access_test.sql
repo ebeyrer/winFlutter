@@ -1,6 +1,6 @@
 -- pgTAP tests: one user cannot read or change the rows of another user in
 -- the tables that security_hardening_test.sql does not cover (notes,
--- trackers, focus sync, devices, feedback). See docs/production-readiness.md.
+-- trackers, focus sync, devices, feedback).
 --
 -- Run with: supabase test db (or tools/db_harness/run.sh)
 --

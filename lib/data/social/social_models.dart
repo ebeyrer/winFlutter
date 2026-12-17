@@ -274,7 +274,7 @@ class Reaction {
 }
 
 // ---------------------------------------------------------------------------
-// Crew v2 (docs/CREW_V2_SPEC.md)
+// Crew v2
 // ---------------------------------------------------------------------------
 
 /// How a crew session ended. The wire value goes to `end_crew_session`.

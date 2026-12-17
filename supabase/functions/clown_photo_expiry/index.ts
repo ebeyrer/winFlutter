@@ -1,6 +1,6 @@
 /// Supabase Edge Function: clown_photo_expiry
 ///
-/// Purpose (R18 in docs/CREW_V2_SPEC.md):
+/// Purpose:
 /// - A clown photo expires 24 hours after its alert
 ///   (quit_alerts.photo_expires_at).
 /// - This function removes the expired files through the Storage API, then

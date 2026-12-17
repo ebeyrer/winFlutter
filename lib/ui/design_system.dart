@@ -1,8 +1,7 @@
 /// # Win the Year Design System ("Scoreboard")
 ///
 /// The tokens live in `lib/app/theme.dart` (`AppTokens`, `accentFor`,
-/// `themeFor`). The spec is
-/// `docs/superpowers/specs/2026-12-08-ui-modernize-design.md`.
+/// `themeFor`).
 ///
 /// This file documents the design constraints enforced across the app.
 /// All UI code should follow these rules to maintain a human-crafted,

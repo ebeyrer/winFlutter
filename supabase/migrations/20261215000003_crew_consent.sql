@@ -1,6 +1,5 @@
 -- Migration: crew consent
 --
--- Contract: docs/CREW_V2_SPEC.md (R21 to R25).
 -- A multi-user simulation found that friends were put on crews and made
 -- stake referees without being asked. This file adds consent:
 --
