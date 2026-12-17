@@ -50,7 +50,7 @@ class TodayDayData {
   final List<TodayHabit> habits;
   final String reflection;
 
-  /// ADHD-friendly “1 thing now” mode.
+  /// Distraction-free “1 thing now” mode.
   final bool focusModeEnabled;
 
   /// Optional: user-picked focus task for the day.

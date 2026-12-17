@@ -1,4 +1,4 @@
-// Crew consent (docs/CREW_V2_SPEC.md R21 to R25): models, copy, the lock
+// Crew consent: models, copy, the lock
 // screen answers and the Crew tab widgets.
 
 import 'package:flutter/material.dart';

@@ -10,7 +10,7 @@ import '../../../platform/push/push_notification_service.dart';
 import '../../../ui/spacing.dart';
 import '../crew_preferences.dart' show userScopedKey;
 
-/// What the primer sheet shows (docs/CREW_V2_SPEC.md R2).
+/// What the primer sheet shows.
 enum NotificationPrimerVariant {
   /// iOS has not asked yet. The primary button shows the system prompt.
   enable,

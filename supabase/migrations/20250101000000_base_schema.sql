@@ -1,7 +1,7 @@
 -- Migration: base schema (baseline)
 --
 -- The live project made these tables in the dashboard, so no migration created them.
--- Sources: win/supabase/migrations (001, 002) and docs/SUPABASE_TASK_DETAILS_SCHEMA.sql.
+-- Sources: win/supabase/migrations (001, 002).
 -- This file runs first, so that the later migrations find public.tasks.
 
 -- ---- from 001_initial_schema.sql ----

@@ -1,5 +1,4 @@
--- pgTAP tests for the security audit (SECURITY_AUDIT_REPORT.md,
--- "security risks.md") and 20261217000001_security_hardening.sql.
+-- pgTAP tests for the security audit and 20261217000001_security_hardening.sql.
 --
 -- Run with: supabase test db (or tools/db_harness/run.sh)
 --
