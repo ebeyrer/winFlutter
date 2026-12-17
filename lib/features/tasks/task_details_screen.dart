@@ -16,6 +16,7 @@ import '../today/today_models.dart';
 import '../../ui/app_scaffold.dart';
 import '../../ui/components/empty_state_card.dart';
 import '../../ui/components/reachability_fab_cluster.dart';
+import '../../ui/components/skeleton.dart';
 import '../../ui/components/linear_issue_header.dart';
 import '../../ui/components/linear_description_block.dart';
 import '../../ui/spacing.dart';
@@ -116,8 +117,10 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
     );
   }
 
-  Future<void> _clearGoalDate(
-      {required String ymd, required String taskId,}) async {
+  Future<void> _clearGoalDate({
+    required String ymd,
+    required String taskId,
+  }) async {
     await ref
         .read(todayControllerProvider(ymd).notifier)
         .setTaskGoalDate(taskId, null);
@@ -194,8 +197,10 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
     }
   }
 
-  void _seedFromRepo(
-      {required TaskDetails details, required List<TaskSubtask> subtasks,}) {
+  void _seedFromRepo({
+    required TaskDetails details,
+    required List<TaskSubtask> subtasks,
+  }) {
     _notes = details.notes ?? '';
     _nextStep = details.nextStep ?? '';
     _estimateMinutes = details.estimateMinutes;
@@ -394,7 +399,8 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         await repo.deleteSubtask(subtaskId: s.id);
         if (!mounted) return;
         setState(
-            () => _subtasks = _subtasks.where((x) => x.id != s.id).toList(),);
+          () => _subtasks = _subtasks.where((x) => x.id != s.id).toList(),
+        );
         return;
       }
 
@@ -429,8 +435,8 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
 
     // A link to a task that does not exist (deleted, or a bad id) must not
     // show an editable ghost task whose save fails.
-    final tasksLoading =
-        ymd.isNotEmpty && ref.watch(todayTasksControllerProvider(ymd)).isLoading;
+    final tasksLoading = ymd.isNotEmpty &&
+        ref.watch(todayTasksControllerProvider(ymd)).isLoading;
     final notFound = !_loading &&
         _loadError == null &&
         !tasksLoading &&
@@ -491,12 +497,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
       ),
       children: [
         if (_loading)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(AppSpace.s16),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          )
+          const _TaskDetailsSkeleton()
         else if (_loadError != null)
           Card(
             child: Padding(
@@ -504,8 +505,10 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_loadError!,
-                      style: Theme.of(context).textTheme.bodyLarge,),
+                  Text(
+                    _loadError!,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
                   Gap.h12,
                   FilledButton.icon(
                     onPressed: _load,
@@ -527,8 +530,8 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   // Settings shows the Linear row only in debug builds or
                   // for admins. Use the same condition here, so that the
                   // "Open settings" button never goes to a dead end.
-                  final canConfigureLinear = kDebugMode ||
-                      ref.watch(isAdminProvider).value == true;
+                  final canConfigureLinear =
+                      kDebugMode || ref.watch(isAdminProvider).value == true;
                   final header = _buildTaskHeaderCard(
                     context,
                     title: title,
@@ -547,7 +550,8 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                 }
 
                 final issueAsync = ref.watch(
-                    linearIssueByIdentifierProvider(linearRef.identifier),);
+                  linearIssueByIdentifierProvider(linearRef.identifier),
+                );
                 return issueAsync.when(
                   loading: () => _buildLinearLoadingState(),
                   error: (e, _) => _buildLinearErrorState(context, e),
@@ -574,11 +578,13 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
           ],
           if (_saveError != null) ...[
             Gap.h8,
-            Text(_saveError!,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: Theme.of(context).colorScheme.error),),
+            Text(
+              _saveError!,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: Theme.of(context).colorScheme.error),
+            ),
           ],
           Gap.h16,
           Card(
@@ -589,11 +595,12 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                      linearRef != null ? 'My Notes' : 'Notes',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),),
+                    linearRef != null ? 'My Notes' : 'Notes',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
                   if (linearRef != null) ...[
                     Gap.h4,
                     Text(
@@ -625,11 +632,13 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Tracking',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),),
+                  Text(
+                    'Tracking',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
                   Gap.h8,
                   Row(
                     children: [
@@ -675,11 +684,13 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Subtasks',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),),
+                  Text(
+                    'Subtasks',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
                   Gap.h8,
                   Row(
                     children: [
@@ -800,10 +811,12 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
             Gap.h8,
-            Text(friendlyError(error),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.error,
-                    ),),
+            Text(
+              friendlyError(error),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+            ),
           ],
         ),
       ),
@@ -811,7 +824,9 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   }
 
   Widget _buildLinearNotFoundState(
-      BuildContext context, LinearIssueRef linearRef,) {
+    BuildContext context,
+    LinearIssueRef linearRef,
+  ) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.s16),
@@ -946,9 +961,13 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
             showSelectedIcon: false,
             segments: const [
               ButtonSegment(
-                  value: TodayTaskType.mustWin, label: Text('Must-Win'),),
+                value: TodayTaskType.mustWin,
+                label: Text('Must-Win'),
+              ),
               ButtonSegment(
-                  value: TodayTaskType.niceToDo, label: Text('Nice-to-Do'),),
+                value: TodayTaskType.niceToDo,
+                label: Text('Nice-to-Do'),
+              ),
             ],
             selected: {task.type},
             onSelectionChanged: (s) => ref
@@ -1073,6 +1092,76 @@ class _TaskNotFound extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// Loading placeholder shaped like the loaded screen: the header card (title,
+/// type toggle, chips), the Notes card and the Tracking card.
+class _TaskDetailsSkeleton extends StatelessWidget {
+  const _TaskDetailsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Loading',
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpace.s16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FractionallySizedBox(
+                    widthFactor: 0.7,
+                    child: SkeletonBlock(height: 28),
+                  ),
+                  Gap.h8,
+                  SkeletonBlock(height: 40),
+                  Gap.h8,
+                  Row(
+                    children: [
+                      SkeletonBlock(height: 32, width: 96),
+                      Gap.w8,
+                      SkeletonBlock(height: 32, width: 120),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Gap.h16,
+          Card(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpace.s16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBlock(height: 20, width: 72),
+                  Gap.h8,
+                  SkeletonBlock(height: 160),
+                ],
+              ),
+            ),
+          ),
+          Gap.h16,
+          Card(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpace.s16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBlock(height: 20, width: 96),
+                  Gap.h8,
+                  SkeletonBlock(height: 56),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

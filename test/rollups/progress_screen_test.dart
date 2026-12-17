@@ -52,6 +52,24 @@ void main() {
     );
   });
 
+  testWidgets('a user with only Ls sees a first goal, not a 0 streak',
+      (tester) async {
+    await _pumpView(
+      tester,
+      computeProgress(
+        today: today,
+        todayTally: const DayTally(total: 1, done: 0),
+        settled: [_r(DateTime(2026, 12, 7), false)],
+      ),
+    );
+    expect(find.text(kFirstStreakText), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Current streak: $kFirstStreakText'),
+      findsOneWidget,
+    );
+    expect(find.text(kNoStreakText), findsNothing);
+  });
+
   testWidgets('shows streaks and W-L records', (tester) async {
     await _pumpView(
       tester,

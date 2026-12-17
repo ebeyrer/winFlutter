@@ -16,6 +16,22 @@ import '../../score/day_ledger.dart';
 import '../linear_task_helper.dart';
 import '../today_models.dart';
 
+/// A task delete that the user can still undo.
+///
+/// Call [undo] to bring the task back, or [commit] to finish the delete.
+/// Call only one of them, once.
+class PendingTaskDelete {
+  const PendingTaskDelete({
+    required this.task,
+    required this.undo,
+    required this.commit,
+  });
+
+  final TodayTask task;
+  final Future<void> Function() undo;
+  final Future<void> Function() commit;
+}
+
 /// How far back the comeback card looks for the last active day.
 const int kComebackLookbackDays = 14;
 
@@ -623,6 +639,51 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
     ];
     state = state.copyWith(tasks: nextTasks);
     await _saveLocalTasks(nextTasks);
+  }
+
+  /// Deletes a task so that an Undo snack bar can bring it back.
+  ///
+  /// On the device, the task is soft-deleted now and Undo restores it. The
+  /// server keeps no deleted rows, so there the task is only hidden now; the
+  /// delete is sent by [PendingTaskDelete.commit] when the snack bar closes.
+  /// Returns null if the task is not in the list.
+  Future<PendingTaskDelete?> deleteTaskWithUndo(String taskId) async {
+    final index = state.tasks.indexWhere((t) => t.id == taskId);
+    if (index < 0) return null;
+    final task = state.tasks[index];
+
+    if (!_isSupabaseMode) {
+      await deleteTask(taskId);
+      return PendingTaskDelete(
+        task: task,
+        undo: () => restoreTask(taskId),
+        commit: () async {},
+      );
+    }
+
+    void unhide() {
+      if (state.tasks.any((t) => t.id == taskId)) return;
+      final next = [...state.tasks];
+      next.insert(index.clamp(0, next.length), task);
+      state = state.copyWith(tasks: next);
+    }
+
+    state = state.copyWith(
+      tasks: state.tasks.where((t) => t.id != taskId).toList(),
+    );
+    return PendingTaskDelete(
+      task: task,
+      undo: () async => unhide(),
+      commit: () async {
+        try {
+          await _tasksRepository!.delete(id: taskId);
+        } catch (_) {
+          // Not deleted: show the task again.
+          unhide();
+          rethrow;
+        }
+      },
+    );
   }
 
   Future<void> hardDeleteTask(String taskId) async {

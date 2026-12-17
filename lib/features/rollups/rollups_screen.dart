@@ -71,16 +71,24 @@ class ProgressView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: _StatTile(
-                  label: 'Current streak',
-                  value: '${stats.currentStreak}',
-                  detail: stats.currentStreak == 0
-                      ? kNoStreakText
-                      : _days(stats.currentStreak),
-                  semanticsLabel: stats.currentStreak == 0
-                      ? 'Current streak: $kNoStreakText'
-                      : 'Current streak: ${_days(stats.currentStreak, long: true)}',
-                ),
+                child: stats.bestStreak == 0
+                    // Never won a day yet: a first goal, not a big "0".
+                    ? const _StatTile(
+                        label: 'Current streak',
+                        value: null,
+                        detail: kFirstStreakText,
+                        semanticsLabel: 'Current streak: $kFirstStreakText',
+                      )
+                    : _StatTile(
+                        label: 'Current streak',
+                        value: '${stats.currentStreak}',
+                        detail: stats.currentStreak == 0
+                            ? kNoStreakText
+                            : _days(stats.currentStreak),
+                        semanticsLabel: stats.currentStreak == 0
+                            ? 'Current streak: $kNoStreakText'
+                            : 'Current streak: ${_days(stats.currentStreak, long: true)}',
+                      ),
               ),
               Gap.w12,
               Expanded(
@@ -168,7 +176,9 @@ class _StatTile extends StatelessWidget {
   });
 
   final String label;
-  final String value;
+
+  /// The big number. Null shows only [detail], as a sentence.
+  final String? value;
   final String detail;
   final String semanticsLabel;
 
@@ -193,26 +203,29 @@ class _StatTile extends StatelessWidget {
                 ),
               ),
               Gap.h8,
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    value,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+              if (value == null)
+                Text(detail, style: theme.textTheme.titleSmall)
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      value!,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                  Gap.w4,
-                  Text(
-                    detail,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                    Gap.w4,
+                    Text(
+                      detail,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
             ],
           ),
         ),

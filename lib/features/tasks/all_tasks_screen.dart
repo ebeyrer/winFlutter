@@ -294,7 +294,9 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
   }
 
   Future<void> _moveSelectedToToday(
-      AllTasksRepository repo, List<AllTask> all,) async {
+    AllTasksRepository repo,
+    List<AllTask> all,
+  ) async {
     final today = _todayYmd();
     final selectedTasks = all.where((t) => _selected.contains(t.id)).toList();
     if (selectedTasks.isEmpty) return;
@@ -321,7 +323,10 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
   }
 
   Future<void> _setCompleted(
-      AllTasksRepository repo, AllTask t, bool completed,) async {
+    AllTasksRepository repo,
+    AllTask t,
+    bool completed,
+  ) async {
     await repo.setCompleted(ymd: t.ymd, taskId: t.id, completed: completed);
     if (!mounted) return;
     _invalidateDays([t.ymd]);
@@ -329,7 +334,10 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
   }
 
   Future<void> _setInProgress(
-      AllTasksRepository repo, AllTask t, bool inProgress,) async {
+    AllTasksRepository repo,
+    AllTask t,
+    bool inProgress,
+  ) async {
     try {
       await repo.setInProgress(
         ymd: t.ymd,
@@ -340,7 +348,8 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       _refresh();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(inProgress ? 'Marked in progress' : 'Cleared in progress'),
+          content:
+              Text(inProgress ? 'Marked in progress' : 'Cleared in progress'),
         ),
       );
     } catch (_) {
@@ -352,7 +361,10 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
   }
 
   Future<void> _setCompletedWithSendOff(
-      AllTasksRepository repo, AllTask t, bool completed,) async {
+    AllTasksRepository repo,
+    AllTask t,
+    bool completed,
+  ) async {
     // Only animate "send off" when completing an open task (Active list UX).
     if (!completed || t.completed) return _setCompleted(repo, t, completed);
     if (_sendingToCompleted.contains(t.id)) return;
@@ -523,9 +535,12 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
                 sendingToCompletedIds: _sendingToCompleted,
                 sendOffDuration: _sendOffDuration,
                 onToggleSelected: (id) => setState(() {
-                  _selected.contains(id) ? _selected.remove(id) : _selected.add(id);
+                  _selected.contains(id)
+                      ? _selected.remove(id)
+                      : _selected.add(id);
                 }),
-                onToggleCompleted: (t, v) => _setCompletedWithSendOff(repo, t, v),
+                onToggleCompleted: (t, v) =>
+                    _setCompletedWithSendOff(repo, t, v),
                 onToggleInProgress: (t, v) => _setInProgress(repo, t, v),
                 onMoveToToday: (t) => _moveToToday(repo, t),
                 onChangeDate: (t) => _changeDate(repo, t),
@@ -546,7 +561,8 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
                         ? _selected.remove(id)
                         : _selected.add(id);
                   }),
-                  onToggleCompleted: (t, v) => _setCompletedWithSendOff(repo, t, v),
+                  onToggleCompleted: (t, v) =>
+                      _setCompletedWithSendOff(repo, t, v),
                   onToggleInProgress: (t, v) => _setInProgress(repo, t, v),
                   onMoveToToday: (t) => _moveToToday(repo, t),
                   onChangeDate: (t) => _changeDate(repo, t),
@@ -568,7 +584,8 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
                         ? _selected.remove(id)
                         : _selected.add(id);
                   }),
-                  onToggleCompleted: (t, v) => _setCompletedWithSendOff(repo, t, v),
+                  onToggleCompleted: (t, v) =>
+                      _setCompletedWithSendOff(repo, t, v),
                   onToggleInProgress: (t, v) => _setInProgress(repo, t, v),
                   onMoveToToday: null,
                   onChangeDate: (t) => _changeDate(repo, t),
@@ -590,7 +607,8 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
                         ? _selected.remove(id)
                         : _selected.add(id);
                   }),
-                  onToggleCompleted: (t, v) => _setCompletedWithSendOff(repo, t, v),
+                  onToggleCompleted: (t, v) =>
+                      _setCompletedWithSendOff(repo, t, v),
                   onToggleInProgress: (t, v) => _setInProgress(repo, t, v),
                   onMoveToToday: (t) => _moveToToday(repo, t),
                   onChangeDate: (t) => _changeDate(repo, t),
@@ -632,7 +650,9 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
               sendingToCompletedIds: const {},
               sendOffDuration: _sendOffDuration,
               onToggleSelected: (id) => setState(() {
-                _selected.contains(id) ? _selected.remove(id) : _selected.add(id);
+                _selected.contains(id)
+                    ? _selected.remove(id)
+                    : _selected.add(id);
               }),
               onToggleCompleted: (t, v) => _setCompleted(repo, t, v),
               onToggleInProgress: (t, v) => _setInProgress(repo, t, v),
@@ -644,7 +664,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
         ],
         if (loadingMore) ...[
           Gap.h16,
-          const Center(child: CircularProgressIndicator()),
+          const SkeletonTaskList(rows: 2),
         ] else if (hasMore) ...[
           Gap.h16,
           Center(
@@ -684,9 +704,8 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     }
 
     final settings = ref.watch(userSettingsControllerProvider);
-    final baseHorizontalPadding = settings.disableHorizontalScreenPadding
-        ? AppSpace.s8
-        : AppSpace.s16;
+    final baseHorizontalPadding =
+        settings.disableHorizontalScreenPadding ? AppSpace.s8 : AppSpace.s16;
 
     final today = _todayYmd();
     final query = AllTasksQuery(
@@ -708,12 +727,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
         onCtaPressed: _refresh,
       );
     } else if (_loaded.isEmpty && (_loadingInitial || _refreshing)) {
-      mainContent = const Card(
-        child: Padding(
-          padding: EdgeInsets.all(AppSpace.s16),
-          child: SkeletonList(),
-        ),
-      );
+      mainContent = const SkeletonTaskList();
     } else if (_loaded.isEmpty && _loadError != null) {
       mainContent = ErrorState(
         title: 'Couldn’t load tasks',
@@ -722,12 +736,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       );
     } else if (!_loadedOnce) {
       // The first load did not finish yet.
-      mainContent = const Card(
-        child: Padding(
-          padding: EdgeInsets.all(AppSpace.s16),
-          child: SkeletonList(),
-        ),
-      );
+      mainContent = const SkeletonTaskList();
     } else if (_loaded.isEmpty) {
       mainContent = EmptyStateCard(
         icon: Icons.inbox_outlined,
@@ -1353,7 +1362,9 @@ class _TasksListCard extends StatelessWidget {
                           },
                           itemBuilder: (context) => [
                             const PopupMenuItem(
-                                value: 'details', child: Text('Details'),),
+                              value: 'details',
+                              child: Text('Details'),
+                            ),
                             PopupMenuItem(
                               value: 'progress',
                               child: Text(

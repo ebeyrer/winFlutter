@@ -12,11 +12,16 @@ class AssistantExecutionResult {
     required this.executedCount,
     required this.messages,
     required this.errors,
+    this.pendingDeletes = const [],
   });
 
   final int executedCount;
   final List<String> messages;
   final List<String> errors;
+
+  /// Deletes that the caller offers to undo. Call [PendingTaskDelete.commit]
+  /// on each when the Undo snack bar closes, or [PendingTaskDelete.undo].
+  final List<PendingTaskDelete> pendingDeletes;
 }
 
 typedef AssistantConfirm = Future<bool> Function(String title, String message);
@@ -43,7 +48,6 @@ class AssistantExecutor {
     final actionCount = commands
         .where((c) => c.kind != 'date.shift' && c.kind != 'date.set')
         .length;
-    final hasDelete = commands.any((c) => c.kind == 'task.delete');
 
     if (commands.isEmpty) {
       return const AssistantExecutionResult(
@@ -53,7 +57,8 @@ class AssistantExecutor {
       );
     }
 
-    if (!alreadyPreviewed && (hasDelete || actionCount > 1)) {
+    // A delete needs no "Are you sure?": the caller offers Undo.
+    if (!alreadyPreviewed && actionCount > 1) {
       final ok = await confirm(
         'Run assistant actions?',
         'This will run ${actionCount == 0 ? 1 : actionCount} action(s) for you.',
@@ -69,6 +74,7 @@ class AssistantExecutor {
 
     var execDate = DateTime(baseDate.year, baseDate.month, baseDate.day);
     var executed = 0;
+    final pendingDeletes = <PendingTaskDelete>[];
 
     for (final cmd in commands) {
       final ymd = _ymd(execDate);
@@ -124,7 +130,8 @@ class AssistantExecutor {
             executed++;
             // Show the matched title. It can differ from the spoken words.
             messages.add(
-                '${cmd.completed ? "Completed" : "Uncompleted"}: ${task.title}',);
+              '${cmd.completed ? "Completed" : "Uncompleted"}: ${task.title}',
+            );
             break;
 
           case TaskDeleteCommand():
@@ -133,13 +140,14 @@ class AssistantExecutor {
               errors.add('Task not found: "${cmd.title}" ($ymd)');
               break;
             }
-            // Show the matched title, so the user sees which task goes.
-            final ok = await confirm(
-              'Delete task?',
-              'Delete "${task.title}" for $ymd?',
-            );
-            if (!ok) break;
-            await controller.deleteTask(task.id);
+            // No "Are you sure?": the task goes now and the caller shows
+            // Undo with the matched title, so the user sees which task went.
+            final pending = await controller.deleteTaskWithUndo(task.id);
+            if (pending == null) {
+              errors.add('Task not found: "${cmd.title}" ($ymd)');
+              break;
+            }
+            pendingDeletes.add(pending);
             executed++;
             messages.add('Deleted: ${task.title}');
             break;
@@ -170,7 +178,8 @@ class AssistantExecutor {
             }
             executed++;
             messages.add(
-                '${cmd.completed ? "Completed" : "Uncompleted"} habit: ${habit.name}',);
+              '${cmd.completed ? "Completed" : "Uncompleted"} habit: ${habit.name}',
+            );
             break;
 
           case ReflectionAppendCommand():
@@ -197,6 +206,7 @@ class AssistantExecutor {
       executedCount: executed,
       messages: messages,
       errors: errors,
+      pendingDeletes: pendingDeletes,
     );
   }
 }

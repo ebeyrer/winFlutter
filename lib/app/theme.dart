@@ -93,9 +93,15 @@ const double kRadiusMedium = 12;
 const double kRadiusSheet = 20;
 
 /// Design system elevation constants.
-/// - `kElevationNone` (0): Default flat surfaces (cards use a hairline)
+/// - `kElevationNone` (0): Default flat surfaces. In light mode, cards have
+///   no outline: the white card on the warm paper and the spacing group
+///   them. In dark mode, cards keep a hairline.
 /// - `kElevationRaised` (2): Floating elements (sheets, FABs)
 const double kElevationNone = 0;
+
+/// The border of inputs in light mode. It meets 3:1 on the card (3.4:1) and
+/// on the paper (3.1:1), unlike the hairline (1.3:1).
+const Color kLightInputBorder = Color(0xFF8E8B83);
 const double kElevationRaised = 2;
 
 /// The standard duration for state changes.
@@ -424,6 +430,13 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
   final radiusMedium = BorderRadius.circular(kRadiusMedium);
   final radiusSmall = BorderRadius.circular(kRadiusSmall);
   final hairlineSide = BorderSide(color: t.hairline);
+  // In light mode, surfaces are grouped by shade and spacing, not by 1 px
+  // outlines. Dark mode keeps the hairline: the shade steps there are small.
+  final surfaceSide = isDark ? hairlineSide : BorderSide.none;
+  // Inputs keep a border for affordance. In light mode it is darker than the
+  // hairline, so that it meets 3:1 (WCAG 1.4.11) on the card and the paper.
+  final inputSide =
+      isDark ? hairlineSide : const BorderSide(color: kLightInputBorder);
   // Merge the type scale onto the platform typography here, as ThemeData
   // does. Component styles below then get the platform font family too.
   final typography = Typography.material2021(platform: defaultTargetPlatform);
@@ -461,7 +474,7 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
       shadowColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: radiusMedium,
-        side: hairlineSide,
+        side: surfaceSide,
       ),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -483,11 +496,11 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
       suffixIconColor: t.muted,
       border: OutlineInputBorder(
         borderRadius: radiusMedium,
-        borderSide: hairlineSide,
+        borderSide: inputSide,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: radiusMedium,
-        borderSide: hairlineSide,
+        borderSide: inputSide,
       ),
       disabledBorder: OutlineInputBorder(
         borderRadius: radiusMedium,
@@ -526,11 +539,13 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
       style: ElevatedButton.styleFrom(
         minimumSize: const Size(48, 48),
         elevation: 0,
-        backgroundColor: t.card,
+        // In light mode, a shade (not an outline) marks the button, so it
+        // shows on the white card and on the paper.
+        backgroundColor: isDark ? t.card : t.raised,
         foregroundColor: t.ink,
         shape: RoundedRectangleBorder(
           borderRadius: radiusMedium,
-          side: hairlineSide,
+          side: surfaceSide,
         ),
         textStyle: textTheme.labelLarge,
       ),
@@ -562,7 +577,9 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
         visualDensity: VisualDensity.standard,
         minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
         textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
-        side: WidgetStatePropertyAll(BorderSide(color: t.hairline)),
+        // A segmented button is an input: keep its border (it also divides
+        // the segments), at the input contrast.
+        side: WidgetStatePropertyAll(inputSide),
         backgroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? (isDark ? t.ink : t.ink)
@@ -647,7 +664,7 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
       elevation: kElevationRaised,
       shape: RoundedRectangleBorder(
         borderRadius: radiusMedium,
-        side: hairlineSide,
+        side: surfaceSide,
       ),
       textStyle: textTheme.bodyMedium,
     ),
@@ -658,7 +675,7 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
             borderRadius: radiusMedium,
-            side: hairlineSide,
+            side: surfaceSide,
           ),
         ),
       ),
@@ -675,8 +692,9 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
     ),
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(borderRadius: radiusSmall),
-      side: hairlineSide,
-      backgroundColor: t.card,
+      // In light mode an unselected chip is a shade, not an outline.
+      side: surfaceSide,
+      backgroundColor: isDark ? t.card : t.raised,
       selectedColor: t.ink,
       secondarySelectedColor: t.ink,
       disabledColor: t.raised,
@@ -690,7 +708,9 @@ ThemeData themeFor(AppThemeMode mode, Brightness brightness) {
       secondaryLabelStyle: textTheme.labelMedium?.copyWith(color: t.paper),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       color: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? t.ink : t.card,
+        (states) => states.contains(WidgetState.selected)
+            ? t.ink
+            : (isDark ? t.card : t.raised),
       ),
       labelPadding: const EdgeInsets.symmetric(horizontal: 4),
       checkmarkColor: t.paper,

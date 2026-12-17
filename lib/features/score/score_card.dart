@@ -71,7 +71,13 @@ class ScoreCardView extends StatelessWidget {
           color: t.card,
           borderRadius: BorderRadius.circular(kRadiusMedium),
           border: Border.all(
-            color: won ? t.win : t.hairline,
+            // Light mode groups by shade, not by an outline. The transparent
+            // 1 px border keeps the size the same when the day is won.
+            color: won
+                ? t.win
+                : (theme.brightness == Brightness.dark
+                    ? t.hairline
+                    : Colors.transparent),
             width: won ? 2 : 1,
           ),
         ),
@@ -107,7 +113,7 @@ class ScoreCardView extends StatelessWidget {
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 120),
                     child: Text(
-                      kNoStreakText,
+                      summary.hasEverWon ? kNoStreakText : kFirstStreakText,
                       key: const Key('score_card_no_streak'),
                       textAlign: TextAlign.end,
                       style: theme.textTheme.labelMedium?.copyWith(

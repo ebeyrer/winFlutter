@@ -710,7 +710,8 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
           ),
           Gap.h8,
           Text(
-            'First, create a policy. ${FocusBlockCopy.policyExplainer}',
+            'You set the rules once, then the session can start. '
+            '${FocusBlockCopy.whatIsBlocked}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -725,7 +726,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                 fromDashboard: true,
               ),
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('Create a policy'),
+              label: const Text(kStartFocusSessionLabel),
             ),
           ),
         ],
@@ -744,7 +745,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
         Gap.h12,
         if (policies.isEmpty)
           Text(
-            'Create a policy to get started',
+            'Tap $kStartFocusSessionLabel to get started',
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -911,7 +912,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                 icon: const Icon(Icons.play_arrow, size: 18),
                 label: Text(
                   policies.isEmpty
-                      ? 'Create a policy'
+                      ? kStartFocusSessionLabel
                       : _startLabel(
                           hasSocial: ref.watch(socialRepositoryProvider) != null,
                           crewIds: ref

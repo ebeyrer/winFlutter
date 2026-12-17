@@ -12,6 +12,7 @@ import '../../ui/app_scaffold.dart';
 import '../../ui/spacing.dart';
 import '../../app/errors.dart';
 import '../../ui/components/error_state.dart';
+import '../../ui/components/undo_snack_bar.dart';
 
 class NoteEditorScreen extends ConsumerStatefulWidget {
   const NoteEditorScreen({
@@ -239,52 +240,57 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
         insertNoteLinePrefix(_contentController.value, prefix);
   }
 
+  /// Deletes the note with Undo instead of an "Are you sure?" dialog.
+  ///
+  /// The editor closes and the note lists hide the note at once. The delete
+  /// is sent only when the Undo snack bar closes, so Undo needs no restore
+  /// on the server (a deleted note cannot come back there).
   Future<void> _handleDelete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Note'),
-        content: const Text('Are you sure you want to delete this note?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final repo = ref.read(notesRepositoryProvider);
+    final container = _container;
+    final id = _savedId;
+    if (repo == null || container == null || id == null) return;
+
+    _saveDebounce?.cancel();
+    try {
+      // Let a save in progress finish, so it cannot bring the note back.
+      await _lastSave;
+    } catch (_) {}
+    if (!mounted) return;
+
+    final title = _titleController.text.trim();
+    final messenger = ScaffoldMessenger.of(context);
+    final pending = container.read(pendingNoteDeletesProvider.notifier);
+    pending.add(id);
+    // The note is going. Do not save it again on exit.
+    _currentNote = null;
+    _dirty = false;
+
+    showUndoSnackBar(
+      messenger,
+      message: title.isEmpty ? 'Note deleted' : 'Deleted "$title"',
+      onUndo: () {
+        pending.remove(id);
+        container.invalidate(notesListProvider);
+      },
+      commit: () async {
+        await repo.delete(id);
+        pending.remove(id);
+        container.invalidate(notesListProvider);
+        container.invalidate(noteProvider(id));
+      },
+      onCommitError: (e) {
+        pending.remove(id);
+        messenger.showSnackBar(
+          SnackBar(content: Text(friendlyError(e))),
+        );
+      },
     );
 
-    if (confirmed != true || !mounted) return;
-
-    final repo = ref.read(notesRepositoryProvider);
-    final id = _savedId;
-    if (repo == null || id == null) return;
-
-    try {
-      _saveDebounce?.cancel();
-      await _lastSave;
-      await repo.delete(id);
-      if (!mounted) return;
-      // The note is gone. Do not save it again on exit.
-      _currentNote = null;
-      _dirty = false;
-      if (context.canPop()) {
-        context.pop();
-      } else {
-        context.go('/settings/notes');
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(friendlyError(e))),
-      );
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/settings/notes');
     }
   }
 

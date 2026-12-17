@@ -84,3 +84,80 @@ class SkeletonList extends StatelessWidget {
     );
   }
 }
+
+/// A loading placeholder shaped like a `TaskListCard` of `TaskListRow`s:
+/// a checkbox, a title line and a metadata line per row.
+///
+/// It uses the same card and row padding as the real list, so rows do not
+/// jump when the tasks arrive.
+class SkeletonTaskList extends StatelessWidget {
+  const SkeletonTaskList({super.key, this.rows = 4});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Loading',
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.s4),
+          child: Column(
+            children: [
+              for (var i = 0; i < rows; i++) _SkeletonTaskRow(index: i),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SkeletonTaskRow extends StatelessWidget {
+  const _SkeletonTaskRow({required this.index});
+
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    // Vary the line widths a little, so the rows do not look stamped.
+    final titleFactor = const [0.7, 0.5, 0.85, 0.6][index % 4];
+    final metaWidth = const [140.0, 180.0, 120.0, 160.0][index % 4];
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s12,
+        vertical: AppSpace.s8,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Same box as the real row's padded checkbox (48 x 48 tap target).
+          const Padding(
+            padding: EdgeInsets.only(top: AppSpace.s4),
+            child: SizedBox.square(
+              dimension: 48,
+              child: Center(child: SkeletonBlock(height: 18, width: 18)),
+            ),
+          ),
+          Gap.w12,
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpace.s12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FractionallySizedBox(
+                    widthFactor: titleFactor,
+                    child: const SkeletonBlock(height: 16),
+                  ),
+                  Gap.h8,
+                  SkeletonBlock(height: 12, width: metaWidth),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -32,12 +32,18 @@ class ScoreSummary {
     required this.tally,
     required this.streak,
     required this.week,
+    this.hasEverWon = false,
   });
 
   final DateTime today;
   final DayTally tally;
   final int streak;
   final List<({DateTime date, DayState state})> week;
+
+  /// True if the user has won at least one day (in the loaded results,
+  /// yesterday's local tasks or today). A new user sees a first goal
+  /// instead of a streak of 0.
+  final bool hasEverWon;
 }
 
 /// The score of today, the streak and the last 7 days.
@@ -59,9 +65,13 @@ final scoreSummaryProvider =
   // A Must-Win that moved off yesterday before 03:00 still counts there.
   final yesterday =
       tallyWithLedger(tasks: yesterdayTasks, ledger: ledger ?? const []);
+  final hasEverWon = tally.todayState == DayState.won ||
+      yesterday.pastState == DayState.won ||
+      settled.any((r) => r.won);
   return ScoreSummary(
     today: today,
     tally: tally,
+    hasEverWon: hasEverWon,
     streak: currentStreak(
       today: today,
       todayTally: tally,
@@ -97,8 +107,7 @@ final friendDayResultsProvider =
 
 /// The streak of each friend who shares day results, by user id.
 /// A friend with no shared results is not in the map.
-final friendStreaksProvider =
-    Provider.autoDispose<Map<String, int>>((ref) {
+final friendStreaksProvider = Provider.autoDispose<Map<String, int>>((ref) {
   final results = ref.watch(friendDayResultsProvider).value ?? const [];
   final byUser = <String, List<DayResult>>{};
   for (final r in results) {
