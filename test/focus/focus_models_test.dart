@@ -42,4 +42,45 @@ void main() {
     expect(decoded.single.id, 's1');
     expect(decoded.single.isActive, true);
   });
+
+  test('FocusSession saves times as UTC and reads them back as local', () {
+    final s = FocusSession(
+      id: 's1',
+      policyId: 'p1',
+      startedAt: DateTime(2026, 1, 1, 10),
+      plannedEndAt: DateTime(2026, 1, 1, 10, 25),
+      status: FocusSessionStatus.ended,
+      endedAt: DateTime(2026, 1, 1, 10, 20),
+      pausedAt: DateTime(2026, 1, 1, 10, 5),
+      emergencyUnlocksUsed: 0,
+    );
+
+    final json = s.toJson();
+    for (final key in ['startedAt', 'plannedEndAt', 'endedAt', 'pausedAt']) {
+      expect(json[key], endsWith('Z'), reason: key);
+    }
+
+    final decoded = FocusSession.fromJson(json);
+    expect(decoded.startedAt, s.startedAt);
+    expect(decoded.plannedEndAt, s.plannedEndAt);
+    expect(decoded.endedAt, s.endedAt);
+    expect(decoded.pausedAt, s.pausedAt);
+  });
+
+  test('FocusSession reads older saves without a zone as local time', () {
+    final decoded = FocusSession.fromJson(const {
+      'id': 's1',
+      'policyId': 'p1',
+      'startedAt': '2026-01-01T10:00:00.000',
+      'plannedEndAt': '2026-01-01T10:25:00.000',
+      'status': 'active',
+      'pausedAt': '2026-01-01T10:05:00.000',
+      'emergencyUnlocksUsed': 0,
+    });
+
+    expect(decoded.startedAt, DateTime(2026, 1, 1, 10));
+    expect(decoded.plannedEndAt, DateTime(2026, 1, 1, 10, 25));
+    expect(decoded.pausedAt, DateTime(2026, 1, 1, 10, 5));
+    expect(decoded.plannedEndAt.isUtc, isFalse);
+  });
 }
