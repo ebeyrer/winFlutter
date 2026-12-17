@@ -292,7 +292,7 @@ Follow section 6 of `docs/REMOTE_FOCUS_PUSH_SETUP.md`.
 
 ### Placeholders that remain
 The owner must replace these values before release:
-- `INVITE_BASE_URL` (default `https://example.invalid/add/` in `lib/app/env.dart` and `assets/env.example`).
+- `INVITE_BASE_URL`. Release builds require it (`lib/app/env.dart`); debug builds fall back to `https://example.invalid/add/`.
 - `ios/Runner/Runner.entitlements` has no Associated Domains entry yet. Add `applinks:YOUR_DOMAIN` when the domain exists.
 - `INVITE_DOMAIN` and `APP_STORE_URL` in `web_invite/index.html`.
 - The app ID in `web_invite/.well-known/apple-app-site-association`. It uses the dev bundle ID.

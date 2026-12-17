@@ -9,7 +9,7 @@ class Env {
     required this.supabaseUrl,
     required this.supabaseAnonKey,
     required this.demoMode,
-    this.inviteBaseUrl = defaultInviteBaseUrl,
+    this.inviteBaseUrl = '',
     this.privacyPolicyUrl = '',
     this.termsUrl = defaultTermsUrl,
   });
@@ -19,14 +19,20 @@ class Env {
   static const String defaultTermsUrl =
       'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 
-  /// The owner must replace this placeholder with the real invite domain.
-  static const String defaultInviteBaseUrl = 'https://example.invalid/add/';
+  /// The invite base that debug and profile builds use when INVITE_BASE_URL
+  /// is not set. Release builds have no default: INVITE_BASE_URL is
+  /// required (see [missingReleaseConfig]). The [kReleaseMode] check lets
+  /// the compiler drop this placeholder from release binaries, and
+  /// tools/release.sh checks that it is gone.
+  static String get debugInviteBaseUrl =>
+      kReleaseMode ? '' : 'https://example.invalid/add/';
 
   final String supabaseUrl;
   final String supabaseAnonKey;
   final bool demoMode;
 
-  /// The start of an invite link. The username follows it.
+  /// The start of an invite link (INVITE_BASE_URL). The username follows it.
+  /// Required in release builds, because a wrong base breaks every invite.
   final String inviteBaseUrl;
 
   /// The public privacy policy page (PRIVACY_POLICY_URL). There is no
@@ -46,11 +52,19 @@ class Env {
 
   /// The settings that a release build must have. A release build that
   /// misses one shows the setup screen ("can't start") instead of running
-  /// without a privacy policy link (App Review guideline 5.1.1).
+  /// without a privacy policy link (App Review guideline 5.1.1) or with
+  /// invite links that lead nowhere.
   List<String> missingReleaseConfig() => [
         if (!isSupabaseConfigured) 'SUPABASE_URL/SUPABASE_ANON_KEY',
         if (privacyPolicyUrl.trim().isEmpty) 'PRIVACY_POLICY_URL',
         if (termsUrl.trim().isEmpty) 'TERMS_URL',
+        // `.invalid` is the reserved top-level domain of the debug
+        // placeholder. Matching the TLD, not the whole placeholder, keeps
+        // the placeholder text out of release binaries.
+        if (inviteBaseUrl.trim().isEmpty ||
+            (Uri.tryParse(inviteBaseUrl.trim())?.host.endsWith('.invalid') ??
+                true))
+          'INVITE_BASE_URL',
       ];
 
   /// See [missingReleaseConfig]. In debug and profile builds only the
@@ -94,8 +108,9 @@ class Env {
 
     final inviteRaw =
         inviteDefine.isNotEmpty ? inviteDefine : dotenvGet('INVITE_BASE_URL');
-    final inviteBaseUrl =
-        inviteRaw.trim().isEmpty ? defaultInviteBaseUrl : inviteRaw.trim();
+    final inviteBaseUrl = inviteRaw.trim().isNotEmpty
+        ? inviteRaw.trim()
+        : (release ? '' : debugInviteBaseUrl);
 
     final privacyPolicyUrl = (privacyDefine.isNotEmpty
             ? privacyDefine
