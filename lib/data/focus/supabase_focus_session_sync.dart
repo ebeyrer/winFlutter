@@ -23,24 +23,6 @@ class SupabaseFocusSessionSync {
     return uid;
   }
 
-  /// Detect current platform for `source_platform` metadata.
-  static String get currentPlatform {
-    // Use dart:io Platform if available, otherwise assume web.
-    try {
-      // ignore: avoid_dynamic_calls
-      return _detectPlatform();
-    } catch (_) {
-      return 'unknown';
-    }
-  }
-
-  static String _detectPlatform() {
-    // We import dart:io conditionally via the main app,
-    // but here we use a simple approach based on what's available.
-    // This will be set by the caller in practice.
-    return 'flutter';
-  }
-
   /// Fetch the current active session from Supabase (if any).
   ///
   /// Returns null if no session exists, user is not signed in,

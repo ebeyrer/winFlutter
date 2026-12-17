@@ -67,6 +67,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
   List<AllTask> _loaded = const [];
   String? _nextCursor;
   bool _hasMore = true;
+  bool _loadMoreFailed = false;
 
   static const _sendOffDuration = Duration(milliseconds: 260);
 
@@ -197,6 +198,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       _loadingInitial = repo != null && !keepExisting;
       _refreshing = repo != null && keepExisting;
       _loadingMore = false;
+      _loadMoreFailed = false;
       _hasMore = true;
       _nextCursor = null;
       _showCompleted = false;
@@ -243,7 +245,10 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     final cursor = _nextCursor;
     if (cursor == null || cursor.trim().isEmpty) return;
 
-    setState(() => _loadingMore = true);
+    setState(() {
+      _loadingMore = true;
+      _loadMoreFailed = false;
+    });
     try {
       final res = await repo.listAll(limit: _pageSize, cursor: cursor);
       if (!mounted) return;
@@ -262,7 +267,10 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _loadingMore = false);
+      setState(() {
+        _loadingMore = false;
+        _loadMoreFailed = true;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not load more tasks.')),
       );
@@ -431,6 +439,27 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       query: query,
       todayYmd: todayYmd,
     );
+
+    // Search and filters run on the loaded pages only. A later page can
+    // still hold a match, so load it before saying that nothing matches.
+    if (filtered.isEmpty && hasMore) {
+      if (_loadMoreFailed) {
+        return ErrorState(
+          title: 'Couldn’t load more tasks',
+          message: 'Check your connection and try again.',
+          onRetry: () => unawaited(_loadMore(repo)),
+        );
+      }
+      if (!loadingMore) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_loadMore(repo));
+        });
+      }
+      return const Padding(
+        padding: EdgeInsets.all(AppSpace.s16),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
 
     if (filtered.isEmpty) {
       // If a search or filter hides tasks, offer to clear it. If the

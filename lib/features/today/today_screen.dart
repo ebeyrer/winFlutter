@@ -1160,41 +1160,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     ymd: ymd,
                     // On today, set apart the first Must-Win not done yet.
                     nextTaskId: isToday ? nextMustWinId(mustWins) : null,
-                    onToggle: (taskId) async {
-                      final beforeDay = ref.read(todayControllerProvider(ymd));
-                      bool wasCompleted = false;
-                      for (final t in beforeDay.tasks) {
-                        if (t.id == taskId) {
-                          wasCompleted = t.completed;
-                          break;
-                        }
-                      }
-
-                      await controller.toggleTaskCompleted(taskId);
-
-                      final afterDay = ref.read(todayControllerProvider(ymd));
-                      bool isCompleted = false;
-                      TodayTaskType? afterType;
-                      for (final t in afterDay.tasks) {
-                        if (t.id == taskId) {
-                          isCompleted = t.completed;
-                          afterType = t.type;
-                          break;
-                        }
-                      }
-
-                      if (!wasCompleted && isCompleted) {
-                        if (afterType == TodayTaskType.mustWin) {
-                          final mustWinsAfter = afterDay.tasks
-                              .where((t) => t.type == TodayTaskType.mustWin)
-                              .toList();
-                          final allMustWinsDone = mustWinsAfter.isNotEmpty &&
-                              mustWinsAfter.every((t) => t.completed);
-                          if (allMustWinsDone) {
-                          } else {}
-                        } else {}
-                      }
-                    },
+                    onToggle: controller.toggleTaskCompleted,
                     onSetInProgress: controller.setTaskInProgress,
                     onEdit: (id, current) => _editTask(
                       context,
@@ -1266,29 +1232,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   _TasksCard(
                     tasks: niceTodos,
                     ymd: ymd,
-                    onToggle: (taskId) async {
-                      final beforeDay = ref.read(todayControllerProvider(ymd));
-                      bool wasCompleted = false;
-                      for (final t in beforeDay.tasks) {
-                        if (t.id == taskId) {
-                          wasCompleted = t.completed;
-                          break;
-                        }
-                      }
-
-                      await controller.toggleTaskCompleted(taskId);
-
-                      final afterDay = ref.read(todayControllerProvider(ymd));
-                      bool isCompleted = false;
-                      for (final t in afterDay.tasks) {
-                        if (t.id == taskId) {
-                          isCompleted = t.completed;
-                          break;
-                        }
-                      }
-
-                      if (!wasCompleted && isCompleted) {}
-                    },
+                    onToggle: controller.toggleTaskCompleted,
                     onSetInProgress: controller.setTaskInProgress,
                     onEdit: (id, current) => _editTask(
                       context,
