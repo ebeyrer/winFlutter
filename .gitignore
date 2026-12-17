@@ -55,3 +55,11 @@ assets/env
 
 # Local generated artifacts (do not commit)
 .tmp/
+
+# Local editor settings and prompts
+.cursor/
+.cursorrules
+[Aa]gent[Pp]rompt*.md
+*[Aa]gent_[Pp]rompt*.*
+*agent-prompt*.md
+*AGENT_PROMPT*.txt
