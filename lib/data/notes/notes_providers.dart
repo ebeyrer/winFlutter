@@ -111,3 +111,19 @@ final notesSearchProvider =
 
   return repo.search(trimmed);
 });
+
+/// The ids of notes that the user deleted but can still undo.
+///
+/// The note lists hide them. The delete is sent to the repository only when
+/// the Undo snack bar closes.
+final pendingNoteDeletesProvider =
+    NotifierProvider<PendingNoteDeletes, Set<String>>(PendingNoteDeletes.new);
+
+class PendingNoteDeletes extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void add(String id) => state = {...state, id};
+
+  void remove(String id) => state = {...state}..remove(id);
+}

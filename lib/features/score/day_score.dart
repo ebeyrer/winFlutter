@@ -101,6 +101,10 @@ const int kMaxStreakGapDays = 7;
 /// The neutral line for a streak of 0. A streak ends quietly: no "lost".
 const String kNoStreakText = 'New streak starts with your next W';
 
+/// The line for a streak of 0 when the user has never won a day: a first
+/// goal instead of a big "0".
+const String kFirstStreakText = 'Win today to start your streak';
+
 /// True if [gapDays] no-plan days in a row end a streak.
 bool streakGapEnds(int gapDays) => gapDays > kMaxStreakGapDays;
 

@@ -25,6 +25,7 @@ import '../../ui/components/conversation_border.dart';
 import '../../ui/components/primary_cta.dart';
 import '../../ui/components/section_header.dart';
 import '../../ui/components/task_details_sheet.dart';
+import '../../ui/components/undo_snack_bar.dart';
 import '../../ui/haptics.dart';
 import '../../ui/spacing.dart';
 import '../../domain/focus/focus_policy.dart';
@@ -54,6 +55,7 @@ import 'controllers/today_tasks_controller.dart' show ComebackDay;
 import 'today_controller.dart';
 import 'today_models.dart';
 import 'today_date_label.dart';
+import 'widgets/next_must_win.dart';
 import 'widgets/starter_step_editor_sheet.dart';
 import 'widgets/today_date_header.dart';
 import 'widgets/today_trackers_card.dart';
@@ -1156,6 +1158,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   _TasksCard(
                     tasks: mustWins,
                     ymd: ymd,
+                    // On today, set apart the first Must-Win not done yet.
+                    nextTaskId: isToday ? nextMustWinId(mustWins) : null,
                     onToggle: (taskId) async {
                       final beforeDay = ref.read(todayControllerProvider(ymd));
                       bool wasCompleted = false;
@@ -1660,7 +1664,39 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         if (result.errors.isNotEmpty) result.errors.first,
         if (dateNote.isNotEmpty) dateNote,
       ];
-      if (parts.isNotEmpty) {
+      final deletes = result.pendingDeletes;
+      if (deletes.isNotEmpty) {
+        final what = deletes.length == 1
+            ? 'Deleted "${deletes.single.task.title}".'
+            : 'Deleted ${deletes.length} tasks.';
+        showUndoSnackBar(
+          _messenger(context),
+          message: [what, ...parts.skip(1)].join(' '),
+          onUndo: () {
+            for (final d in deletes) {
+              unawaited(d.undo());
+            }
+          },
+          commit: () async {
+            // Try every delete, then report the first failure.
+            Object? failure;
+            for (final d in deletes) {
+              try {
+                await d.commit();
+              } catch (e) {
+                failure ??= e;
+              }
+            }
+            if (failure != null) throw failure;
+          },
+          onCommitError: (e) {
+            if (!mounted) return;
+            _messenger(context).showSnackBar(
+              SnackBar(content: Text(friendlyError(e))),
+            );
+          },
+        );
+      } else if (parts.isNotEmpty) {
         _messenger(context).showSnackBar(
           SnackBar(content: Text(parts.join(' '))),
         );
@@ -2041,6 +2077,7 @@ class _TasksCard extends StatelessWidget {
     required this.expandedTaskIds,
     required this.onToggleExpanded,
     required this.onEditDetails,
+    this.nextTaskId,
   });
 
   final List<TodayTask> tasks;
@@ -2055,6 +2092,9 @@ class _TasksCard extends StatelessWidget {
   final void Function(String taskId) onToggleExpanded;
   final void Function(TodayTask task) onEditDetails;
 
+  /// The task to set apart as the one to do next, if any.
+  final String? nextTaskId;
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -2064,18 +2104,22 @@ class _TasksCard extends StatelessWidget {
           children: [
             for (final (i, t) in tasks.indexed) ...[
               if (i > 0) const Divider(indent: 60),
-              _TaskRow(
-                task: t,
-                ymd: ymd,
-                expanded: expandedTaskIds.contains(t.id),
-                onToggle: onToggle,
-                onSetInProgress: onSetInProgress,
-                onEdit: onEdit,
-                onDelete: onDelete,
-                onMove: onMove,
-                onEditStarterStep: onEditStarterStep,
-                onToggleExpanded: onToggleExpanded,
-                onEditDetails: onEditDetails,
+              NextMustWinHighlight(
+                active: t.id == nextTaskId,
+                child: _TaskRow(
+                  task: t,
+                  ymd: ymd,
+                  isNext: t.id == nextTaskId,
+                  expanded: expandedTaskIds.contains(t.id),
+                  onToggle: onToggle,
+                  onSetInProgress: onSetInProgress,
+                  onEdit: onEdit,
+                  onDelete: onDelete,
+                  onMove: onMove,
+                  onEditStarterStep: onEditStarterStep,
+                  onToggleExpanded: onToggleExpanded,
+                  onEditDetails: onEditDetails,
+                ),
               ),
             ],
           ],
@@ -2291,11 +2335,15 @@ class _TaskRow extends StatelessWidget {
     required this.onEditStarterStep,
     required this.onToggleExpanded,
     required this.onEditDetails,
+    this.isNext = false,
   });
 
   final TodayTask task;
   final String ymd;
   final bool expanded;
+
+  /// Whether this row is the next Must-Win. It then shows a "Next" label.
+  final bool isNext;
   final Future<void> Function(String taskId) onToggle;
   final Future<void> Function(String taskId, bool inProgress) onSetInProgress;
   final Future<void> Function(String taskId, String currentTitle) onEdit;
@@ -2370,12 +2418,13 @@ class _TaskRow extends StatelessWidget {
               child: Text(task.title),
             ),
           ),
-          subtitle: (showInProgress || hasGoal)
+          subtitle: (isNext || showInProgress || hasGoal)
               ? Wrap(
                   spacing: AppSpace.s12,
                   runSpacing: AppSpace.s4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    if (isNext) const NextMustWinLabel(),
                     if (showInProgress)
                       Row(
                         mainAxisSize: MainAxisSize.min,

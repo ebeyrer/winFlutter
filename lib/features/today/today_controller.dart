@@ -14,6 +14,8 @@ import 'controllers/today_focus_controller.dart';
 import 'controllers/today_tasks_controller.dart';
 import 'today_models.dart';
 
+export 'controllers/today_tasks_controller.dart' show PendingTaskDelete;
+
 final todayControllerProvider =
     StateNotifierProvider.family<TodayController, TodayDayData, String>(
         (ref, ymd) {
@@ -446,6 +448,14 @@ class TodayController extends StateNotifier<TodayDayData> {
     await _ref
         .read(todayTasksControllerProvider(_ymd).notifier)
         .deleteTask(taskId);
+  }
+
+  /// Deletes a task so that Undo can bring it back. See
+  /// [TodayTasksController.deleteTaskWithUndo].
+  Future<PendingTaskDelete?> deleteTaskWithUndo(String taskId) {
+    return _ref
+        .read(todayTasksControllerProvider(_ymd).notifier)
+        .deleteTaskWithUndo(taskId);
   }
 
   /// Permanently removes a task (local mode only; Supabase uses hardDelete).

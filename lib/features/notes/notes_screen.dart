@@ -200,7 +200,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
         asyncNotes.when(
           data: (notes) {
             // Apply filters to search results if needed
-            final filtered = _searchQuery.trim().isNotEmpty
+            var filtered = _searchQuery.trim().isNotEmpty
                 ? notes.where((note) {
                     if (_selectedType != null && note.type != _selectedType) {
                       return false;
@@ -214,6 +214,14 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
                     return true;
                   }).toList()
                 : notes;
+            // Hide notes whose delete can still be undone.
+            final pending = ref.watch(pendingNoteDeletesProvider);
+            if (pending.isNotEmpty) {
+              filtered = [
+                for (final n in filtered)
+                  if (!pending.contains(n.id)) n,
+              ];
+            }
 
             if (filtered.isEmpty) {
               return EmptyStateCard(

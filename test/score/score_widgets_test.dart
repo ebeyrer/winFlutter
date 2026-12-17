@@ -14,12 +14,17 @@ import 'package:win_flutter/features/social/ui/alert_detail_screen.dart';
 
 import '../social/fake_social_repository.dart';
 
-ScoreSummary _summary(DayTally tally, int streak) {
+ScoreSummary _summary(
+  DayTally tally,
+  int streak, {
+  bool hasEverWon = true,
+}) {
   final today = DateTime(2026, 12, 8);
   return ScoreSummary(
     today: today,
     tally: tally,
     streak: streak,
+    hasEverWon: hasEverWon,
     week: lastSevenDays(today: today, todayTally: tally, settled: const []),
   );
 }
@@ -53,6 +58,19 @@ void main() {
       expect(find.text(kNoStreakText), findsOneWidget);
       expect(find.text('0'), findsNothing);
       expect(find.textContaining('lost'), findsNothing);
+    });
+
+    testWidgets('a new user sees a first goal, not a 0 day streak',
+        (tester) async {
+      await _pump(
+        tester,
+        _summary(const DayTally(total: 1, done: 0), 0, hasEverWon: false),
+      );
+      expect(find.text(kFirstStreakText), findsOneWidget);
+      expect(find.text('Win today to start your streak'), findsOneWidget);
+      expect(find.text(kNoStreakText), findsNothing);
+      expect(find.text('0'), findsNothing);
+      expect(find.text('day streak'), findsNothing);
     });
 
     testWidgets('no plan asks for a Must-Win', (tester) async {

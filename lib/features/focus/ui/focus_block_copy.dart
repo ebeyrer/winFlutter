@@ -11,6 +11,10 @@ import '../../../domain/focus/focus_policy.dart';
 ///   policy, and the apps that always stay open (home screen, phone app,
 ///   keyboards and system UI).
 /// Other platforms do not block apps.
+/// The button that starts the first focus session. With no rules yet, it
+/// opens the rules editor first; after save, the user is back to start.
+const String kStartFocusSessionLabel = 'Start focus session';
+
 class FocusBlockCopy {
   const FocusBlockCopy._();
 

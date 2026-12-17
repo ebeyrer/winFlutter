@@ -6,6 +6,8 @@ import 'package:win_flutter/features/today/controllers/today_tasks_controller.da
 import 'package:win_flutter/features/today/today_models.dart';
 
 void main() {
+  _undoDeleteTests();
+
   test('local mode: addTask persists into today_day_ key', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -312,6 +314,75 @@ void main() {
 }
 
 
+void _undoDeleteTests() {
+  group('deleteTaskWithUndo', () {
+    const ymd = '2026-01-31';
+
+    TodayTasksController make(SharedPreferences prefs, TasksRepository? repo) {
+      final c = TodayTasksController(
+        prefs: prefs,
+        ymd: ymd,
+        tasksRepository: repo,
+        taskDetailsRepository: null,
+        linearIssueRepository: null,
+        recordLinearSyncStatus: ({required DateTime at, String? error}) async {},
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('server: hides now, Undo brings it back, nothing is deleted',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = _FakeTasksRepo([_task('a', ymd), _task('b', ymd)]);
+      final c = make(prefs, repo);
+      await Future<void>.delayed(Duration.zero);
+
+      final pending = await c.deleteTaskWithUndo('a');
+      expect(pending!.task.title, 'a');
+      expect(c.state.tasks.map((t) => t.id), ['b']);
+      expect(repo.deleteCalls, isEmpty);
+
+      await pending.undo();
+      expect(c.state.tasks.map((t) => t.id), ['a', 'b']);
+      expect(repo.deleteCalls, isEmpty);
+    });
+
+    test('server: commit sends the delete', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = _FakeTasksRepo([_task('a', ymd), _task('b', ymd)]);
+      final c = make(prefs, repo);
+      await Future<void>.delayed(Duration.zero);
+
+      final pending = await c.deleteTaskWithUndo('a');
+      await pending!.commit();
+      expect(repo.deleteCalls, ['a']);
+      expect(c.state.tasks.map((t) => t.id), ['b']);
+    });
+
+    test('device: soft-deletes now and Undo restores it', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final c = make(prefs, null);
+      await c.addTask(title: 'Gym', type: TodayTaskType.mustWin);
+      final id = c.state.tasks.single.id;
+
+      final pending = await c.deleteTaskWithUndo(id);
+      expect(c.state.tasks.single.isDeleted, isTrue);
+
+      await pending!.undo();
+      expect(c.state.tasks.single.isDeleted, isFalse);
+      final saved = TodayDayData.fromJsonString(
+        prefs.getString('today_day_$ymd')!,
+        fallbackYmd: ymd,
+      );
+      expect(saved.tasks.single.isDeleted, isFalse);
+    });
+  });
+}
+
 Task _task(String id, String ymd, {bool completed = false}) => Task(
       id: id,
       title: id,
@@ -386,8 +457,16 @@ class _FakeTasksRepo implements TasksRepository {
   }) =>
       throw UnimplementedError();
 
+  final deleteCalls = <String>[];
+
   @override
-  Future<void> delete({required String id}) => throw UnimplementedError();
+  Future<void> delete({required String id}) async {
+    deleteCalls.add(id);
+    tasks = [
+      for (final t in tasks)
+        if (t.id != id) t,
+    ];
+  }
 
   @override
   Future<void> hardDelete({required String id}) => throw UnimplementedError();
