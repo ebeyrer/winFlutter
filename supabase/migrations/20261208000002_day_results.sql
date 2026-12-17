@@ -2,7 +2,6 @@
 --
 -- Purpose:
 -- - Record a W or an L for each day of each user (day_results).
---   See docs/launch/ROUND_2.md, "Day result".
 -- - Keep the time zone of each user (day_settings.timezone). The server uses
 --   it to know when the local day of the user ends.
 -- - Let a user stop the share of the day results with friends

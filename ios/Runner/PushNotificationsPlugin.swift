@@ -106,7 +106,7 @@ final class PushNotificationsPlugin: NSObject, FlutterPlugin {
     }
   }
 
-  /// The wire name of an authorization status (docs/CREW_V2_SPEC.md).
+  /// The wire name of an authorization status.
   private static func authorizationStatusName(_ status: UNAuthorizationStatus) -> String {
     switch status {
     case .notDetermined: return "notDetermined"

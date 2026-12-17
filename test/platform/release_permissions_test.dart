@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// The debug and profile Android manifests add INTERNET for the Flutter
 /// tool, so a missing INTERNET in the main manifest only shows up in a
 /// release build. iOS stops the app if it uses a protected API with no
-/// usage string. See docs/production-readiness.md.
+/// usage string.
 void main() {
   group('Android main manifest', () {
     final manifest =

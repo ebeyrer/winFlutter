@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Contact sheet: every finished store image, side by side, to judge the set as a whole.
+     store/build.sh renders it to store/screenshots/contact-sheet.png (2400 px wide). -->
+<style>
+  @font-face { font-family: "WinText"; src: url("file:///System/Library/Fonts/SFNS.ttf"); font-weight: 100 900; }
+  * { margin: 0; box-sizing: border-box; }
+  body { width: 2400px; background: #E9E8E4; font-family: "WinText", sans-serif; color: #15171A; padding: 48px 56px 56px; }
+  h1 { font-size: 34px; font-weight: 700; }
+  h2 { font-size: 20px; font-weight: 600; color: #5F6368; margin: 34px 0 12px; }
+  .row { display: flex; gap: 0; }
+  .row img { display: block; height: auto; }
+  .phone img { width: calc((2400px - 112px) / 6); }
+  .ipad img { width: calc((2400px - 112px) / 6); }
+  .play { align-items: flex-end; gap: 0; }
+  .play img { width: calc((2400px - 112px - 640px) / 6); }
+  .play img.fg { width: 600px; margin-left: 40px; border-radius: 6px; }
+</style>
+</head>
+<body>
+  <h1>Win the Year: store images</h1>
+  <h2>App Store, iPhone 6.9" (1320 x 2868)</h2>
+  <div class="row phone" id="iphone"></div>
+  <h2>App Store, iPad 13" (2064 x 2752)</h2>
+  <div class="row ipad" id="ipad"></div>
+  <h2>Google Play, phone (1080 x 1920) and feature graphic (1024 x 500)</h2>
+  <div class="row play" id="play"></div>
+<script>
+  const shots = ["1-today", "2-next-step", "3-focus", "4-day-won", "5-crew", "6-progress"];
+  for (const [id, dir] of [["iphone", "iphone-6.9"], ["ipad", "ipad-13"], ["play", "play-phone"]]) {
+    const row = document.getElementById(id);
+    for (const s of shots) row.insertAdjacentHTML("beforeend", `<img src="../screenshots/${dir}/${s}.png" alt="">`);
+  }
+  document.getElementById("play").insertAdjacentHTML("beforeend",
+    `<img class="fg" src="../screenshots/play-feature-graphic.png" alt="">`);
+</script>
+</body>
+</html>

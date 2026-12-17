@@ -1,8 +1,7 @@
 /// Supabase Edge Function: apple_siwa
 ///
 /// Keeps the Apple refresh token of a Sign in with Apple user and revokes it
-/// at account deletion (Apple guideline 5.1.1(v)). See handler.ts for the
-/// contract and docs/launch/SIGN_IN_WITH_APPLE.md for the owner steps.
+/// at account deletion (Apple guideline 5.1.1(v)). See handler.ts for the contract.
 ///
 /// Secrets (supabase secrets set ...):
 /// - APPLE_TEAM_ID

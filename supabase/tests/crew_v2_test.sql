@@ -1,4 +1,4 @@
--- pgTAP tests for 20261213000001_crew_v2.sql (docs/CREW_V2_SPEC.md).
+-- pgTAP tests for 20261213000001_crew_v2.sql.
 --
 -- Run with: supabase test db
 -- Or, with no Docker: tools/db_harness/run.sh supabase/tests/crew_v2_test.sql

@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--
+  Win the Year store images. store/build.sh renders this page with headless Chrome.
+
+  All six slides of a set are laid out as ONE wide strip (one background, one year grid,
+  one light path), so the slides read as a set when they sit side by side in the store.
+  ?set=iphone|ipad|play   the device set (sizes in SETS below)
+  ?slide=0..5             render only that slide (the strip is shifted left)
+  ?slide=all              render the whole strip (window must be 6 slides wide)
+  ?set=feature            the Google Play feature graphic (1024 x 500)
+
+  Raw screens come from test/store_shots/store_shots_test.dart, in build/store-raw/<set>/.
+  Edit the copy in SLIDES. Keep headers to about 5 words (two short lines) and subheads to one line.
+-->
+<style>
+  @font-face { font-family: "WinRounded"; src: url("file:///System/Library/Fonts/SFNSRounded.ttf"); font-weight: 100 900; }
+  @font-face { font-family: "WinText"; src: url("file:///System/Library/Fonts/SFNS.ttf"); font-weight: 100 900; }
+  :root {
+    --ink: #0A0E15;
+    --ink-2: #111827;
+    --paper: #F6F5F2;
+    --accent: #2747D6;      /* Slate palette, light (lib/app/theme.dart) */
+    --accent-soft: #8DA2FF; /* Slate palette, dark */
+    --win: #3DD68C;         /* AppTokens.dark.win */
+    --win-deep: #0E8040;    /* AppTokens.light.win */
+    --loss: #FF6369;
+    --mist: #AEB6C8;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100vw; height: 100vh; overflow: hidden; background: var(--ink); }
+  #strip { position: absolute; top: 0; left: 0; height: 100vh; }
+  #bg, #grain { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #grain { mix-blend-mode: overlay; opacity: .55; pointer-events: none; z-index: 5; }
+  .slide { position: absolute; top: 0; height: 100%; z-index: 2; }
+  header { position: absolute; left: 0; right: 0; text-align: center; }
+  h1 {
+    font-family: "WinRounded", ui-rounded, sans-serif; font-weight: 800;
+    color: #FFFFFF; letter-spacing: -.012em; line-height: 1.02; text-wrap: balance;
+  }
+  h1 em { font-style: normal; color: var(--win); }
+  header p {
+    font-family: "WinText", -apple-system, sans-serif; font-weight: 500;
+    color: var(--mist); line-height: 1.25; text-wrap: balance;
+  }
+  .device { position: absolute; left: 50%; transform: translateX(-50%); z-index: 3; }
+  .frame {
+    position: absolute; inset: 0;
+    background: linear-gradient(150deg, #3A4253 0%, #161B25 22%, #0C1018 60%, #2B3241 100%);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, .10) inset,
+      0 calc(var(--u) * 3) calc(var(--u) * 7) rgba(2, 4, 10, .55),
+      0 calc(var(--u) * 1) calc(var(--u) * 14) var(--glow);
+  }
+  .screen { position: absolute; overflow: hidden; background: var(--paper); }
+  .screen img { display: block; width: 100%; height: 100%; }
+  .screen svg { position: absolute; left: 0; top: 0; width: 100%; }
+  .glow { position: absolute; border-radius: 50%; filter: blur(calc(var(--u) * 6)); z-index: 1; }
+
+  /* Feature graphic */
+  .fg { position: absolute; inset: 0; z-index: 2; }
+  .fg .brand { position: absolute; left: 64px; top: 50%; transform: translateY(-50%); width: 560px; }
+  .fg .row { display: flex; align-items: center; gap: 22px; }
+  .fg .icon { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.12); }
+  .fg .name { font-family: "WinRounded", sans-serif; font-weight: 800; font-size: 58px; color: #fff; letter-spacing: -.015em; }
+  .fg h2 { margin-top: 30px; font-family: "WinRounded", sans-serif; font-weight: 800; font-size: 50px; line-height: 1.04; color: #fff; letter-spacing: -.01em; }
+  .fg h2 em { font-style: normal; color: var(--win); }
+  .fg p { width: 470px; text-wrap: balance; margin-top: 14px; font-family: "WinText", sans-serif; font-weight: 500; font-size: 24px; color: var(--mist); }
+</style>
+</head>
+<body>
+<div id="strip">
+  <canvas id="bg"></canvas>
+  <canvas id="grain"></canvas>
+</div>
+<script>
+// ---------------------------------------------------------------------------
+// Copy and screens, in store order. The first slide is the core promise.
+// h is two lines: the first in white, the second in win green.
+// ---------------------------------------------------------------------------
+const SLIDES = [
+  { shot: "1-today",     h: ["Pick 3.", "Win the day."],          p: "Finish every Must-Win and the day is a W." },
+  { shot: "2-next-step", h: ["Stuck?", "Start smaller."],         p: "One Must-Win. One tiny first step." },
+  { shot: "3-focus",     h: ["Lock out", "distractions."],        p: "Block the apps you pick while you focus." },
+  { shot: "4-day-won",   h: ["Finish them.", "Get the W."],       p: "Every won day grows your streak." },
+  { shot: "5-crew",      h: ["Your crew", "keeps score."],        p: "See who is focusing right now." },
+  { shot: "6-progress",  h: ["Watch your year", "fill up."],      p: "Every day is a W or an L. Stack the Ws." },
+];
+
+// Sizes in px. pt = the logical size of the raw screen. Text sizes are in u = 1% of the slide width.
+const SETS = {
+  iphone: { w: 1320, h: 2868, pt: [440, 956], top: 62, kind: "iphone",
+            text: { top: 10.6, h1: 8.9, p: 4.0, gap: 2.4 }, maxDevice: .80, radius: 55, bezel: 1.25 },
+  ipad:   { w: 2064, h: 2752, pt: [1032, 1376], top: 24, kind: "ipad",
+            text: { top: 5.4, h1: 6.6, p: 2.9, gap: 1.4 }, maxDevice: .86, radius: 18, bezel: .9 },
+  play:   { w: 1080, h: 1920, pt: [360, 800], top: 32, kind: "android",
+            text: { top: 8.4, h1: 8.4, p: 3.9, gap: 2.2 }, maxDevice: .72, radius: 26, bezel: 1.3 },
+};
+
+const q = new URLSearchParams(location.search);
+const setName = q.get("set") || "iphone";
+const slideParam = q.get("slide") || "0";
+
+// A seeded random source, so each render gives the same picture.
+function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+
+// The tiny status bar each platform draws over the top safe area.
+function statusBar(kind, ptW, topPt) {
+  const ink = "#15171A";
+  if (kind === "iphone") {
+    return `<svg viewBox="0 0 ${ptW} ${topPt}" xmlns="http://www.w3.org/2000/svg">
+      <text x="72" y="37" text-anchor="middle" font-family="WinText" font-weight="600" font-size="17" fill="${ink}">9:41</text>
+      <rect x="${ptW / 2 - 63}" y="11" width="126" height="37" rx="18.5" fill="#000"/>
+      <g fill="${ink}" transform="translate(${ptW - 118} 24)">
+        <rect x="0" y="8" width="3.2" height="4.2" rx=".8"/><rect x="4.8" y="5.6" width="3.2" height="6.6" rx=".8"/>
+        <rect x="9.6" y="3" width="3.2" height="9.2" rx=".8"/><rect x="14.4" y=".4" width="3.2" height="11.8" rx=".8"/>
+        <path transform="translate(24 0)" d="M8 2.6c2.6 0 5 1 6.8 2.7l1.2-1.3C13.9 2 11.1.9 8 .9S2.1 2 0 4l1.2 1.3C3 3.6 5.4 2.6 8 2.6zm0 3.4c1.6 0 3.1.6 4.2 1.6l1.2-1.3C12 5 10.1 4.3 8 4.3S4 5 2.6 6.3l1.2 1.3C4.9 6.6 6.4 6 8 6zm0 3.4c.7 0 1.3.2 1.8.6L8 12 6.2 10c.5-.4 1.1-.6 1.8-.6z"/>
+        <g transform="translate(46 -.2)">
+          <rect x=".5" y=".5" width="24" height="12" rx="3.6" fill="none" stroke="${ink}" stroke-opacity=".4"/>
+          <rect x="2.2" y="2.2" width="20.6" height="8.6" rx="2.2"/><path d="M26 4.4v4.2c.8-.3 1.4-1.1 1.4-2.1s-.6-1.8-1.4-2.1z" fill-opacity=".45"/>
+        </g>
+      </g></svg>`;
+  }
+  if (kind === "ipad") {
+    return `<svg viewBox="0 0 ${ptW} ${topPt}" xmlns="http://www.w3.org/2000/svg">
+      <text x="22" y="17" font-family="WinText" font-weight="600" font-size="13" fill="${ink}">9:41 <tspan font-weight="500">Wed Dec 16</tspan></text>
+      <g fill="${ink}" transform="translate(${ptW - 92} 6.5)">
+        <path transform="scale(.82)" d="M8 2.6c2.6 0 5 1 6.8 2.7l1.2-1.3C13.9 2 11.1.9 8 .9S2.1 2 0 4l1.2 1.3C3 3.6 5.4 2.6 8 2.6zm0 3.4c1.6 0 3.1.6 4.2 1.6l1.2-1.3C12 5 10.1 4.3 8 4.3S4 5 2.6 6.3l1.2 1.3C4.9 6.6 6.4 6 8 6zm0 3.4c.7 0 1.3.2 1.8.6L8 12 6.2 10c.5-.4 1.1-.6 1.8-.6z"/>
+        <text x="20" y="10.2" font-family="WinText" font-weight="600" font-size="12">100%</text>
+        <g transform="translate(55 0)">
+          <rect x=".5" y=".5" width="22" height="11" rx="3.2" fill="none" stroke="${ink}" stroke-opacity=".4"/>
+          <rect x="2" y="2" width="19" height="8" rx="2"/>
+        </g>
+      </g></svg>`;
+  }
+  // Android
+  return `<svg viewBox="0 0 ${ptW} ${topPt}" xmlns="http://www.w3.org/2000/svg">
+    <text x="22" y="21" font-family="WinText" font-weight="500" font-size="14" fill="${ink}">9:41</text>
+    <circle cx="${ptW / 2}" cy="16" r="6.5" fill="#000"/>
+    <g fill="${ink}" transform="translate(${ptW - 70} 10)">
+      <path d="M7 11.5 0 3.6C1.9 1.9 4.4 1 7 1s5.1.9 7 2.6z"/>
+      <path transform="translate(20 0)" d="M0 12 12 0v12z"/>
+      <rect x="38" y="0" width="7" height="12.5" rx="1.4"/>
+    </g></svg>`;
+}
+
+// The home indicator (iOS) or gesture pill (Android) over the bottom safe area.
+function homeBar(kind, ptW, ptH) {
+  const [w, h, gap] = kind === "android" ? [108, 4, 6] : kind === "ipad" ? [320, 5, 8] : [140, 5, 8];
+  return `<svg viewBox="0 0 ${ptW} ${ptH}" style="top:auto; bottom:0; height:100%" xmlns="http://www.w3.org/2000/svg">
+    <rect x="${(ptW - w) / 2}" y="${ptH - gap - h}" width="${w}" height="${h}" rx="${h / 2}" fill="#15171A"/></svg>`;
+}
+
+function drawBackground(c, W, H, n) {
+  const g = c.getContext("2d");
+  const rand = rng(20261216);
+  // Base: deep ink, a touch lighter at the top.
+  const base = g.createLinearGradient(0, 0, 0, H);
+  base.addColorStop(0, "#121A2B"); base.addColorStop(.55, "#0B0F18"); base.addColorStop(1, "#080B12");
+  g.fillStyle = base; g.fillRect(0, 0, c.width, H);
+
+  // Mesh: soft colour fields. The hue walks from accent blue (slide 1) to win green (last slide),
+  // with a violet beat in the middle. Each field sits across a seam, so the seams stay invisible.
+  const blobs = [];
+  const palette = ["#2747D6", "#3B5BFF", "#6A4CE0", "#2747D6", "#1FA968", "#3DD68C", "#24B47E"];
+  for (let i = 0; i <= n; i++) {
+    const t = n === 1 ? 0 : i / n;
+    const col = palette[Math.round(t * (palette.length - 1))];
+    blobs.push([i * W, H * (.16 + rand() * .2), W * (.95 + rand() * .3), col, .55]);
+    blobs.push([i * W + W * (.5 + (rand() - .5) * .3), H * (.78 + rand() * .12), W * (.8 + rand() * .3),
+                palette[Math.min(palette.length - 1, Math.round(t * (palette.length - 1)) + 1)], .38]);
+  }
+  for (const [x, y, r, col, a] of blobs) {
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, hexA(col, a)); grd.addColorStop(.5, hexA(col, a * .35)); grd.addColorStop(1, hexA(col, 0));
+    g.fillStyle = grd; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // A soft vignette at the top so the white header always reads.
+  const top = g.createLinearGradient(0, 0, 0, H * .3);
+  top.addColorStop(0, "rgba(6, 9, 15, .55)"); top.addColorStop(1, "rgba(6, 9, 15, 0)");
+  g.fillStyle = top; g.fillRect(0, 0, c.width, H * .3);
+}
+
+// The year grid: 53 weeks of W chips, one row of weeks running through the whole strip.
+// It sits behind the devices, so each slide shows a few chips at its edges and the strip
+// reads as one year. Chips get brighter toward the last slide.
+function drawYearGrid(c, W, H, n, y0, cell) {
+  const g = c.getContext("2d");
+  const rand = rng(365);
+  const cols = 53, rows = 7;
+  const step = (c.width + cell) / cols;
+  const size = Math.min(step * .78, cell);
+  const r = size * .22;
+  for (let col = 0; col < cols; col++) {
+    for (let row = 0; row < rows; row++) {
+      const x = col * step + (step - size) / 2 - cell / 2;
+      const y = y0 + row * (size + step - size);
+      const t = x / c.width;
+      const roll = rand();
+      const lost = roll < .08;
+      const empty = roll > .965;
+      const a = .05 + t * .16;
+      g.beginPath(); g.roundRect(x, y, size, size, r);
+      if (empty) { g.strokeStyle = `rgba(255,255,255,${a * .8})`; g.lineWidth = size * .04; g.stroke(); continue; }
+      g.fillStyle = lost ? `rgba(255, 99, 105, ${a * .9})` : `rgba(61, 214, 140, ${a})`;
+      g.fill();
+      if (!lost) {
+        g.fillStyle = `rgba(255,255,255,${a * 1.2})`;
+        g.font = `800 ${size * .52}px WinRounded`;
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText("W", x + size / 2, y + size / 2 + size * .03);
+      }
+    }
+  }
+}
+
+function drawGrain(c) {
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 256;
+  const tg = tile.getContext("2d");
+  const img = tg.createImageData(256, 256);
+  const rand = rng(4242);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = rand() * 255;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = 46;
+  }
+  tg.putImageData(img, 0, 0);
+  const g = c.getContext("2d");
+  g.fillStyle = g.createPattern(tile, "repeat");
+  g.fillRect(0, 0, c.width, c.height);
+}
+
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+async function buildSlides() {
+  const S = SETS[setName];
+  const n = SLIDES.length;
+  const W = S.w, H = S.h, u = W / 100;
+  const strip = document.getElementById("strip");
+  strip.style.width = `${W * n}px`;
+  strip.style.setProperty("--u", `${u}px`);
+  await document.fonts.load("800 10px WinRounded");
+  await document.fonts.load("500 10px WinText");
+
+  const bg = document.getElementById("bg"), grain = document.getElementById("grain");
+  bg.width = grain.width = W * n; bg.height = grain.height = H;
+  drawBackground(bg, W, H, n);
+
+  let deviceTop = 0;
+  SLIDES.forEach((s, i) => {
+    const el = document.createElement("section");
+    el.className = "slide";
+    el.style.left = `${i * W}px`; el.style.width = `${W}px`;
+    const glowCol = i / (n - 1) < .5 ? "rgba(59, 91, 255, .38)" : "rgba(61, 214, 140, .30)";
+    el.style.setProperty("--glow", glowCol);
+    const T = S.text;
+    el.innerHTML = `<header style="top:${T.top * u}px; padding: 0 ${7 * u}px">
+        <h1 style="font-size:${T.h1 * u}px">${s.h[0]}<br><em>${s.h[1]}</em></h1>
+        <p style="font-size:${T.p * u}px; margin-top:${T.gap * u}px">${s.p}</p>
+      </header>`;
+    strip.appendChild(el);
+    const hb = el.querySelector("header").getBoundingClientRect().bottom;
+    deviceTop = Math.max(deviceTop, hb);
+  });
+
+  // Every device sits at the same height in the set (the tallest header decides), so the
+  // phones line up across the slides.
+  const gapAbove = S.text.gap * 2.6 * u;
+  const bottom = 5 * u;
+  const top = deviceTop + gapAbove;
+  const [ptW, ptH] = S.pt;
+  let devH = H - top - bottom;
+  let bezelPx = S.bezel * u;
+  let screenW = (devH - 2 * bezelPx) * ptW / ptH;
+  if (screenW + 2 * bezelPx > S.maxDevice * W) {
+    screenW = S.maxDevice * W - 2 * bezelPx;
+    devH = screenW * ptH / ptW + 2 * bezelPx;
+  }
+  const screenH = screenW * ptH / ptW;
+  const ptPx = screenW / ptW;
+  const radius = S.radius * ptPx;
+
+  // The year grid runs behind the devices, below the headers.
+  drawYearGrid(bg, W, H, n, top + devH * .18, W * .11);
+
+  document.querySelectorAll(".slide").forEach((el, i) => {
+    const s = SLIDES[i];
+    const dev = document.createElement("div");
+    dev.className = "device";
+    dev.style.top = `${top}px`;
+    dev.style.width = `${screenW + 2 * bezelPx}px`;
+    dev.style.height = `${screenH + 2 * bezelPx}px`;
+    dev.innerHTML = `<div class="frame" style="border-radius:${radius + bezelPx}px"></div>
+      <div class="screen" style="left:${bezelPx}px; top:${bezelPx}px; width:${screenW}px; height:${screenH}px; border-radius:${radius}px">
+        <img src="../../build/store-raw/${setName}/${s.shot}.png" alt="">
+        ${statusBar(S.kind, ptW, S.top)}
+        ${homeBar(S.kind, ptW, ptH)}
+      </div>`;
+    // A pool of light under each device.
+    const glow = document.createElement("div");
+    glow.className = "glow";
+    const gw = screenW * 1.05, gh = screenH * .5;
+    Object.assign(glow.style, {
+      left: `${(W - gw) / 2}px`, top: `${top + screenH * .45}px`, width: `${gw}px`, height: `${gh}px`,
+      background: getComputedStyle(el).getPropertyValue("--glow"), opacity: .55,
+    });
+    el.appendChild(glow);
+    el.appendChild(dev);
+  });
+
+  drawGrain(grain);
+  await Promise.all([...document.images].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+
+  if (slideParam !== "all") strip.style.transform = `translateX(${-Number(slideParam) * W}px)`;
+  document.body.dataset.ready = "1";
+}
+
+async function buildFeature() {
+  const W = 1024, H = 500;
+  const strip = document.getElementById("strip");
+  strip.style.width = `${W}px`;
+  strip.style.setProperty("--u", `${W / 100}px`);
+  await document.fonts.load("800 10px WinRounded");
+  await document.fonts.load("500 10px WinText");
+  const bg = document.getElementById("bg"), grain = document.getElementById("grain");
+  bg.width = grain.width = W; bg.height = grain.height = H;
+  const g = bg.getContext("2d");
+  g.fillStyle = "#0B0F18"; g.fillRect(0, 0, W, H);
+  for (const [x, y, r, col, a] of [[120, 40, 520, "#2747D6", .55], [980, 520, 560, "#1FA968", .5], [640, 120, 360, "#6A4CE0", .25]]) {
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, hexA(col, a)); grd.addColorStop(.5, hexA(col, a * .35)); grd.addColorStop(1, hexA(col, 0));
+    g.fillStyle = grd; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  drawYearGrid(bg, 1024, H, 1, 34, 40);
+  drawGrain(grain);
+
+  const fg = document.createElement("div");
+  fg.className = "fg";
+  const ptW = 360, ptH = 800, screenW = 300, bezel = 10, radius = 26 * screenW / ptW;
+  fg.innerHTML = `
+    <div class="brand">
+      <div class="row"><img class="icon" src="../../ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png" alt="">
+        <div class="name">Win the Year</div></div>
+      <h2>Pick 3. <em>Win the day.</em></h2>
+      <p>Must-Wins, focus sessions and a crew that keeps score.</p>
+    </div>
+    <div class="device" style="left:auto; right:70px; transform:none; top:58px; width:${screenW + 2 * bezel}px; height:${screenW * ptH / ptW + 2 * bezel}px; --glow: rgba(61,214,140,.35)">
+      <div class="frame" style="border-radius:${radius + bezel}px"></div>
+      <div class="screen" style="left:${bezel}px; top:${bezel}px; width:${screenW}px; height:${screenW * ptH / ptW}px; border-radius:${radius}px">
+        <img src="../../build/store-raw/play/1-today.png" alt="">
+        ${statusBar("android", ptW, 32)}
+        ${homeBar("android", ptW, ptH)}
+      </div>
+    </div>`;
+  strip.appendChild(fg);
+  await Promise.all([...document.images].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+  document.body.dataset.ready = "1";
+}
+
+(setName === "feature" ? buildFeature() : buildSlides());
+</script>
+</body>
+</html>
