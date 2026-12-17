@@ -128,13 +128,11 @@ void main() {
     });
 
     test(
-        'J3.3 the persisted session has no time zone: a relaunch after '
-        'travel moves the planned end', () async {
-      // BUG: FocusSession.toJson() writes local times with no offset
-      // ("2026-12-13T10:25:00.000"). After a flight to another zone, a
-      // relaunch parses the same digits as the new local time. The countdown
-      // on Today and Focus then shifts by the zone change, while the iOS
-      // block ends on the real time. The crew queue already uses UTC.
+        'J3.3 the persisted session keeps its instant: a relaunch after '
+        'travel does not move the planned end', () async {
+      // The times are saved as UTC instants. A relaunch in another zone
+      // reads the same instant, so the countdown on Today and Focus still
+      // matches the iOS block.
       final s = FocusSession(
         id: 'x',
         policyId: 'p1',
@@ -146,7 +144,9 @@ void main() {
       final raw = s.toJson()['plannedEndAt']! as String;
       expect(raw.endsWith('Z') || RegExp(r'[+-]\d\d:\d\d$').hasMatch(raw),
           isTrue, reason: raw,);
-    }, skip: 'BUG: focus session times are saved without a zone',);
+      final restored = FocusSession.fromJson(s.toJson());
+      expect(restored.plannedEndAt.isAtSameMomentAs(s.plannedEndAt), isTrue);
+    });
 
     test(
         'J3.4 device clock 1 h ahead: the local session "completes" at once, '

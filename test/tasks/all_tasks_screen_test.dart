@@ -9,10 +9,15 @@ import 'package:win_flutter/data/paginated_result.dart';
 import 'package:win_flutter/data/tasks/all_tasks_models.dart';
 import 'package:win_flutter/data/tasks/all_tasks_providers.dart';
 import 'package:win_flutter/data/tasks/all_tasks_repository.dart';
+import 'package:win_flutter/domain/tasks/task.dart';
 import 'package:win_flutter/features/tasks/all_tasks_screen.dart';
 
-/// A repository that fails until [fail] is false.
+/// A repository that fails until [fail] is false. It serves [pages] one
+/// page per call; the cursor is the index of the next page.
 class _FakeRepo implements AllTasksRepository {
+  _FakeRepo({this.pages = const [[]]});
+
+  final List<List<AllTask>> pages;
   bool fail = false;
   int calls = 0;
 
@@ -23,7 +28,13 @@ class _FakeRepo implements AllTasksRepository {
   }) async {
     calls++;
     if (fail) throw StateError('offline');
-    return const PaginatedResult(items: [], hasMore: false, nextCursor: null);
+    final index = cursor == null ? 0 : int.parse(cursor);
+    final hasMore = index + 1 < pages.length;
+    return PaginatedResult(
+      items: pages[index],
+      hasMore: hasMore,
+      nextCursor: hasMore ? '${index + 1}' : null,
+    );
   }
 
   @override
@@ -74,6 +85,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Today page'), findsNothing);
     expect(find.byKey(const Key('taskQuickAdd.title')), findsOneWidget);
+  });
+
+  testWidgets('a search loads later pages before it says nothing matches',
+      (tester) async {
+    AllTask task(String id, String title) => AllTask(
+          id: id,
+          title: title,
+          type: TaskType.mustWin,
+          ymd: '2026-01-01',
+          goalYmd: null,
+          completed: false,
+          inProgress: false,
+          createdAtMs: 1,
+        );
+    // The first page fills the screen, so no scroll loads the next one.
+    final repo = _FakeRepo(
+      pages: [
+        [for (var i = 0; i < 30; i++) task('a$i', 'Water plants $i')],
+        [task('b', 'Pay rent')],
+        [task('c', 'Book dentist')],
+      ],
+    );
+    await _pump(tester, repo);
+    expect(find.text('Book dentist'), findsNothing);
+
+    await tester.enterText(find.byType(TextField).first, 'dentist');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Book dentist'), findsOneWidget);
+    expect(find.text('Nothing matches'), findsNothing);
+
+    // Every page is loaded now: a search with no match says so.
+    await tester.enterText(find.byType(TextField).first, 'taxes');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nothing matches'), findsOneWidget);
   });
 
   testWidgets('a failed load shows an error with Retry', (tester) async {

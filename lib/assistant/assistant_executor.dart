@@ -115,7 +115,12 @@ class AssistantExecutor {
               errors.add('Task not found: "${cmd.title}" ($ymd)');
               break;
             }
-            await controller.setTaskCompleted(task.id, cmd.completed);
+            final ok =
+                await controller.setTaskCompleted(task.id, cmd.completed);
+            if (!ok) {
+              errors.add('Could not update task "${task.title}"');
+              break;
+            }
             executed++;
             // Show the matched title. It can differ from the spoken words.
             messages.add(
@@ -155,10 +160,14 @@ class AssistantExecutor {
               errors.add('Habit not found: "${cmd.name}" ($ymd)');
               break;
             }
-            await controller.setHabitCompleted(
+            final ok = await controller.setHabitCompleted(
               habitId: habit.id,
               completed: cmd.completed,
             );
+            if (!ok) {
+              errors.add('Could not update habit "${habit.name}"');
+              break;
+            }
             executed++;
             messages.add(
                 '${cmd.completed ? "Completed" : "Uncompleted"} habit: ${habit.name}',);
