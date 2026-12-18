@@ -336,12 +336,12 @@ read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2>/dev/null; }
 # The compiled Dart code must hold the real privacy URL, and no placeholder
 # invite link anywhere in the app.
 dart_binary="$APP/Frameworks/App.framework/App"
-if strings "$dart_binary" | grep -qF "$privacy"; then
+if strings "$dart_binary" | grep -F "$privacy" >/dev/null; then
   ok "privacy URL is in App.framework/App"
 else
   fail "privacy URL is not in App.framework/App"
 fi
-if strings "$dart_binary" | grep -q "example.invalid" \
+if strings "$dart_binary" | grep "example.invalid" >/dev/null \
   || grep -r -l -a "example.invalid" "$APP" >/dev/null 2>&1; then
   fail "example.invalid is in the app (placeholder invite link)"
 else
