@@ -235,6 +235,8 @@ void main() {
             // The notification primer, both variants.
             for (final variant in NotificationPrimerVariant.values) {
               final label = 'primer-${variant.name}';
+              // Dispose the previous sheet before reusing the audit boundary.
+              await tester.pumpWidget(const SizedBox.shrink());
               await run(tester, label, () async {
                 await tester.pumpWidget(
                   await auditScope(
