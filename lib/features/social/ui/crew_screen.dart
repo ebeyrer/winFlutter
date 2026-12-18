@@ -11,6 +11,7 @@ import '../../../data/social/social_providers.dart';
 import '../../../ui/app_scaffold.dart';
 import '../../../ui/components/section_header.dart';
 import '../../../ui/spacing.dart';
+import '../../share/weekly_board.dart';
 import '../social_badge.dart';
 import 'alert_detail_screen.dart' show alertHeaderText, clownPhotoUrlProvider;
 import 'crew_avatar.dart';
@@ -143,6 +144,7 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         const CrewInvitesSection(),
         const MyCrewRsvpsSection(),
         const _FocusingNow(),
+        WeeklyBoard(myId: me.userId, now: ref.watch(crewClockProvider)()),
         const FriendsPanel(part: FriendsPanelPart.requests),
         // "Invite your first crew member" next to someone focusing reads as
         // a contradiction. Hide it while there is crew activity.

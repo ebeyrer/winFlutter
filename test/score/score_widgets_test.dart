@@ -1,3 +1,4 @@
+import 'package:win_flutter/features/score/day_won_celebration.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,7 +10,6 @@ import 'package:win_flutter/features/rollups/progress_providers.dart';
 import 'package:win_flutter/features/today/today_models.dart';
 import 'package:win_flutter/utils/ymd_utils.dart';
 import 'package:win_flutter/features/score/day_score.dart';
-import 'package:win_flutter/features/score/day_won_celebration.dart';
 import 'package:win_flutter/features/score/score_card.dart';
 import 'package:win_flutter/data/social/social_providers.dart';
 import 'package:win_flutter/features/score/score_providers.dart';
@@ -150,19 +150,6 @@ void main() {
         isTrue,
       );
     });
-  });
-
-  test('share text has the day and the streak', () {
-    expect(
-      dayWonShareText(date: DateTime(2026, 12, 8), streak: 5),
-      'I won day 342 of 365. 5-day streak. #WinTheYear '
-          'Join me: https://testflight.apple.com/join/Y57zJb4q',
-    );
-    expect(
-      dayWonShareText(date: DateTime(2026, 12, 8), streak: 1),
-      'I won day 342 of 365. #WinTheYear '
-          'Join me: https://testflight.apple.com/join/Y57zJb4q',
-    );
   });
 
   test('lost-day alert header', () {

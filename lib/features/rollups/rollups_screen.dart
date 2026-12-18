@@ -10,6 +10,7 @@ import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 import '../../utils/ymd_utils.dart';
 import '../score/day_score.dart';
+import '../share/share_result.dart';
 import 'progress_providers.dart';
 import 'progress_stats.dart';
 import 'results_year_grid.dart';
@@ -31,6 +32,14 @@ class RollupsScreen extends ConsumerWidget {
 
     return AppScaffold(
       title: 'Progress',
+      actions: [
+        if (async.value case final stats? when !stats.isEmpty)
+          IconButton(
+            tooltip: 'Share results',
+            icon: const Icon(Icons.ios_share),
+            onPressed: () => showShareResult(context, stats.today),
+          ),
+      ],
       children: [
         async.when(
           data: (stats) => ProgressView(
