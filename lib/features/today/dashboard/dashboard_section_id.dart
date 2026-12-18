@@ -33,13 +33,13 @@ enum DashboardSectionId {
     DashboardSectionId.niceToDo,
     DashboardSectionId.habits,
     DashboardSectionId.reflection,
-    DashboardSectionId.quickAdd,
-    DashboardSectionId.focus,
-    DashboardSectionId.trackers,
   ];
 
   /// Section IDs that are no longer shown on the Today screen (hidden from layout).
   static const Set<DashboardSectionId> hiddenSectionIds = {
     DashboardSectionId.assistant,
+    DashboardSectionId.quickAdd,
+    DashboardSectionId.focus,
+    DashboardSectionId.trackers,
   };
 }

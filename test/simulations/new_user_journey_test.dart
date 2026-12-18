@@ -13,6 +13,7 @@ import 'package:win_flutter/domain/focus/focus_policy.dart';
 
 import 'package:win_flutter/features/today/today_models.dart';
 
+import '../open_today_more.dart';
 import '../support_demo_day.dart';
 import '../ui_audit/audit_harness.dart';
 import 'support/sim_app.dart';
@@ -146,7 +147,9 @@ void main() {
         ? search
         : find.widgetWithText(TextField, 'Search by username');
     await tester.scrollUntilVisible(
-      field, 200, scrollable:find.byType(Scrollable).first,
+      field,
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
     await settle(tester);
     await tester.enterText(field, 'sam');
@@ -216,6 +219,7 @@ void main() {
     );
     await settle(tester);
 
+    await openTodayMore(tester);
     await tester.scrollUntilVisible(
       find.text('Next step'),
       200,

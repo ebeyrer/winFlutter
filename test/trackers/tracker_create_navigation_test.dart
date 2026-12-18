@@ -9,6 +9,8 @@ import 'package:win_flutter/app/env.dart';
 import 'package:win_flutter/app/router.dart';
 import 'package:win_flutter/app/theme.dart';
 
+import '../open_today_more.dart';
+
 Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -59,6 +61,7 @@ void main() {
 
     final container = await _pumpApp(tester);
 
+    await openTodayMore(tester);
     final section = find.text('Trackers');
     await tester.scrollUntilVisible(
       section,

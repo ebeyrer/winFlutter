@@ -16,9 +16,6 @@ void main() {
       DashboardSectionId.niceToDo,
       DashboardSectionId.habits,
       DashboardSectionId.reflection,
-      DashboardSectionId.quickAdd,
-      DashboardSectionId.focus,
-      DashboardSectionId.trackers,
     ]);
   });
 
@@ -62,9 +59,6 @@ void main() {
       DashboardSectionId.niceToDo,
       DashboardSectionId.habits,
       DashboardSectionId.date,
-      DashboardSectionId.focus,
-      DashboardSectionId.trackers,
-      DashboardSectionId.quickAdd,
     ]);
     expect(
       prefs.getStringList('today_dashboard_section_order_v2'),

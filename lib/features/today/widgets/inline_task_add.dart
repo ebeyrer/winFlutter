@@ -14,12 +14,12 @@ class InlineTaskAdd extends StatefulWidget {
     super.key,
     required this.label,
     required this.onAdd,
-    this.onVoice,
+    required this.onEditor,
   });
 
   /// For example "Add a Must-Win".
   final String label;
-  final VoidCallback? onVoice;
+  final ValueChanged<String> onEditor;
 
   /// Adds a task with this title. Returns false when nothing was added; the
   /// text then goes back into the field.
@@ -128,8 +128,8 @@ class _InlineTaskAddState extends State<InlineTaskAdd> {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Voice command',
-            onPressed: widget.onVoice,
+            tooltip: 'Assistant and voice',
+            onPressed: () => widget.onEditor(_controller.text),
             icon: const Icon(Icons.mic_none),
           ),
           Gap.w12,

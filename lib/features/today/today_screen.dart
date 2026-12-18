@@ -87,6 +87,8 @@ class TodayScreen extends ConsumerStatefulWidget {
   ConsumerState<TodayScreen> createState() => _TodayScreenState();
 }
 
+enum _TodayView { plan, more, editor }
+
 class _TodayScreenState extends ConsumerState<TodayScreen> {
   DateTime _date = _dateOnly(TodayScreen.clock());
 
@@ -149,7 +151,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   final _reflectionFocus = FocusNode();
   ReflectionStatus _reflectionStatus = ReflectionStatus.idle;
   final _reflectionSync = ReflectionFieldSync();
-  final _quickAddCardKey = GlobalKey();
+  _TodayView _view = _TodayView.plan;
   final _habitAddController = TextEditingController();
   final _assistantController = TextEditingController();
   final _assistantFocus = FocusNode();
@@ -467,7 +469,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         // Ignore haptic feedback errors
       }
 
-      if (!mounted) return;
+      if (!mounted || _view != _TodayView.editor) return;
       // Clear the old words. An empty attempt must not run the last command
       // again.
       _setAssistantTranscript('');
@@ -801,39 +803,56 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             (id == DashboardSectionId.focus &&
                 today.focusModeEnabled &&
                 !_focusCollapsed);
+        void toggle() {
+          if (id == DashboardSectionId.reflection && open) {
+            _reflectionFocus.unfocus();
+          }
+          setState(() {
+            if (id == DashboardSectionId.focus) _focusCollapsed = open;
+            if (open) {
+              _expanded.remove(id);
+            } else {
+              _expanded.add(id);
+            }
+          });
+        }
+
         return wrap(
           Column(
             children: [
-              Card(
-                child: ListTile(
-                  title: Text(title),
-                  subtitle: MediaQuery.textScalerOf(context).scale(14) > 19
-                      ? Text(count)
-                      : null,
-                  trailing: editing
-                      ? _DashboardDragHandle(index: index)
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (MediaQuery.textScalerOf(context).scale(14) <=
-                                19)
-                              Text(count),
-                            Icon(
-                                open ? Icons.expand_more : Icons.chevron_right),
-                          ],
-                        ),
-                  onTap: () => setState(() {
-                    if (id == DashboardSectionId.focus) {
-                      _focusCollapsed = open;
-                    }
-                    if (open) {
-                      _expanded.remove(id);
-                    } else {
-                      _expanded.add(id);
-                    }
-                  }),
+              if (id == DashboardSectionId.reflection && !editing)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor:
+                        Theme.of(context).colorScheme.onSurfaceVariant,
+                    textStyle: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  onPressed: toggle,
+                  child: Text(title),
+                )
+              else
+                Card(
+                  child: ListTile(
+                    title: Text(title),
+                    subtitle: MediaQuery.textScalerOf(context).scale(14) > 19
+                        ? Text(count)
+                        : null,
+                    trailing: editing
+                        ? _DashboardDragHandle(index: index)
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (MediaQuery.textScalerOf(context).scale(14) <=
+                                  19)
+                                Text(count),
+                              Icon(
+                                open ? Icons.expand_more : Icons.chevron_right,
+                              ),
+                            ],
+                          ),
+                    onTap: toggle,
+                  ),
                 ),
-              ),
               if (open) child,
             ],
           ),
@@ -924,7 +943,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
-                        onPressed: () => _scrollToQuickAdd(context),
+                        onPressed: () => _openEditor(TodayTaskType.mustWin),
                         icon: const Icon(Icons.add),
                         label: const Text('Add a Must-Win'),
                         style: OutlinedButton.styleFrom(
@@ -1023,14 +1042,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           );
 
         case DashboardSectionId.quickAdd:
-          return fold(
-            'Add task or command',
-            '',
+          return wrap(
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Card(
-                  key: _quickAddCardKey,
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpace.s16),
                     child: Column(
@@ -1215,10 +1231,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           );
 
         case DashboardSectionId.mustWins:
-          void addMustWin() {
-            setState(() => _quickAddType = TodayTaskType.mustWin);
-            _scrollToQuickAdd(context);
-          }
+          void addMustWin() => _openEditor(TodayTaskType.mustWin);
           return wrap(
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1255,7 +1268,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   )
                 else
                   _TasksCard(
-                    onVoice: _voiceEditor,
+                    onEditor: (draft) => _openEditor(
+                      TodayTaskType.mustWin,
+                      draft: draft,
+                      assistant: true,
+                    ),
                     tasks: mustWins,
                     ymd: ymd,
                     // On today, set apart the first Must-Win not done yet.
@@ -1359,14 +1376,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     emphasis: mustWins.isEmpty
                         ? EmptyStateEmphasis.secondary
                         : EmptyStateEmphasis.primary,
-                    onCtaPressed: () {
-                      setState(() => _quickAddType = TodayTaskType.niceToDo);
-                      _scrollToQuickAdd(context);
-                    },
+                    onCtaPressed: () => _openEditor(TodayTaskType.niceToDo),
                   )
                 else
                   _TasksCard(
-                    onVoice: _voiceEditor,
+                    onEditor: (draft) => _openEditor(
+                      TodayTaskType.niceToDo,
+                      draft: draft,
+                      assistant: true,
+                    ),
                     tasks: niceTodos,
                     ymd: ymd,
                     addLabel: 'Add a Nice-to-Do',
@@ -1479,6 +1497,83 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         : past && tally.hasPlan
             ? AppTokens.of(context).loss
             : Theme.of(context).colorScheme.primary;
+    if (_view != _TodayView.plan) {
+      final editor = _view == _TodayView.editor;
+      void back() {
+        FocusManager.instance.primaryFocus?.unfocus();
+        if (_assistantListening) {
+          _assistantListenSession++;
+          unawaited(_stopAssistantListening());
+        }
+        setState(() => _view = _TodayView.plan);
+      }
+
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) back();
+        },
+        child: ScaffoldMessenger(
+          key: _messengerKey,
+          child: AppScaffold(
+            title: editor ? 'Add task · $ymd' : 'More',
+            leading: BackButton(onPressed: back),
+            children: [
+              if (editor)
+                buildSection(
+                  DashboardSectionId.quickAdd,
+                  editing: false,
+                  index: 0,
+                )
+              else ...[
+                buildSection(
+                  DashboardSectionId.focus,
+                  editing: false,
+                  index: 0,
+                ),
+                buildSection(
+                  DashboardSectionId.trackers,
+                  editing: false,
+                  index: 1,
+                ),
+                TextButton(
+                  onPressed: () =>
+                      _openEditor(TodayTaskType.niceToDo, assistant: true),
+                  child: const Text('Assistant'),
+                ),
+                Wrap(
+                  children: [
+                    TextButton(
+                      onPressed: () => context.push('/all-tasks'),
+                      child: const Text('All tasks'),
+                    ),
+                    if (showReview || past && tally.allDone)
+                      TextButton(
+                        onPressed: () => context.push('/focus'),
+                        child: Text(
+                          hasActiveSession ? 'Resume Focus' : 'Start Focus',
+                        ),
+                      ),
+                    if (isToday && tally.allDone)
+                      TextButton(
+                        onPressed: () => context.push('/today/close'),
+                        child: const Text('Review day'),
+                      ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _view = _TodayView.plan;
+                        _isCustomizingDashboard = true;
+                      }),
+                      child: const Text('Customize dashboard'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return ScaffoldMessenger(
       key: _messengerKey,
       child: AppScaffold(
@@ -1566,7 +1661,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               child: const Text('Done'),
             ),
           ] else
-            const SettingsAvatar(),
+            SettingsAvatar(
+              onMore: () => setState(() => _view = _TodayView.more),
+            ),
         ],
         body: _isCustomizingDashboard
             ? ReorderableListView.builder(
@@ -1591,31 +1688,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             : [
                 for (var i = 0; i < dashboardOrder.length; i++)
                   buildSection(dashboardOrder[i], editing: false, index: i),
-                Wrap(
-                  children: [
-                    TextButton(
-                      onPressed: () => context.push('/all-tasks'),
-                      child: const Text('All tasks'),
-                    ),
-                    if (showReview || past && tally.allDone)
-                      TextButton(
-                        onPressed: () => context.push('/focus'),
-                        child: Text(
-                          hasActiveSession ? 'Resume Focus' : 'Start Focus',
-                        ),
-                      ),
-                    if (isToday && tally.allDone)
-                      TextButton(
-                        onPressed: () => context.push('/today/close'),
-                        child: const Text('Review day'),
-                      ),
-                    TextButton(
-                      onPressed: () =>
-                          setState(() => _isCustomizingDashboard = true),
-                      child: const Text('Customize dashboard'),
-                    ),
-                  ],
-                ),
               ],
       ),
     );
@@ -1813,23 +1885,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     );
   }
 
-  Future<void> _scrollToQuickAdd(BuildContext context) async {
-    // Scroll the quick add card into view first. Then put the focus on the
-    // field, so that the keyboard does not cover the card.
-    setState(() => _expanded.add(DashboardSectionId.quickAdd));
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    final cardContext = _quickAddCardKey.currentContext;
-    if (cardContext != null && cardContext.mounted) {
-      await Scrollable.ensureVisible(
-        cardContext,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-        alignment: 0.1,
-      );
-    }
-    if (!mounted) return;
-    _quickAddFocus.requestFocus();
+  void _openEditor(
+    TodayTaskType type, {
+    String draft = '',
+    bool assistant = false,
+  }) {
+    if (draft.isNotEmpty) _quickAddController.text = draft;
+    setState(() {
+      _quickAddType = type;
+      _view = _TodayView.editor;
+    });
+    (assistant ? _assistantFocus : _quickAddFocus).requestFocus();
   }
 
   /// Adds a task from the add row at the end of a list. Returns whether it
@@ -2072,13 +2138,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   }
 
   Future<void> _voiceEditor() async {
-    setState(() => _expanded.add(DashboardSectionId.quickAdd));
+    setState(() => _view = _TodayView.editor);
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    final editor = _quickAddCardKey.currentContext;
-    if (editor != null && editor.mounted) {
-      await Scrollable.ensureVisible(editor, alignment: .1);
-    }
     if (!mounted) return;
     final client = ref.read(supabaseProvider);
     await _startAssistantListeningAndAutoRun(
@@ -2238,7 +2299,7 @@ class _TasksCard extends StatelessWidget {
     required this.onToggleExpanded,
     required this.onEditDetails,
     required this.addLabel,
-    required this.onVoice,
+    required this.onEditor,
     required this.onAdd,
     this.mustWins = false,
     this.nextTaskId,
@@ -2258,7 +2319,7 @@ class _TasksCard extends StatelessWidget {
 
   /// The label of the add row at the end of the list.
   final String addLabel;
-  final VoidCallback onVoice;
+  final ValueChanged<String> onEditor;
   final Future<bool> Function(String title) onAdd;
 
   /// The Must-Wins list: accent rings, and a stronger haptic for the last one.
@@ -2271,6 +2332,7 @@ class _TasksCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final openCount = tasks.where((t) => !t.completed).length;
     return Card(
+      clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.s4),
         child: Column(
@@ -2300,7 +2362,7 @@ class _TasksCard extends StatelessWidget {
             ],
             if (!mustWins || tasks.length < 3) ...[
               const Divider(indent: 64),
-              InlineTaskAdd(label: addLabel, onAdd: onAdd, onVoice: onVoice),
+              InlineTaskAdd(label: addLabel, onAdd: onAdd, onEditor: onEditor),
             ],
           ],
         ),

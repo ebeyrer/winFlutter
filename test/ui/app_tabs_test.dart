@@ -65,7 +65,13 @@ void main() {
     await settle(tester);
     for (final tab in appTabOrder) {
       await goTo(tester, tab.path);
-      await tester.tap(find.byTooltip('Settings'));
+      if (tab.path == '/today') {
+        await tester.tap(find.byTooltip('Settings and more'));
+        await settle(tester);
+        await tester.tap(find.text('Settings'));
+      } else {
+        await tester.tap(find.byTooltip('Settings'));
+      }
       await settle(tester);
       expect(find.text('Settings'), findsOneWidget);
       await tester.pageBack();

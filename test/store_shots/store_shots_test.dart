@@ -37,6 +37,7 @@ import 'package:win_flutter/features/today/widgets/completion_check.dart';
 import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
 import 'package:win_flutter/utils/ymd_utils.dart';
 
+import '../open_today_more.dart';
 import '../social/fake_social_repository.dart';
 import '../ui_audit/audit_harness.dart';
 
@@ -376,6 +377,7 @@ void main() {
 
         // 2. Next step: pick one Must-Win and one small step.
         await _pump(tester, prefs: _prefs(focusMode: true, focusIndex: 0));
+        await openTodayMore(tester);
         await _scrollTo(
           tester,
           find.text('Next step'),

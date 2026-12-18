@@ -19,6 +19,8 @@ import 'package:win_flutter/features/today/today_controller.dart';
 import 'package:win_flutter/features/today/today_models.dart';
 import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
 
+import '../open_today_more.dart';
+
 String _todayYmd() {
   final now = DateTime.now();
   return '${now.year.toString().padLeft(4, '0')}-'
@@ -115,7 +117,9 @@ void main() {
   testWidgets('the voice button is one labelled button', (tester) async {
     final handle = tester.ensureSemantics();
     await _pumpApp(tester);
-    await expand(tester, 'Add task or command');
+    await expand(tester, 'Add a Must-Win');
+    await tester.tap(find.byTooltip('Assistant and voice'));
+    await tester.pumpAndSettle();
     expect(find.byTooltip('Voice command'), findsOneWidget);
     handle.dispose();
   });
@@ -147,7 +151,9 @@ void main() {
         .tasks
         .map((t) => t.title)
         .toList();
-    await expand(tester, 'Add task or command');
+    await expand(tester, 'Add a Must-Win');
+    await tester.tap(find.byTooltip('Assistant and voice'));
+    await tester.pumpAndSettle();
     final field = find.widgetWithText(TextField, 'What’s the task?');
     await tester.scrollUntilVisible(field, 250, scrollable: _scrollable());
     await Scrollable.ensureVisible(tester.element(field), alignment: 0.4);
@@ -222,6 +228,7 @@ void main() {
     final container =
         await _pumpApp(tester, focusMode: true, restrictionsSupported: false);
 
+    await openTodayMore(tester);
     await tester.scrollUntilVisible(
       find.widgetWithText(FilledButton, '25'),
       250,
