@@ -739,7 +739,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       required bool editing,
       required int index,
       Widget? trailing,
+      Widget? progress,
     }) {
+      if (progress != null) {
+        // The progress sits next to the title, on the left. On the right
+        // edge it went under the floating Voice button.
+        return _ListSectionHeader(
+          title: title,
+          progress: progress,
+          trailing: editing ? _DashboardDragHandle(index: index) : null,
+        );
+      }
       Widget? nextTrailing = trailing;
       if (editing) {
         final handle = _DashboardDragHandle(index: index);
@@ -1148,7 +1158,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   'Must-Wins',
                   editing: editing,
                   index: index,
-                  trailing: mustWins.isEmpty
+                  progress: mustWins.isEmpty
                       ? null
                       : TaskListProgress(
                           done: mustWins.where((t) => t.completed).length,
@@ -1233,7 +1243,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   'Nice-to-Do',
                   editing: editing,
                   index: index,
-                  trailing: niceTodos.isEmpty
+                  progress: niceTodos.isEmpty
                       ? null
                       : TaskListProgress(
                           done: niceTodos.where((t) => t.completed).length,
@@ -2298,6 +2308,57 @@ class _VoiceTranscriptCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The header of a task list: the title with its progress right after it.
+///
+/// Both stay on the left, clear of the floating Voice button on the right.
+/// With large text the progress wraps under the title.
+class _ListSectionHeader extends StatelessWidget {
+  const _ListSectionHeader({
+    required this.title,
+    required this.progress,
+    this.trailing,
+  });
+
+  final String title;
+  final Widget progress;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.s16, bottom: AppSpace.s8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: AppSpace.s12,
+              runSpacing: AppSpace.s4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    title,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Semantics(container: true, child: progress),
+              ],
+            ),
+          ),
+          if (trailing != null) ...[Gap.w8, trailing!],
+        ],
       ),
     );
   }
