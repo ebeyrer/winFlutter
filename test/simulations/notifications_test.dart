@@ -16,12 +16,15 @@ import '../ui_audit/audit_harness.dart';
 import 'support/sim_app.dart';
 import 'support/sim_fakes.dart';
 
-final _sheetSwitch = find.descendant(
-    of: find.byType(BottomSheet), matching: find.byType(Switch),);
+final _morningSwitch = find.descendant(
+    of: find.byKey(const Key('reminder_morning')), matching: find.byType(Switch),);
 
 Future<void> _openReminder(WidgetTester tester) async {
   await goTo(tester, '/settings');
-  await tapAndSettle(tester, find.text('Daily reminder'));
+  await tester.ensureVisible(find.text('Alerts'));
+  await settle(tester);
+  await tester.ensureVisible(find.text('Morning'));
+  await settle(tester);
 }
 
 void main() {
@@ -29,22 +32,22 @@ void main() {
 
   testWidgets('J5.1 reminder on with notifications denied: a message, the '
       'switch flips back, and an Open Settings button', (tester) async {
-    // Fixed (F25): the sheet offers a way to the iOS Settings app.
+    // Fixed (F25): the section offers a way to the iOS Settings app.
     useDevice(tester, iphoneProMax);
     final n = SimNotifications(granted: false);
     await tester.pumpWidget(await simApp(
         userId: 'jo', repo: SimServer().repoFor('jo'), notifications: n,),);
     await settle(tester);
     await _openReminder(tester);
-    await tapAndSettle(tester, _sheetSwitch);
+    await tapAndSettle(tester, _morningSwitch);
     await shot(tester, 'j5-reminder-denied');
     expect(n.permissionRequests, 1);
     expect(find.textContaining('Notifications are off'), findsOneWidget);
-    expect(tester.widget<Switch>(_sheetSwitch).value, isFalse);
+    expect(tester.widget<Switch>(_morningSwitch).value, isFalse);
     expect(find.textContaining('Open Settings'), findsWidgets);
     // A second try asks iOS again, which shows nothing after the first
     // "Don't Allow"; the user gets the same message again.
-    await tapAndSettle(tester, _sheetSwitch);
+    await tapAndSettle(tester, _morningSwitch);
     expect(n.permissionRequests, 2);
   });
 
@@ -63,7 +66,7 @@ void main() {
       ],
     ),);
     await settle(tester);
-    await goTo(tester, '/settings');
+    await _openReminder(tester);
     await shot(tester, 'j5-reminder-off-in-ios');
     expect(find.textContaining('Every day at'), findsNothing);
     expect(find.textContaining('Off in iOS Settings'), findsOneWidget);

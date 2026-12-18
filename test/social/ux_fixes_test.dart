@@ -12,7 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:win_flutter/app/theme.dart' show sharedPreferencesProvider;
 import 'package:win_flutter/data/social/social_models.dart';
 import 'package:win_flutter/data/social/social_providers.dart';
-import 'package:win_flutter/features/onboarding/reminder_settings_tile.dart';
+import 'package:win_flutter/features/reminders/reminder_settings_tile.dart';
 import 'package:win_flutter/features/social/social_badge.dart';
 import 'package:win_flutter/features/social/ui/alert_detail_screen.dart';
 import 'package:win_flutter/features/social/ui/alerts_screen.dart';

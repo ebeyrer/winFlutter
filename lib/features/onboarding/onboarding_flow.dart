@@ -15,6 +15,7 @@ import '../score/share_results_tile.dart';
 import '../today/controllers/today_tasks_controller.dart';
 import '../today/today_models.dart';
 import 'onboarding_store.dart';
+import '../reminders/reminders.dart';
 import '../../ui/platform_copy.dart';
 
 /// The first-run flow after a new account signs in.
@@ -500,12 +501,6 @@ class _ReminderStepState extends ConsumerState<_ReminderStep> {
     var granted = false;
     try {
       granted = await notifications.requestPermission();
-      if (granted) {
-        await notifications.scheduleDailyReminder(
-          hour: _time.hour,
-          minute: _time.minute,
-        );
-      }
     } catch (_) {
       granted = false;
     }
@@ -515,6 +510,7 @@ class _ReminderStepState extends ConsumerState<_ReminderStep> {
       _busy = false;
       _denied = !granted;
     });
+    ref.invalidate(reminderSettingsProvider);
     if (granted) widget.onNext();
   }
 
@@ -526,7 +522,7 @@ class _ReminderStepState extends ConsumerState<_ReminderStep> {
     );
     return _StepLayout(
       title: 'When do you plan your day?',
-      subtitle: 'We send one reminder at this time each day. '
+      subtitle: 'We’ll remind you only if you haven’t picked your Must-Wins. '
           'Nothing else unless you turn it on.',
       body: Column(
         children: [
@@ -534,7 +530,7 @@ class _ReminderStepState extends ConsumerState<_ReminderStep> {
             height: 180,
             child: CupertinoDatePicker(
               mode: CupertinoDatePickerMode.time,
-              minuteInterval: 5,
+              minuteInterval: _time.minute % 5 == 0 ? 5 : 1,
               initialDateTime: DateTime(2000, 1, 1, _time.hour, _time.minute),
               onDateTimeChanged: (d) => setState(
                 () => _time = ReminderTime(hour: d.hour, minute: d.minute),

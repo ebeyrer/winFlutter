@@ -229,6 +229,34 @@ class NotificationService {
     return false;
   }
 
+  Future<Iterable<int>> pendingReminderIds() async =>
+      (await _plugin.pendingNotificationRequests())
+          .map((request) => request.id)
+          .where((id) => id >= 5900 && id < 5921);
+
+  Future<void> scheduleReminder({
+    required int id,
+    required DateTime at,
+    required String title,
+    required String body,
+  }) async {
+    if (!at.isAfter(DateTime.now())) return;
+    await _plugin.zonedSchedule(
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: tz.TZDateTime.from(at, tz.local),
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails('day_reminders', 'Reminders',
+            importance: Importance.high, priority: Priority.high),
+        iOS: DarwinNotificationDetails(),
+        macOS: DarwinNotificationDetails(),
+      ),
+      payload: '/today',
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
   /// Schedules the daily planning reminder at [hour]:[minute] local time.
   ///
   /// The reminder repeats every day. This never shows a system prompt: if the

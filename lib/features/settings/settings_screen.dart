@@ -20,7 +20,7 @@ import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 import '../account/delete_account_sheet.dart';
 import '../account/sign_out_service.dart';
-import '../onboarding/reminder_settings_tile.dart';
+import '../reminders/reminder_settings_tile.dart';
 import '../score/share_results_tile.dart';
 import '../social/ui/my_card.dart';
 import '../../ui/components/fit_segments.dart';
@@ -177,8 +177,6 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () => context.go('/settings/rollups'),
             ),
             const Divider(),
-            const ReminderSettingsTile(),
-            const Divider(),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Trackers'),
@@ -224,6 +222,9 @@ class SettingsScreen extends ConsumerWidget {
             const ShareResultsTile(),
           ],
         ),
+
+        const SectionHeader(title: 'Reminders'),
+        const _Group(children: [ReminderSettingsTile()]),
 
         // -- Integrations (internal tools only) --
         if (kDebugMode || isAdminAsync.value == true) ...[
