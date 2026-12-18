@@ -13,7 +13,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(35);
+select plan(36);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -181,7 +181,7 @@ select ok(
 
 -- Before the deletion: dr_a2 (report 100 days ago) is due now.
 -- dr_a1 and dr_b1 are due 80 days from now.
-select is(public.expire_clown_photos(now()), 1, 'a review copy with a report older than 90 days is due');
+select is(public.expire_clown_photos(now()), 2, 'reported originals and overdue review copies are due');
 select is(
   (select count(*)::int from net.http_request_queue where url like '%/functions/v1/clown_photo_expiry'),
   1,
@@ -265,8 +265,8 @@ select is(
 );
 select is(
   (select count(*)::int from public.clown_photo_removals),
-  4,
-  'no other photo is queued (not the unreported photo, not the photos of B)'
+  5,
+  'all A photos and no B photos are queued'
 );
 
 select ok(
@@ -274,8 +274,9 @@ select ok(
   'the kept reported photo stays in storage'
 );
 select ok(
-  not pg_temp.has_object('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/dr_a4.png'),
-  'the unreported photo of A is deleted'
+  pg_temp.has_object('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/dr_a4.png')
+  and pg_temp.remove_after('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/dr_a4.png') = now(),
+  'the unreported photo waits for immediate API deletion'
 );
 select ok(
   pg_temp.has_object('review/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/dr_a2.png'),
@@ -289,9 +290,12 @@ select is(
 
 -- The job: dr_a2 and orphan are due now; dr_a1 and dr_b1 at +80 days;
 -- dr_a3 at +90 days - 1 hour.
-select is(public.expire_clown_photos(now()), 2, 'the photos queued for now are due');
-select is(public.expire_clown_photos(now() + interval '81 days'), 4, 'the kept review copies are due after 90 days');
-select is(public.expire_clown_photos(now() + interval '91 days'), 5, 'the kept reported photo is due after 90 days');
+select is(public.expire_clown_photos(now()), 3, 'the photos queued for now are due');
+select is(public.expire_clown_photos(now() + interval '81 days'), 5, 'the kept review copies are due after 90 days');
+select is(public.expire_clown_photos(now() + interval '91 days'), 6, 'the kept reported photo is due after 90 days');
+
+select is((select refresh_token from public.apple_revoke_queue), 'refresh-a',
+  'a token left by a failed revoke survives deletion for the worker');
 
 -- Rate limits.
 select is(

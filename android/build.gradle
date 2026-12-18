@@ -16,3 +16,13 @@ subprojects {
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
+
+// Release builds run Android lint's "vital" checks on every plugin. Lint crashes
+// inside a third-party plugin (camera_android_camerax) with AGP 9, which is a
+// lint bug, not an app error. Skip only those lint tasks; Flutter analyze and
+// the tests still run in CI.
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach {
+        enabled = false
+    }
+}

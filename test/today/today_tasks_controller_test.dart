@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:win_flutter/data/tasks/tasks_providers.dart';
+import 'package:win_flutter/utils/ymd_utils.dart';
+import '../ui_audit/audit_harness.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/data/tasks/task.dart';
 import 'package:win_flutter/data/tasks/tasks_repository.dart';
@@ -6,6 +9,60 @@ import 'package:win_flutter/features/today/controllers/today_tasks_controller.da
 import 'package:win_flutter/features/today/today_models.dart';
 
 void main() {
+  testWidgets('Today offers retry and reports a failed check', (tester) async {
+    final repo = _FakeTasksRepo([_task('invoice', formatYmd(DateTime.now()))])
+      ..failLoad = true;
+    await tester.pumpWidget(
+      await auditScope(
+        overrides: [
+          tasksRepositoryProvider.overrideWithValue(repo),
+        ],
+      ),
+    );
+    await settle(tester);
+    expect(find.text('Couldn’t load tasks'), findsOneWidget);
+    repo.failLoad = false;
+    await tester.tap(find.text('Retry'));
+    await settle(tester);
+    await tester.tap(find.text('invoice').first);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Couldn’t save task. Try again.'), findsOneWidget);
+  });
+
+  test('failed loads keep an account-specific snapshot until retry', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    const date = '2026-01-31';
+    final repo = _FakeTasksRepo([_task('a', date)]);
+    Future<TodayTasksController> load(String user) async {
+      final c = TodayTasksController(
+        prefs: prefs,
+        userId: user,
+        ymd: date,
+        tasksRepository: repo,
+        taskDetailsRepository: null,
+        linearIssueRepository: null,
+        recordLinearSyncStatus: ({
+          required DateTime at,
+          String? error,
+        }) async {},
+      );
+      addTearDown(c.dispose);
+      await Future<void>.delayed(Duration.zero);
+      return c;
+    }
+
+    await load('one');
+    repo.failLoad = true;
+    final offline = await load('one');
+    expect(offline.state.loadError, isTrue);
+    expect(offline.state.tasks.single.id, 'a');
+    expect((await load('two')).state.tasks, isEmpty);
+    repo.failLoad = false;
+    await offline.refreshTasks();
+    expect(offline.state.loadError, isFalse);
+  });
   _undoDeleteTests();
 
   test('local mode: addTask persists into today_day_ key', () async {
@@ -331,6 +388,18 @@ void _undoDeleteTests() {
       return c;
     }
 
+    test('a failed toggle preserves a concurrent successful toggle', () async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _FakeTasksRepo([_task('a', ymd), _task('b', ymd)]);
+      final c = make(await SharedPreferences.getInstance(), repo);
+      await Future<void>.delayed(Duration.zero);
+      final first = c.toggleTaskCompleted('a');
+      expect(await c.toggleTaskCompleted('b'), isTrue);
+      expect(await first, isFalse);
+      expect(c.state.tasks.map((t) => t.completed), [false, true]);
+      expect(c.state.updatingTaskIds, isEmpty);
+    });
+
     test('server: hides now, Undo brings it back, nothing is deleted',
         () async {
       SharedPreferences.setMockInitialValues({});
@@ -401,11 +470,16 @@ class _FakeTasksRepo implements TasksRepository {
   int updateCalls = 0;
   int listCalls = 0;
   bool failMove = false;
+  bool failLoad = false;
 
   @override
   Future<List<Task>> listForDate({required String ymd}) async {
     listCalls++;
-    return [for (final t in tasks) if (t.date == ymd) t];
+    if (failLoad) throw StateError('offline');
+    return [
+      for (final t in tasks)
+        if (t.date == ymd) t,
+    ];
   }
 
   @override
@@ -446,7 +520,11 @@ class _FakeTasksRepo implements TasksRepository {
     bool? inProgress,
   }) async {
     updateCalls++;
-    throw UnimplementedError();
+    if (id == 'b') {
+      return tasks.firstWhere((t) => t.id == id).copyWith(completed: completed);
+    }
+    await Future<void>.delayed(Duration.zero);
+    throw StateError('offline');
   }
 
   @override

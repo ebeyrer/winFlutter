@@ -170,9 +170,3 @@ final linearIssueMetaByIdentifierProvider =
   }
   return repo.getIssueMetaByIdentifier(identifier);
 });
-
-/// Checks if Linear integration is available.
-final linearIntegrationAvailableProvider = Provider<bool>((ref) {
-  final repo = ref.watch(linearIssueRepositoryProvider);
-  return repo != null;
-});

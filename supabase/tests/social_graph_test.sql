@@ -9,7 +9,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(78);
+select plan(81);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -276,7 +276,9 @@ select is(
   'decline_suppresses_push_for_7_days: 0 new push events within 7 days'
 );
 
--- Move the decline 8 days into the past.
+-- Move the decline and its preceding notification 8 days into the past.
+update public.friend_request_cooldowns set notified_at = now() - interval '8 days'
+where requester_id = '33333333-3333-3333-3333-333333333333';
 update public.friendships
 set status = 'declined', declined_at = now() - interval '8 days'
 where requester_id = '33333333-3333-3333-3333-333333333333'
@@ -628,13 +630,13 @@ select throws_ok(
 );
 
 -- ---------------------------------------------------------------------------
--- user_feedback accepts the kind user_report
+-- Only report_content may create reports
 -- ---------------------------------------------------------------------------
 select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
-select lives_ok(
+select throws_ok(
   $$insert into public.user_feedback (user_id, kind, description)
     values ('11111111-1111-1111-1111-111111111111', 'user_report', 'Bad username')$$,
-  'user_feedback accepts kind user_report'
+  '42501', null::text, 'direct reports are denied'
 );
 select throws_ok(
   $$insert into public.user_feedback (user_id, kind, description)
@@ -645,6 +647,23 @@ select throws_ok(
 
 reset role;
 
+delete from public.rate_limits where key like 'friend_request%';
+delete from public.friend_request_cooldowns;
+delete from public.friendships;
+select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
+select is((select count(*) from public.profiles), 1::bigint, 'only self visible without edges');
+select public.send_friend_request('22222222-2222-2222-2222-222222222222');
+select public.remove_friend('22222222-2222-2222-2222-222222222222');
+do $$begin
+  for i in 1..19 loop
+    perform public.send_friend_request('22222222-2222-2222-2222-222222222222');
+  end loop;
+end$$;
+select throws_ok($$select public.send_friend_request('22222222-2222-2222-2222-222222222222')$$,
+  'PT429', 'rate_limit', 'request 21 is throttled');
+reset role;
+select is((select count(*) from public.friend_request_events), 0::bigint,
+  'removal cascades the original event and re-request creates no new push');
 select * from finish();
 
 rollback;

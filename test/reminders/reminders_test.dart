@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:win_flutter/data/tasks/tasks_repository.dart';
+import 'package:win_flutter/data/tasks/tasks_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:win_flutter/domain/tasks/task.dart';
 import 'package:win_flutter/features/today/controllers/today_tasks_controller.dart';
@@ -26,7 +28,42 @@ class _Notifications extends SimNotifications {
   }
 }
 
+class _OfflineTasks extends Fake implements TasksRepository {
+  @override
+  Future<List<Task>> listForDate({required String ymd}) async =>
+      throw StateError('offline');
+}
+
 void main() {
+  testWidgets('failed task loads do not schedule empty-day reminders',
+      (t) async {
+    final service = _Notifications();
+    await t.pumpWidget(
+      await auditScope(
+        prefs: {'reminder.enabled': true},
+        overrides: [
+          notificationServiceProvider.overrideWithValue(service),
+          tasksRepositoryProvider.overrideWithValue(_OfflineTasks()),
+        ],
+        child: const SizedBox.shrink(),
+      ),
+    );
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(SizedBox)),
+      listen: false,
+    );
+    await settle(t);
+    startReminders(container);
+    await settle(t);
+    expect(
+      container
+          .read(todayTasksControllerProvider(formatYmd(DateTime.now())))
+          .loadError,
+      isTrue,
+    );
+    expect(service.pending, isEmpty);
+  });
+
   final monday = DateTime(2026, 12, 14);
   const planner = ReminderPlanner({
     Reminder.morning: (enabled: true, minutes: 480),

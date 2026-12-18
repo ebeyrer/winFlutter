@@ -8,6 +8,7 @@ import '../../features/focus/pomodoro_timer_controller.dart';
 import '../../features/focus/remote_focus_session_provider.dart';
 import '../../features/today/today_timebox_controller.dart';
 import '../spacing.dart';
+import '../../utils/calendar_day_provider.dart';
 
 /// Displays active timers in the sidebar with a modern, simple UI.
 ///
@@ -23,23 +24,26 @@ class ActiveTimersDisplay extends ConsumerWidget {
 
   final bool isExpanded;
 
-  static String _formatYmd(DateTime dt) {
-    final y = dt.year.toString().padLeft(4, '0');
-    final m = dt.month.toString().padLeft(2, '0');
-    final d = dt.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(nowTickerProvider).value ?? DateTime.now();
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
     // Watch all timer sources
     final pomodoroTimer = ref.watch(pomodoroTimerControllerProvider);
-    final todayYmd = _formatYmd(now);
+    final todayYmd = ref.watch(calendarDayProvider);
     final todayTimer = ref.watch(todayTimeboxControllerProvider(todayYmd));
+
+    final local = ref.watch(activeFocusSessionProvider).value;
+    final companion = ref.watch(companionSessionProvider).value;
+    if (todayTimer == null &&
+        local?.isActive != true &&
+        companion == null &&
+        pomodoroTimer.status != PomodoroStatus.running &&
+        pomodoroTimer.status != PomodoroStatus.paused) {
+      return const SizedBox.shrink();
+    }
+    final now = ref.watch(nowTickerProvider).value ?? DateTime.now();
 
     // Collect active timers
     final activeTimers = <_TimerInfo>[];
@@ -66,8 +70,6 @@ class ActiveTimersDisplay extends ConsumerWidget {
     }
 
     // Focus session: this device's, or else the iPhone's (Mac companion).
-    final local = ref.watch(activeFocusSessionProvider).value;
-    final companion = ref.watch(companionSessionProvider).value;
     if (local != null && local.isActive) {
       final remaining = local.effectivePlannedEndAt(now).difference(now);
       if (remaining > Duration.zero) {

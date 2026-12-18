@@ -53,6 +53,8 @@ export function expiredPhotoBatches(
   let current: PhotoBatch = { alertIds: [], paths: [] };
   for (const r of rows) {
     if (typeof r.photo_path !== "string" || r.photo_path.length === 0) continue;
+    // Never delete evidence, even if a failed move is passed back here.
+    if (r.photo_reported_at) continue;
     if (current.paths.length >= size && !current.paths.includes(r.photo_path)) {
       batches.push(current);
       current = { alertIds: [], paths: [] };

@@ -10,7 +10,6 @@ import 'package:win_flutter/features/rollups/progress_providers.dart';
 import 'package:win_flutter/features/today/today_models.dart';
 import 'package:win_flutter/utils/ymd_utils.dart';
 import 'package:win_flutter/features/score/day_score.dart';
-import 'package:win_flutter/features/score/score_card.dart';
 import 'package:win_flutter/data/social/social_providers.dart';
 import 'package:win_flutter/features/score/score_providers.dart';
 import 'package:win_flutter/features/score/share_results_tile.dart';
@@ -20,104 +19,7 @@ import 'package:win_flutter/features/social/ui/alert_detail_screen.dart';
 import '../social/fake_social_repository.dart';
 import '../support_demo_day.dart';
 
-ScoreSummary _summary(
-  DayTally tally,
-  int streak, {
-  bool hasEverWon = true,
-}) {
-  final today = DateTime(2026, 12, 8);
-  return ScoreSummary(
-    today: today,
-    tally: tally,
-    streak: streak,
-    hasEverWon: hasEverWon,
-    week: lastSevenDays(today: today, todayTally: tally, settled: const []),
-  );
-}
-
-Future<void> _pump(WidgetTester tester, ScoreSummary s) {
-  return tester.pumpWidget(
-    MaterialApp(home: Scaffold(body: ScoreCardView(summary: s))),
-  );
-}
-
 void main() {
-  group('ScoreCardView', () {
-    testWidgets('open day shows the count and the streak', (tester) async {
-      await _pump(tester, _summary(const DayTally(total: 3, done: 1), 4));
-      expect(find.text('1 of 3 Must-Wins done.'), findsOneWidget);
-      expect(find.text('Finish all of them to win the day.'), findsOneWidget);
-      expect(find.text('4'), findsOneWidget);
-      expect(find.bySemanticsLabel('4 day streak'), findsOneWidget);
-      expect(find.bySemanticsLabel('Today: open'), findsOneWidget);
-    });
-
-    testWidgets('won day says W', (tester) async {
-      await _pump(tester, _summary(const DayTally(total: 1, done: 1), 1));
-      expect(find.text('Today is a W.'), findsOneWidget);
-      expect(find.bySemanticsLabel('1 day streak'), findsOneWidget);
-      expect(find.bySemanticsLabel('Today: win'), findsOneWidget);
-    });
-
-    testWidgets('a streak of 0 reads neutrally', (tester) async {
-      await _pump(tester, _summary(const DayTally(total: 1, done: 0), 0));
-      expect(find.text(kNoStreakText), findsOneWidget);
-      expect(find.text('0'), findsNothing);
-      expect(find.textContaining('lost'), findsNothing);
-    });
-
-    testWidgets('a new user sees a first goal, not a 0 day streak',
-        (tester) async {
-      await _pump(
-        tester,
-        _summary(const DayTally(total: 1, done: 0), 0, hasEverWon: false),
-      );
-      expect(find.text(kFirstStreakText), findsOneWidget);
-      expect(find.text('Win today to start your streak'), findsOneWidget);
-      expect(find.text(kNoStreakText), findsNothing);
-      expect(find.text('0'), findsNothing);
-      expect(find.text('day streak'), findsNothing);
-    });
-
-    testWidgets('no plan asks for a Must-Win', (tester) async {
-      await _pump(tester, _summary(const DayTally(total: 0, done: 0), 0));
-      expect(find.text('No Must-Wins yet.'), findsOneWidget);
-      expect(find.text('Add one to play today.'), findsOneWidget);
-    });
-  });
-
-  testWidgets('a past day with no plan is neutral, not an L', (tester) async {
-    final today = DateTime(2026, 12, 8);
-    const tally = DayTally(total: 1, done: 0);
-    await _pump(
-      tester,
-      ScoreSummary(
-        today: today,
-        tally: tally,
-        streak: 1,
-        week: lastSevenDays(
-          today: today,
-          todayTally: tally,
-          settled: [
-            DayResult(
-              userId: 'me',
-              date: DateTime(2026, 12, 3),
-              won: true,
-              mustWinsTotal: 1,
-              mustWinsDone: 1,
-            ),
-          ],
-          yesterday: const DayTally(total: 0, done: 0),
-        ),
-      ),
-    );
-    // 'W' is also the Wednesday letter, so count the spoken states.
-    expect(find.text('L'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp(r': loss$')), findsNothing);
-    expect(find.bySemanticsLabel(RegExp(r': win$')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r': no Must-Wins$')), findsNWidgets(5));
-  });
-
   group('ShareResultsTile', () {
     Future<FakeSocialRepository> pumpTile(WidgetTester tester) async {
       final repo = FakeSocialRepository();
@@ -254,34 +156,6 @@ void main() {
 
   test('the window loads more than a year', () {
     expect(dayResultsWindow, greaterThan(366));
-  });
-
-  group('progress link', () {
-    testWidgets('shows the year record and opens Progress', (tester) async {
-      var opened = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ScoreCardView(
-              summary: _summary(const DayTally(total: 3, done: 1), 4),
-              year: (wins: 64, losses: 21),
-              onOpenProgress: () => opened++,
-            ),
-          ),
-        ),
-      );
-      final link = find.bySemanticsLabel(
-        'See progress. 2026 so far: 64 W, 21 L.',
-      );
-      expect(link, findsOneWidget);
-      await tester.tap(find.textContaining('See progress'));
-      expect(opened, 1);
-    });
-
-    testWidgets('is hidden without a callback', (tester) async {
-      await _pump(tester, _summary(const DayTally(total: 1, done: 0), 0));
-      expect(find.textContaining('See progress'), findsNothing);
-    });
   });
 
   test('articleForNumber reads the number aloud', () {

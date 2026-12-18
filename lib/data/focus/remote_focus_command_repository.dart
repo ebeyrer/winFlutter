@@ -10,6 +10,7 @@ class RemoteFocusCommand {
     required this.status,
     required this.createdAt,
     this.crew,
+    this.errorMessage,
   });
 
   final String id;
@@ -17,7 +18,9 @@ class RemoteFocusCommand {
   final String command; // "start" | "stop"
   final String? policyId;
   final int? durationMinutes;
-  final String status; // "pending" | "processing" | "completed" | "failed" | "expired"
+  final String? errorMessage;
+  final String
+      status; // "pending" | "processing" | "completed" | "failed" | "expired"
   final DateTime createdAt;
 
   /// The crew of a start command from the Mac (see `crewChoiceFromWire`).
@@ -27,6 +30,7 @@ class RemoteFocusCommand {
   static RemoteFocusCommand fromRow(Map<String, Object?> row) {
     final createdAtRaw = row['created_at'] as String?;
     return RemoteFocusCommand(
+      errorMessage: row['error_message'] as String?,
       id: (row['id'] as String?) ?? '',
       userId: (row['user_id'] as String?) ?? '',
       command: (row['command'] as String?) ?? '',
@@ -47,6 +51,15 @@ class RemoteFocusCommandRepository {
   final SupabaseClient _client;
 
   static const _table = 'remote_focus_commands';
+
+  Future<int> iosDeviceCount() async {
+    final rows = await _client
+        .from('user_devices')
+        .select('id')
+        .eq('platform', 'ios')
+        .eq('push_provider', 'apns');
+    return rows.length;
+  }
 
   /// Sends a command from this Mac to the iPhone and returns its row id.
   ///

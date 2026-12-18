@@ -161,7 +161,7 @@ void main() {
       expect(rows.map((e) => e.taskId), ['b']);
     });
 
-    test('a_server_error_gives_no_rows', () async {
+    test('a_server_error_is_distinct_from_no_rows', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final repo = FakeSocialRepository()..offline = true;
@@ -174,9 +174,9 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      expect(
-        await container.read(dayLedgerProvider('2026-12-07').future),
-        isEmpty,
+      await expectLater(
+        container.read(dayLedgerProvider('2026-12-07').future),
+        throwsA(anything),
       );
     });
 

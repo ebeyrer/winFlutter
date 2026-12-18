@@ -23,7 +23,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(53);
+select plan(65);
 
 -- Crew consent (20261215000003_crew_consent.sql) has its own tests in
 -- crew_consent_test.sql. This file tests the older rules, so each invited
@@ -345,6 +345,17 @@ select is(
   1::bigint,
   'A reads the reaction of B on the lost_day alert'
 );
+select public.set_share_day_results(false);
+select pg_temp.login_as('b0000000-0000-0000-0000-000000000000');
+select is((select count(*) from public.quit_alerts where id = (select id from lost_alert)),
+  0::bigint, 'turning off sharing hides existing losses');
+select throws_ok($$select public.react_to_alert((select id from lost_alert), 'clown')$$,
+  '42501', 'not_allowed', 'cannot react after sharing ends');
+reset role;
+insert into public.content_blocklist(term, match_mode) values ('fixtureword', 'word');
+select throws_ok($$insert into public.crew_sessions(session_id, owner_id, planned_end_at, task_title)
+  values ('filtered', 'a0000000-0000-0000-0000-000000000000', now(), 'fixtureword')$$,
+  '22023', 'objectionable_content', 'shared task titles use the content filter');
 
 -- ---------------------------------------------------------------------------
 -- Clown photos
@@ -465,6 +476,34 @@ select is(
   4::bigint,
   'A reads all own clown photos'
 );
+select throws_ok($$select photo_reported_at from public.quit_alerts$$,
+  '42501', null::text, 'owner cannot read report flags');
+select ok(public.my_crew_session('ph1') is not null, 'owner can read own session');
+reset role;
+select pg_temp.login_as('b0000000-0000-0000-0000-000000000000');
+select public.report_content('a0000000-0000-0000-0000-000000000000', 'review this photo',
+  (select id from public.quit_alerts where session_id = 'ph1'));
+reset role;
+insert into storage.objects (bucket_id, name)
+values ('clown-photos', 'review/a0000000-0000-0000-0000-000000000000/ph9.png');
+update public.quit_alerts set photo_expires_at = now() - interval '1 minute' where session_id = 'ph2';
+select pg_temp.login_as('b0000000-0000-0000-0000-000000000000');
+select set_config('storage.allow_delete_query', 'true', true);
+with changed as (delete from storage.objects where name like '%/ph3.png' returning name)
+select is(count(*), 0::bigint, 'member cannot delete another user photo') from changed;
+select is((select count(*) from storage.objects where name like 'review/%'), 0::bigint,
+  'review files stay private');
+select throws_ok($$select stake_cents from public.crew_sessions$$,
+  '42501', null::text, 'member cannot select stakes');
+select ok(public.my_crew_session('ph1') is null, 'member cannot use owner lookup');
+select is((select count(*) from storage.objects where name like '%/ph2.png'), 0::bigint,
+  'expired photos are unreadable before cleanup');
+select pg_temp.login_as('a0000000-0000-0000-0000-000000000000');
+select set_config('storage.allow_delete_query', 'true', true);
+with changed as (delete from storage.objects where name like '%/ph1.png' returning name)
+select is(count(*), 0::bigint, 'reported photo cannot be deleted') from changed;
+with changed as (update storage.objects set name = name where name like '%/ph1.png' returning name)
+select is(count(*), 0::bigint, 'reported photo cannot be overwritten') from changed;
 
 -- ---------------------------------------------------------------------------
 -- delete_my_account
@@ -486,9 +525,10 @@ select is(
 );
 select is(
   (select count(*) from storage.objects
-   where bucket_id = 'clown-photos' and name like 'a0000000-0000-0000-0000-000000000000/%'),
+   where bucket_id = 'clown-photos' and name like 'a0000000-0000-0000-0000-000000000000/%'
+     and name not in (select path from public.clown_photo_removals)),
   0::bigint,
-  'delete_my_account removes the clown photos of A'
+  'delete_my_account queues all remaining clown photos of A'
 );
 
 select * from finish();

@@ -1,3 +1,4 @@
+import '../../utils/ymd_utils.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/legacy.dart';
@@ -268,7 +269,7 @@ class TodayTrackersController extends StateNotifier<TodayTrackersData> {
     // ISO-ish week: Monday = start
     final start = day.subtract(Duration(days: day.weekday - 1));
     final end = start.add(const Duration(days: 6));
-    return _DateRange(startYmd: _formatYmd(start), endYmd: _formatYmd(end));
+    return _DateRange(startYmd: formatYmd(start), endYmd: formatYmd(end));
   }
 
   static _DateRange _yearRange(String ymd) {
@@ -276,14 +277,7 @@ class TodayTrackersController extends StateNotifier<TodayTrackersData> {
     if (dt == null) return _DateRange(startYmd: ymd, endYmd: ymd);
     final start = DateTime(dt.year, 1, 1);
     final end = DateTime(dt.year, 12, 31);
-    return _DateRange(startYmd: _formatYmd(start), endYmd: _formatYmd(end));
-  }
-
-  static String _formatYmd(DateTime dt) {
-    final y = dt.year.toString().padLeft(4, '0');
-    final m = dt.month.toString().padLeft(2, '0');
-    final d = dt.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
+    return _DateRange(startYmd: formatYmd(start), endYmd: formatYmd(end));
   }
 }
 

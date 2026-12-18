@@ -12,19 +12,14 @@ import 'day_score.dart';
 /// The number of days of server results that the app loads.
 const int dayResultsWindow = 400;
 
-/// My settled day results, newest first. Empty if the server is not
-/// available or the load fails: the score card then uses only local data.
+/// My settled day results, newest first. Empty if the server is unconfigured.
 final myDayResultsProvider =
     FutureProvider.autoDispose<List<DayResult>>((ref) async {
   final uid = ref.watch(socialUserIdProvider);
   final repo = ref.watch(socialRepositoryProvider);
   if (uid == null || repo == null) return const [];
   final since = shiftCalendarDays(DateTime.now(), -dayResultsWindow);
-  try {
-    return await repo.dayResults([uid], since: since);
-  } catch (_) {
-    return const [];
-  }
+  return repo.dayResults([uid], since: since);
 });
 
 class ScoreSummary {

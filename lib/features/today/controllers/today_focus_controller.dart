@@ -18,7 +18,7 @@ final todayFocusControllerProvider =
 
   // Match TodayController behavior: only treat as "Supabase mode" when we have a
   // tasks repo AND a signed-in session.
-  final auth = ref.watch(authStateProvider).value;
+  final auth = ref.watch(authIdentityProvider);
   final isSupabaseMode = tasksRepo != null && (auth?.isSignedIn ?? false);
 
   final controller = TodayFocusController(

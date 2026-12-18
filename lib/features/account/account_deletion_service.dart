@@ -75,7 +75,7 @@ class AccountDeletionService {
     }
 
     // The revoke must come before the RPC. The RPC deletes the user, and
-    // the stored Apple token goes with the user.
+    // any token left in storage is queued for a server retry.
     final revokeApple = _revokeApple;
     if (revokeApple != null) {
       try {

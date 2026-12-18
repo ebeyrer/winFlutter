@@ -15,6 +15,8 @@ import '../../../data/tasks/tasks_repository.dart';
 import '../../score/day_ledger.dart';
 import '../linear_task_helper.dart';
 import '../today_models.dart';
+import '../../../utils/ymd_utils.dart';
+import '../today_date_label.dart';
 
 /// A task delete that the user can still undo.
 ///
@@ -67,11 +69,12 @@ final todayTasksControllerProvider =
 
   // Important: this must react to auth changes; otherwise Today can get stuck in
   // "local-only" mode if it initializes before Supabase session restoration.
-  final auth = ref.watch(authStateProvider).value;
+  final auth = ref.watch(authIdentityProvider);
   final isSignedIn = tasksRepo != null && (auth?.isSignedIn ?? false);
 
   return TodayTasksController(
     prefs: prefs,
+    userId: auth?.userId,
     ymd: ymd,
     tasksRepository: isSignedIn ? tasksRepo : null,
     taskDetailsRepository: taskDetailsRepo,
@@ -93,11 +96,13 @@ class TodayTasksState {
     required this.tasks,
     required this.updatingTaskIds,
     required this.isLoading,
+    this.loadError = false,
   });
 
   final List<TodayTask> tasks;
   final Set<String> updatingTaskIds;
   final bool isLoading;
+  final bool loadError;
 
   bool isTaskUpdating(String taskId) => updatingTaskIds.contains(taskId);
 
@@ -105,11 +110,13 @@ class TodayTasksState {
     List<TodayTask>? tasks,
     Set<String>? updatingTaskIds,
     bool? isLoading,
+    bool? loadError,
   }) {
     return TodayTasksState(
       tasks: tasks ?? this.tasks,
       updatingTaskIds: updatingTaskIds ?? this.updatingTaskIds,
       isLoading: isLoading ?? this.isLoading,
+      loadError: loadError ?? this.loadError,
     );
   }
 
@@ -123,6 +130,7 @@ class TodayTasksState {
 class TodayTasksController extends StateNotifier<TodayTasksState> {
   TodayTasksController({
     required SharedPreferences prefs,
+    String? userId,
     required String ymd,
     required TasksRepository? tasksRepository,
     required TaskDetailsRepository? taskDetailsRepository,
@@ -133,6 +141,7 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
         onMovedOffDay,
   })  : _onMovedOffDay = onMovedOffDay,
         _prefs = prefs,
+        _cacheKey = userId == null ? null : 'tasks.cache.$userId.$ymd',
         _ymd = ymd,
         _tasksRepository = tasksRepository,
         _taskDetailsRepository = taskDetailsRepository,
@@ -148,6 +157,7 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
   }
 
   final SharedPreferences _prefs;
+  final String? _cacheKey;
   final String _ymd;
   final TasksRepository? _tasksRepository;
   final TaskDetailsRepository? _taskDetailsRepository;
@@ -178,22 +188,15 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
 
   bool get _isSupabaseMode => _tasksRepository != null;
 
-  static String _formatYmd(DateTime dt) {
-    final y = dt.year.toString().padLeft(4, '0');
-    final m = dt.month.toString().padLeft(2, '0');
-    final d = dt.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
-
   String? _yesterdayYmd() {
     final parsed = DateTime.tryParse(_ymd);
     if (parsed == null) return null;
     final day = DateTime(parsed.year, parsed.month, parsed.day);
-    return _formatYmd(day.subtract(const Duration(days: 1)));
+    return formatYmd(shiftCalendarDays(day, -1));
   }
 
-  List<TodayTask> _loadLocalTasks() {
-    final raw = _prefs.getString(_keyForLocalDay(_ymd));
+  List<TodayTask> _loadLocalTasks([String? key]) {
+    final raw = _prefs.getString(key ?? _keyForLocalDay(_ymd));
     if (raw == null || raw.trim().isEmpty) return const [];
     try {
       return TodayDayData.fromJsonString(raw, fallbackYmd: _ymd).tasks;
@@ -250,12 +253,32 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
     if (repo == null) return;
     try {
       final tasks = await repo.listForDate(ymd: _ymd);
+      if (!mounted) return;
       state = state.copyWith(
         tasks: [for (final t in tasks) _normalizeTask(t)],
         isLoading: false,
+        loadError: false,
       );
     } catch (_) {
-      state = state.copyWith(isLoading: false);
+      if (!mounted) return;
+      state = state.copyWith(
+        isLoading: false,
+        loadError: true,
+        tasks: state.isLoading && _cacheKey != null
+            ? _loadLocalTasks(_cacheKey)
+            : state.tasks,
+      );
+      return;
+    }
+    if (_cacheKey != null) {
+      try {
+        await _prefs.setString(
+          _cacheKey,
+          TodayDayData.empty(_ymd).copyWith(tasks: state.tasks).toJsonString(),
+        );
+      } catch (_) {
+        // Cache failure does not invalidate a successful server read.
+      }
     }
   }
 
@@ -329,6 +352,18 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
     return true;
   }
 
+  void _rollbackTask(String taskId, TodayTasksState before) {
+    if (!mounted) return;
+    final original = before.tasks.where((t) => t.id == taskId).firstOrNull;
+    state = state.copyWith(
+      tasks: [
+        for (final task in state.tasks)
+          if (task.id == taskId && original != null) original else task,
+      ],
+      updatingTaskIds: {...state.updatingTaskIds}..remove(taskId),
+    );
+  }
+
   Future<bool> toggleTaskCompleted(String taskId) async {
     if (state.isTaskUpdating(taskId)) return false;
 
@@ -380,7 +415,7 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
       unawaited(_syncLinearTask(taskId: taskId, completed: nextCompleted));
       return true;
     } catch (_) {
-      state = previousState;
+      _rollbackTask(taskId, previousState);
       return false;
     }
   }
@@ -430,7 +465,7 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
       unawaited(_syncLinearTask(taskId: taskId, completed: completed));
       return true;
     } catch (_) {
-      state = previousState;
+      _rollbackTask(taskId, previousState);
       return false;
     }
   }
@@ -480,7 +515,7 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
       unawaited(_syncLinearTask(taskId: taskId, inProgress: inProgress));
       return true;
     } catch (_) {
-      state = previousState;
+      _rollbackTask(taskId, previousState);
       return false;
     }
   }
@@ -779,7 +814,7 @@ class TodayTasksController extends StateNotifier<TodayTasksState> {
     final parsed = DateTime.tryParse(_ymd);
     if (parsed == null || maxDaysBack < 1) return null;
     String ymdBack(int n) =>
-        _formatYmd(DateTime(parsed.year, parsed.month, parsed.day - n));
+        formatYmd(DateTime(parsed.year, parsed.month, parsed.day - n));
 
     ComebackDay? pick(int daysAgo, List<TodayTask> tasks) {
       final open = [for (final t in tasks) if (!t.completed) t];

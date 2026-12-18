@@ -28,11 +28,14 @@ enum QuickCaptureType {
 /// Shows the quick capture overlay as a floating dialog.
 ///
 /// Returns the captured result, or null if dismissed.
-Future<QuickCaptureResult?> showQuickCapture(BuildContext context) {
+Future<QuickCaptureResult?> showQuickCapture(
+  BuildContext context, {
+  bool mustWin = false,
+}) {
   return showDialog<QuickCaptureResult>(
     context: context,
     barrierColor: Colors.black54,
-    builder: (context) => const QuickCaptureDialog(),
+    builder: (context) => QuickCaptureDialog(mustWin: mustWin),
   );
 }
 
@@ -46,7 +49,8 @@ Future<QuickCaptureResult?> showQuickCapture(BuildContext context) {
 /// - "note: Great idea..." → Reflection append
 /// - "/focus 25" → Start 25-min focus session
 class QuickCaptureDialog extends StatefulWidget {
-  const QuickCaptureDialog({super.key});
+  const QuickCaptureDialog({super.key, this.mustWin = false});
+  final bool mustWin;
 
   @override
   State<QuickCaptureDialog> createState() => _QuickCaptureDialogState();
@@ -64,6 +68,12 @@ class _QuickCaptureDialogState extends State<QuickCaptureDialog> {
   void initState() {
     super.initState();
     _controller.addListener(_parseInput);
+    if (widget.mustWin) {
+      _controller.value = const TextEditingValue(
+        text: '!',
+        selection: TextSelection.collapsed(offset: 1),
+      );
+    }
 
     // Auto-focus the input field.
     WidgetsBinding.instance.addPostFrameCallback((_) {

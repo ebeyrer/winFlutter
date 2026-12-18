@@ -51,7 +51,7 @@ class _ZombieTaskReviewScreenState
               message: friendlyError(e),
               onRetry: () => ref.invalidate(zombieTasksProvider),
               actionLabel: 'Back to tasks',
-              onAction: () => context.go('/tasks'),
+              onAction: () => context.go('/all-tasks'),
             ),
           ),
           data: (zombies) {
@@ -953,7 +953,7 @@ class _CompletionState extends StatelessWidget {
             ],
             Gap.h24,
             FilledButton.icon(
-              onPressed: () => context.go('/tasks'),
+              onPressed: () => context.go('/all-tasks'),
               icon: const Icon(Icons.check),
               label: const Text('Done'),
             ),
