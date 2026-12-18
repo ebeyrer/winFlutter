@@ -31,6 +31,7 @@ import '../features/onboarding/onboarding_store.dart';
 import '../features/onboarding/welcome_screen.dart';
 import '../features/tasks/all_tasks_screen.dart';
 import '../features/today/today_screen.dart';
+import '../features/review/close_day_screen.dart';
 import '../features/today/zombie_task_review_screen.dart';
 import '../features/tasks/task_details_screen.dart';
 import '../ui/desktop_nav_shell.dart';
@@ -295,6 +296,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                         initialYmd: state.uri.queryParameters['ymd'],
                       ),
                       routes: [
+                        GoRoute(
+                          path: 'close',
+                          builder: (context, state) => const CloseDayScreen(),
+                        ),
                         // New tracker from the Today card. After the save, the
                         // editor returns to Today, not to Settings.
                         GoRoute(

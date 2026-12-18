@@ -43,7 +43,7 @@ import '../focus/ui/choose_blocked_apps_dialog.dart';
 import '../focus/ui/focus_block_copy.dart';
 import '../../app/theme.dart'
     show AppTokens, kMotionCurve, kMotionShort, sharedPreferencesProvider;
-import '../score/day_score.dart' show DayState;
+import '../score/day_score.dart' show DayState, DayTally;
 import '../onboarding/year_grid.dart' show YearGrid;
 import '../score/day_won_celebration.dart';
 import '../score/score_card.dart';
@@ -609,6 +609,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     );
 
     final today = ref.watch(todayControllerProvider(ymd));
+    final showReview = isToday &&
+        (DayTally.of(today.tasks).allDone ||
+            (ref.watch(nowTickerProvider.select((tick) => tick.value?.hour)) ??
+                    TodayScreen.clock().hour) >=
+                18);
     final controller = ref.read(todayControllerProvider(ymd).notifier);
     final activeSessionAsync = ref.watch(activeFocusSessionProvider);
     final activeSession = activeSessionAsync.value;
@@ -853,6 +858,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   buildComebackCard(returning: true),
                   Gap.h8,
                   ScoreCard(todayYmd: todayYmd),
+                  if (!editing && showReview)
+                    Center(
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.bedtime_outlined),
+                        label: const Text('Close the day'),
+                        onPressed: () => context.push('/today/close'),
+                      ),
+                    ),
                 ],
               ],
             ),

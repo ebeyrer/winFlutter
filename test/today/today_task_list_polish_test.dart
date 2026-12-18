@@ -250,6 +250,7 @@ void main() {
       200,
       scrollable: _scrollable(),
     );
+    await tester.pumpAndSettle();
     await tester.drag(find.text('Tidy the desk'), const Offset(-400, 0));
     await tester.pumpAndSettle();
     expect(_tasks(container).any((t) => t.id == 'n1' && !t.isDeleted), isFalse);
