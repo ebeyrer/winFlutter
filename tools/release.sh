@@ -96,6 +96,10 @@ fi
 # A missing PRIVACY_POLICY_URL or INVITE_BASE_URL makes the release build
 # show "can't start" (lib/app/env.dart, missingReleaseConfig). The Supabase
 # keys are needed to sign in at all.
+if [[ -z "$(env_value SENTRY_DSN)" ]]; then
+  warn "SENTRY_DSN is missing. Crash reporting defaults to off."
+fi
+
 for key in SUPABASE_URL SUPABASE_ANON_KEY PRIVACY_POLICY_URL INVITE_BASE_URL; do
   if [ -n "$(env_value "$key")" ]; then
     ok "$key is set"

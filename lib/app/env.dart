@@ -9,6 +9,7 @@ class Env {
     required this.supabaseUrl,
     required this.supabaseAnonKey,
     required this.demoMode,
+    this.sentryDsn = '',
     this.inviteBaseUrl = '',
     this.privacyPolicyUrl = '',
     this.termsUrl = defaultTermsUrl,
@@ -30,6 +31,7 @@ class Env {
   final String supabaseUrl;
   final String supabaseAnonKey;
   final bool demoMode;
+  final String sentryDsn;
 
   /// The start of an invite link (INVITE_BASE_URL). The username follows it.
   /// Required in release builds, because a wrong base breaks every invite.
@@ -80,6 +82,7 @@ class Env {
 
   static Env fromSources({bool release = kReleaseMode}) {
     // Prefer compile-time defines, then dotenv.
+    const dsn = String.fromEnvironment('SENTRY_DSN');
     const urlDefine = String.fromEnvironment('SUPABASE_URL');
     const keyDefine = String.fromEnvironment('SUPABASE_ANON_KEY');
     const demoDefine = String.fromEnvironment('DEMO_MODE');
@@ -121,6 +124,7 @@ class Env {
     final termsUrl = termsRaw.isEmpty ? defaultTermsUrl : termsRaw;
 
     return Env(
+      sentryDsn: (dsn.isEmpty ? dotenvGet('SENTRY_DSN') : dsn).trim(),
       supabaseUrl: supabaseUrl,
       supabaseAnonKey: supabaseAnonKey,
       demoMode: demoMode,
