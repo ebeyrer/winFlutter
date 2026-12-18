@@ -1,19 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 
-import '../../app/links.dart';
 import '../../ui/spacing.dart';
 import '../onboarding/year_grid.dart' show YearGrid;
-
-/// Returns the text that the user shares after a W.
-String dayWonShareText({required DateTime date, required int streak}) {
-  final day = YearGrid.dayOfYear(date);
-  final total = YearGrid.daysInYear(date.year);
-  final streakText = streak > 1 ? ' $streak-day streak.' : '';
-  return 'I won day $day of $total.$streakText #WinTheYear '
-      'Join me: $testFlightLink';
-}
+import '../share/share_result.dart';
 
 /// Shows the celebration after the last Must-Win of today is done.
 ///
@@ -68,7 +58,7 @@ class _DayWonDialog extends StatelessWidget {
         child: Material(
           color: cs.surface,
           borderRadius: BorderRadius.circular(12),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpace.s24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -121,18 +111,8 @@ class _DayWonDialog extends StatelessWidget {
                 SizedBox(
                   width: double.infinity,
                   child: TextButton(
-                    onPressed: () {
-                      final box = context.findRenderObject() as RenderBox?;
-                      SharePlus.instance.share(
-                        ShareParams(
-                          text: dayWonShareText(date: date, streak: streak),
-                          sharePositionOrigin: box == null
-                              ? null
-                              : box.localToGlobal(Offset.zero) & box.size,
-                        ),
-                      );
-                    },
-                    child: const Text('Share'),
+                    onPressed: () => showShareResult(context, date),
+                    child: const Text('Share your W'),
                   ),
                 ),
               ],
