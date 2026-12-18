@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme.dart';
 import '../../domain/tasks/task.dart';
 import '../../ui/design_system.dart';
+import '../../ui/dusk_drift_background.dart';
 import '../../ui/spacing.dart';
 import '../../utils/ymd_utils.dart';
 import '../score/day_score.dart';
@@ -119,27 +120,33 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
     if (!edited && note.text != day.reflection) note.text = day.reflection;
     return PopScope(
       canPop: !saving,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Close the day')),
-        body: loading
-            ? const Center(child: CircularProgressIndicator())
-            : SafeArea(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: DesignSpacing.maxContentWidth,
-                    ),
-                    child: AbsorbPointer(
-                      absorbing: saving,
-                      child: content(
-                        draft ??= ReviewPlan(day.tasks, next.tasks),
-                        DayTally.of(day.tasks),
+      child: DuskDriftBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            title: const Text('Close the day'),
+          ),
+          body: loading
+              ? const Center(child: CircularProgressIndicator())
+              : SafeArea(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: DesignSpacing.maxContentWidth,
+                      ),
+                      child: AbsorbPointer(
+                        absorbing: saving,
+                        child: content(
+                          draft ??= ReviewPlan(day.tasks, next.tasks),
+                          DayTally.of(day.tasks),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }
