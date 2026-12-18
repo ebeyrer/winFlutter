@@ -1,12 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/errors.dart';
-import '../../platform/notifications/notification_service.dart';
 import '../../ui/spacing.dart';
 import '../../utils/ymd_utils.dart';
 import '../today/controllers/today_tasks_controller.dart';
@@ -24,20 +22,18 @@ export 'onboarding_ready_step.dart'
         friendsStepUsernameCopy,
         kFriendsStepRelayUsernameText,
         kFriendsStepUsernameText;
-import '../../ui/platform_copy.dart';
 
 /// The first-run flow after a new account signs in.
 ///
-/// The flow has five steps:
+/// The flow has four steps:
 /// 1. How a day is won (a picture of a won day).
 /// 2. The Must-Wins for today (real tasks).
 /// 3. The first daily habit (a real habit).
-/// 4. The daily planning reminder (the only notification prompt).
-/// 5. You're set: what was set up, and the crew.
+/// 4. You're set: what was set up, and the crew.
 class OnboardingFlow extends ConsumerStatefulWidget {
   const OnboardingFlow({super.key});
 
-  static const stepCount = 5;
+  static const stepCount = 4;
 
   @override
   ConsumerState<OnboardingFlow> createState() => _OnboardingFlowState();
@@ -197,7 +193,6 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
                         _HowItWorksStep(onNext: _next),
                         _MustWinsStep(onNext: _next),
                         OnboardingHabitStep(onNext: _next),
-                        _ReminderStep(onNext: _next),
                         OnboardingReadyStep(
                           onUsername: () => _finish(then: '/social/username'),
                           onDone: () => _finish(then: '/today'),
@@ -453,98 +448,6 @@ class _MustWinsStepState extends ConsumerState<_MustWinsStep> {
         onPressed: _busy ? null : widget.onNext,
         child: const Text('I will do this later'),
       ),
-    );
-  }
-}
-
-class _ReminderStep extends ConsumerStatefulWidget {
-  const _ReminderStep({required this.onNext});
-
-  final VoidCallback onNext;
-
-  @override
-  ConsumerState<_ReminderStep> createState() => _ReminderStepState();
-}
-
-class _ReminderStepState extends ConsumerState<_ReminderStep> {
-  late ReminderTime _time = ref.read(onboardingStoreProvider).reminderTime;
-  var _busy = false;
-  var _denied = false;
-
-  Future<void> _enable() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    final notifications = ref.read(notificationServiceProvider);
-    final store = ref.read(onboardingStoreProvider);
-    var granted = false;
-    try {
-      granted = await notifications.requestPermission();
-      if (granted) {
-        await notifications.scheduleDailyReminder(
-          hour: _time.hour,
-          minute: _time.minute,
-        );
-      }
-    } catch (_) {
-      granted = false;
-    }
-    await store.setReminder(enabled: granted, time: _time);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _denied = !granted;
-    });
-    if (granted) widget.onNext();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final label = MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay(hour: _time.hour, minute: _time.minute),
-    );
-    return OnboardingStepLayout(
-      title: 'When do you plan your day?',
-      subtitle: 'We send one reminder at this time each day. '
-          'Nothing else unless you turn it on.',
-      body: Column(
-        children: [
-          SizedBox(
-            height: 180,
-            child: CupertinoDatePicker(
-              mode: CupertinoDatePickerMode.time,
-              minuteInterval: 5,
-              initialDateTime: DateTime(2000, 1, 1, _time.hour, _time.minute),
-              onDateTimeChanged: (d) => setState(
-                () => _time = ReminderTime(hour: d.hour, minute: d.minute),
-              ),
-            ),
-          ),
-          if (_denied) ...[
-            Gap.h12,
-            Text(
-              'Notifications are off for Win the Year. You can turn them on '
-              '$notificationSettingsPlace at any time.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-      primary: FilledButton(
-        style: OnboardingStepLayout.primaryStyle(),
-        onPressed: _busy ? null : (_denied ? widget.onNext : _enable),
-        child: Text(_denied ? 'Continue' : 'Remind me at $label'),
-      ),
-      secondary: _denied
-          ? null
-          : TextButton(
-              style: OnboardingStepLayout.secondaryStyle(),
-              onPressed: _busy ? null : widget.onNext,
-              child: const Text('No reminder'),
-            ),
     );
   }
 }

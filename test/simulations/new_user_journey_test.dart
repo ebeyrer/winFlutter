@@ -38,7 +38,6 @@ Future<void> _finishOnboarding(WidgetTester tester, List<String> taps) async {
   await tester.pump();
   await tapAndSettle(tester, find.text('Add to today'), taps: taps);
   await tapAndSettle(tester, find.text('Not now'), taps: taps);
-  await tapAndSettle(tester, find.text('No reminder'), taps: taps);
 }
 
 void main() {

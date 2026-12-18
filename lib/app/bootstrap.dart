@@ -17,7 +17,7 @@ import '../features/focus/crew_call_pause.dart';
 import '../data/tasks/tasks_providers.dart';
 import '../data/tasks/tasks_schema.dart';
 import '../data/tasks/tasks_schema_detector.dart';
-import '../features/onboarding/onboarding_store.dart';
+import '../features/reminders/reminders.dart';
 import '../features/score/timezone_sync.dart';
 import '../data/social/social_providers.dart';
 import '../features/account/sign_out_service.dart';
@@ -98,18 +98,7 @@ Future<void> bootstrap(ProviderContainer container) async {
     );
   });
 
-  // Keep the daily reminder scheduled. This never prompts: the onboarding
-  // asks for permission when the user picks a reminder time.
-  final onboarding = container.read(onboardingStoreProvider);
-  if (onboarding.reminderEnabled) {
-    final time = onboarding.reminderTime;
-    unawaited(_guard('daily reminder', () {
-      return notificationService.scheduleDailyReminder(
-        hour: time.hour,
-        minute: time.minute,
-      );
-    }));
-  }
+  startReminders(container);
 
   // Initialize deep link handler for wintheyear:// URL scheme (iOS shield).
   await _guard('deep links', () async {

@@ -12,7 +12,6 @@ import '../today/controllers/today_habits_controller.dart';
 import '../today/controllers/today_tasks_controller.dart';
 import '../today/today_models.dart';
 import 'onboarding_step_layout.dart';
-import 'onboarding_store.dart';
 
 /// The username copy for a user with an email address that friends know.
 const String kFriendsStepUsernameText =
@@ -61,11 +60,6 @@ class OnboardingReadyStep extends ConsumerWidget {
         .where((t) => t.type == TodayTaskType.mustWin)
         .length;
     final habits = ref.watch(todayHabitsControllerProvider(ymd)).habits;
-    final store = ref.read(onboardingStoreProvider);
-    final reminder = store.reminderTime;
-    final reminderLabel = MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay(hour: reminder.hour, minute: reminder.minute),
-    );
     final hasCrew = ref.watch(socialRepositoryProvider) != null;
     final usernameCopy = friendsStepUsernameCopy(
       ref.watch(authStateProvider).value?.email,
@@ -91,13 +85,6 @@ class OnboardingReadyStep extends ConsumerWidget {
                 ? 'No habit yet. Add one on Today.'
                 : 'Habit: ${habits.first.name}',
             done: habits.isNotEmpty,
-          ),
-          _SummaryRow(
-            icon: Icons.notifications_none_rounded,
-            text: store.reminderEnabled
-                ? 'Planning reminder at $reminderLabel'
-                : 'No planning reminder',
-            done: store.reminderEnabled,
           ),
           if (hasCrew) ...[
             Gap.h24,

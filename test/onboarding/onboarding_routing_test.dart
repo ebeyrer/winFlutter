@@ -134,8 +134,8 @@ void main() {
       ),
       notifications: _FakeNotifications(grant: false),
     );
-    expect(find.text('When do you plan your day?'), findsOneWidget);
-    expect(find.text('4/5'), findsOneWidget);
+    expect(find.text('You’re set for today'), findsOneWidget);
+    expect(find.text('4/4'), findsOneWidget);
   });
 
   testWidgets('Skip for now goes to Today and does not come back',
@@ -172,7 +172,7 @@ void main() {
 
     // Step 1.
     expect(find.text('How a day is won'), findsOneWidget);
-    expect(find.text('1/5'), findsOneWidget);
+    expect(find.text('1/4'), findsOneWidget);
     await tester.tap(find.text('Set up today'));
     await tester.pumpAndSettle();
 
@@ -204,22 +204,14 @@ void main() {
     await tester.tap(addHabit);
     await tester.pumpAndSettle();
 
-    // Step 4: a denied prompt explains how to turn it on and moves on.
-    expect(find.text('When do you plan your day?'), findsOneWidget);
-    await tester.tap(find.textContaining('Remind me at'));
-    await tester.pumpAndSettle();
-    expect(notifications.requests, 1);
+    expect(notifications.requests, 0);
     expect(notifications.scheduled, 0);
-    expect(find.textContaining('Notifications are off'), findsOneWidget);
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-
+    // Step 4 summarizes the plan.
     // Step 5: the summary of what is set up. Skip is gone; the step has
     // its own button.
     expect(find.text('You’re set for today'), findsOneWidget);
     expect(find.text('1 Must-Win on today'), findsOneWidget);
     expect(find.text('Habit: Drink water'), findsOneWidget);
-    expect(find.text('No planning reminder'), findsOneWidget);
     expect(find.byKey(const Key('onboarding_skip')), findsNothing);
     await tester.tap(find.text('Start today'));
     await tester.pumpAndSettle();
