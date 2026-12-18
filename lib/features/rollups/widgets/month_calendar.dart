@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../ui/spacing.dart';
@@ -11,16 +12,24 @@ import '../daily_scores.dart';
 ///
 /// Each day shows a W or an L as a letter on its color, so the result does
 /// not rely on color alone. Today has an outline.
-class MonthCalendar extends StatefulWidget {
+class MonthCalendar extends ConsumerStatefulWidget {
   const MonthCalendar({super.key, required this.stats});
 
   final ProgressStats stats;
 
   @override
-  State<MonthCalendar> createState() => _MonthCalendarState();
+  ConsumerState<MonthCalendar> createState() => _MonthCalendarState();
 }
 
-class _MonthCalendarState extends State<MonthCalendar> {
+class _MonthCalendarState extends ConsumerState<MonthCalendar> {
+  bool _scoresRequested = false;
+
+  @override
+  void didUpdateWidget(MonthCalendar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.stats != widget.stats) _scoresRequested = false;
+  }
+
   late DateTime _month =
       DateTime(widget.stats.today.year, widget.stats.today.month);
 
@@ -37,7 +46,10 @@ class _MonthCalendarState extends State<MonthCalendar> {
   }
 
   void _shift(int months) {
-    setState(() => _month = DateTime(_month.year, _month.month + months));
+    setState(() {
+      _scoresRequested = false;
+      _month = DateTime(_month.year, _month.month + months);
+    });
   }
 
   @override
@@ -59,6 +71,15 @@ class _MonthCalendarState extends State<MonthCalendar> {
 
     final first = DateTime(_month.year, _month.month, 1);
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    final last = DateTime(_month.year, _month.month, daysInMonth);
+    final range = (first, last.isAfter(stats.today) ? stats.today : last);
+    // Keep a single lazy month query alive across modal dismissals.
+    if (_scoresRequested) ref.listen(dailyScoresProvider(range), (_, __) {});
+    void openDay(DateTime date) {
+      if (!_scoresRequested) setState(() => _scoresRequested = true);
+      showScore(context, date, stats.stateOf(date), range: range);
+    }
+
     final lead = first.weekday - DateTime.monday;
     final cells = lead + daysInMonth;
     final rows = (cells / 7).ceil();
@@ -144,6 +165,7 @@ class _MonthCalendarState extends State<MonthCalendar> {
                         return _DayCell(
                           date: DateTime(_month.year, _month.month, day),
                           stats: stats,
+                          onOpen: openDay,
                         );
                       }(),
                     ),
@@ -157,7 +179,13 @@ class _MonthCalendarState extends State<MonthCalendar> {
 }
 
 class _DayCell extends StatelessWidget {
-  const _DayCell({required this.date, required this.stats});
+  const _DayCell({
+    required this.date,
+    required this.stats,
+    required this.onOpen,
+  });
+
+  final ValueChanged<DateTime> onOpen;
 
   final DateTime date;
   final ProgressStats stats;
@@ -198,13 +226,10 @@ class _DayCell extends StatelessWidget {
       container: true,
       label: label,
       button: !isFuture,
-      onTap:
-          isFuture ? null : () => showScore(context, date, stats.stateOf(date)),
+      onTap: isFuture ? null : () => onOpen(date),
       excludeSemantics: true,
       child: GestureDetector(
-        onTap: isFuture
-            ? null
-            : () => showScore(context, date, stats.stateOf(date)),
+        onTap: isFuture ? null : () => onOpen(date),
         child: AspectRatio(
           aspectRatio: 1,
           child: DecoratedBox(

@@ -182,7 +182,7 @@ class SettingsScreen extends ConsumerWidget {
               title: const Text('Progress'),
               subtitle: const Text('Streaks and your W–L record'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.go('/settings/rollups'),
+              onTap: () => context.go('/progress'),
             ),
             const Divider(),
             ListTile(

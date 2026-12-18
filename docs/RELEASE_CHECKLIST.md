@@ -66,7 +66,7 @@ Status is as of 2026-12-17 (env labelled "TestFlight build 1.0.0+7", main at `cf
 
 | Item | Prevents | How to check | Who | Status |
 |------|----------|--------------|-----|--------|
-| `flutter analyze` and `flutter test` pass | Shipping a regression that CI would catch. Same commands as CI (`--no-fatal-infos`). | Script | Script | Pass (787 tests) |
+| `flutter analyze` and `flutter test` pass | Shipping a regression that CI would catch. Same commands as CI (`--no-fatal-infos`). | Script | Script | Pass (860 passed, 5 skipped, 0 failed on 2026-12-18) |
 | Privacy URL in the binary, no `example.invalid` anywhere in the app | A build made from the wrong env: placeholder invite links or the "can't start" screen. | Script runs `strings` on `Runner.app/Frameworks/App.framework/App` and searches the whole app | Script | Runs after a real build. Debug builds keep the placeholder; release builds drop it (`Env.debugInviteBaseUrl`) |
 
 ## After the build

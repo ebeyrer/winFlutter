@@ -52,7 +52,7 @@ import 'dashboard/dashboard_layout_controller.dart';
 import 'dashboard/dashboard_section_id.dart';
 import 'reflection_field_sync.dart';
 import 'controllers/today_tasks_controller.dart'
-    show ComebackDay, PendingTaskDelete;
+    show ComebackDay, PendingTaskDelete, todayTasksControllerProvider;
 import 'today_controller.dart';
 import 'today_models.dart';
 import 'today_date_label.dart';
@@ -96,6 +96,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   /// with the app open, or a resume the next morning), a user who was on
   /// today moves to the new today, so quick add does not save to yesterday.
   DateTime _knownToday = _dateOnly(TodayScreen.clock());
+  int _hour = TodayScreen.clock().hour;
   Timer? _dayChangeTimer;
   AppLifecycleListener? _lifecycle;
 
@@ -115,8 +116,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   @visibleForTesting
   void checkDayChange() {
     if (!mounted) return;
-    final today = _dateOnly(TodayScreen.clock());
-    if (_isSameDay(today, _knownToday)) return;
+    final now = TodayScreen.clock();
+    final today = _dateOnly(now);
+    if (_isSameDay(today, _knownToday) && _hour == now.hour) return;
+    _hour = now.hour;
     final wasOnToday = _isSameDay(_date, _knownToday);
     setState(() {
       _knownToday = today;
@@ -564,7 +567,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() => _date = _dateOnly(picked));
   }
 
@@ -619,11 +622,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     );
 
     final today = ref.watch(todayControllerProvider(ymd));
-    final showReview = isToday &&
-        (DayTally.of(today.tasks).allDone ||
-            (ref.watch(nowTickerProvider.select((tick) => tick.value?.hour)) ??
-                    TodayScreen.clock().hour) >=
-                18);
+    final showReview =
+        isToday && (DayTally.of(today.tasks).allDone || _hour >= 18);
     final controller = ref.read(todayControllerProvider(ymd).notifier);
     final activeSessionAsync = ref.watch(activeFocusSessionProvider);
     final activeSession = activeSessionAsync.value;
@@ -675,6 +675,54 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final dashboardOrder = ref.watch(dashboardLayoutControllerProvider);
     final dashboardController =
         ref.read(dashboardLayoutControllerProvider.notifier);
+
+    final taskState = ref.watch(todayTasksControllerProvider(ymd));
+    if (taskState.loadError || taskState.isLoading) {
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(todayHeaderLabel(_date, TodayScreen.clock())),
+          actions: [
+            IconButton(
+              onPressed: _pickDate,
+              tooltip: 'Choose date',
+              icon: const Icon(Icons.calendar_month),
+            ),
+          ],
+        ),
+        body: taskState.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                children: [
+                  ListTile(
+                    title: const Text('Couldn’t load tasks'),
+                    trailing: TextButton(
+                      onPressed: controller.refreshTasks,
+                      child: const Text('Retry'),
+                    ),
+                  ),
+                  if (liveTasks.isNotEmpty)
+                    const ListTile(title: Text('Last known tasks · read only')),
+                  for (final task in liveTasks)
+                    ListTile(
+                      title: Text(task.title),
+                      leading: Icon(
+                        task.completed
+                            ? Icons.check_circle
+                            : Icons.circle_outlined,
+                      ),
+                    ),
+                ],
+              ),
+      );
+    }
+    Future<void> toggle(String id) async {
+      final ok = await controller.toggleTaskCompleted(id);
+      if (!ok && context.mounted) {
+        _messenger(context).showSnackBar(
+          const SnackBar(content: Text('Couldn’t save task. Try again.')),
+        );
+      }
+    }
 
     final shouldOfferRollover =
         isToday && mustWins.isEmpty && niceTodos.isEmpty && !_rolloverInFlight;
@@ -1285,7 +1333,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       title,
                       TodayTaskType.mustWin,
                     ),
-                    onToggle: controller.toggleTaskCompleted,
+                    onToggle: toggle,
                     onSetInProgress: controller.setTaskInProgress,
                     onEdit: (id, current) => _editTask(
                       context,
@@ -1394,7 +1442,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       title,
                       TodayTaskType.niceToDo,
                     ),
-                    onToggle: controller.toggleTaskCompleted,
+                    onToggle: toggle,
                     onSetInProgress: controller.setTaskInProgress,
                     onEdit: (id, current) => _editTask(
                       context,
@@ -2157,13 +2205,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     required String current,
     required Future<void> Function(String taskId, String title) onSave,
   }) async {
-    final controller = TextEditingController(text: current);
+    var title = current;
     final saved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Edit task'),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: current,
+          onChanged: (value) => title = value,
           autofocus: true,
           decoration: InputDecoration(
             labelText: 'Title',
@@ -2189,7 +2238,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         ],
       ),
     );
-    if (saved == true) await onSave(id, controller.text);
+    if (saved == true) await onSave(id, title);
   }
 
   void _toggleExpandedTask(String taskId) {

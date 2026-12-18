@@ -24,7 +24,7 @@ final focusPolicyRepositoryProvider = Provider<FocusPolicyRepository>((ref) {
 final supabaseFocusSessionSyncProvider =
     Provider<SupabaseFocusSessionSync?>((ref) {
   final supabase = ref.watch(supabaseProvider);
-  final auth = ref.watch(authStateProvider).value;
+  final auth = ref.watch(authIdentityProvider);
 
   if (!supabase.isInitialized) return null;
   if (auth == null || !auth.isSignedIn || auth.isDemo) return null;
@@ -45,17 +45,6 @@ final focusSessionRepositoryProvider = Provider<FocusSessionRepository>((ref) {
   }
 
   return LocalFocusSessionRepository(prefs);
-});
-
-/// Provider specifically for the synced repository (when available).
-///
-/// This allows access to the remote session metadata (e.g., source platform).
-/// Returns null if not using synced repository.
-final syncedFocusSessionRepositoryProvider =
-    Provider<SyncedFocusSessionRepository?>((ref) {
-  final repo = ref.watch(focusSessionRepositoryProvider);
-  if (repo is SyncedFocusSessionRepository) return repo;
-  return null;
 });
 
 final restrictionEngineProvider = Provider<RestrictionEngine>((ref) {

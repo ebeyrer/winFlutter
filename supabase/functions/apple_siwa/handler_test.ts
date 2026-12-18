@@ -216,6 +216,8 @@ Deno.test("revoke failure at Apple still returns 200 and logs", async () => {
   const res = await handleRequest(post({ action: "revoke" }), d.deps);
   assertEquals(res.status, 200);
   assertEquals(await res.json(), { revoked: false, reason: "apple_error" });
+  // Account deletion transfers this remaining token to the retry queue.
+  assertEquals(d.store.rows.get(USER.id)?.refreshToken, "refresh-1");
   // A client error is not retried.
   assertEquals(d.calls.length, 1);
   assertEquals(d.logs, ["apple_revoke_failed"]);

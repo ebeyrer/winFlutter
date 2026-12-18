@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../app/auth.dart';
 import '../../data/habits/habits_providers.dart';
 import '../../data/tasks/all_tasks_models.dart';
 import '../../data/tasks/all_tasks_providers.dart';
@@ -34,15 +35,21 @@ int? dailyScore(List<AllTask> tasks, int habits, int checked) {
   return possible == 0 ? null : (earned * 100 / possible).round();
 }
 
-final _scores = FutureProvider.autoDispose
+final dailyScoresProvider = FutureProvider.autoDispose
     .family<Map<DateTime, int>, (DateTime, DateTime)>((ref, range) async {
+  if (ref.watch(authIdentityProvider) == null) return const {};
   final repo = ref.watch(allTasksRepositoryProvider);
   final habits = ref.watch(habitsRepositoryProvider);
   final grouped = <String, List<AllTask>>{};
   String? cursor;
   if (repo != null) {
     do {
-      final page = await repo.listAll(limit: 500, cursor: cursor);
+      final page = await repo.listAll(
+        limit: 500,
+        cursor: cursor,
+        fromYmd: formatYmd(range.$1),
+        throughYmd: formatYmd(range.$2),
+      );
       for (final t in page.items) {
         (grouped[t.ymd] ??= []).add(t);
       }
@@ -71,12 +78,17 @@ final _scores = FutureProvider.autoDispose
   return result;
 });
 
-void showScore(BuildContext context, DateTime day, DayState? state) {
+void showScore(
+  BuildContext context,
+  DateTime day,
+  DayState? state, {
+  required (DateTime, DateTime) range,
+}) {
   showModalBottomSheet<void>(
     context: context,
     builder: (sheet) => Consumer(
       builder: (_, ref, child) {
-        final data = ref.watch(_scores((day, day)));
+        final data = ref.watch(dailyScoresProvider(range));
         final score = data.value?[day];
         return SafeArea(
           child: SingleChildScrollView(
@@ -146,10 +158,10 @@ class DailyScores extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cur = comparison.current;
     final range = (comparison.previous.start, cur.end);
-    return ref.watch(_scores(range)).when(
+    return ref.watch(dailyScoresProvider(range)).when(
           loading: () => const LinearProgressIndicator(),
           error: (_, __) => TextButton(
-            onPressed: () => ref.invalidate(_scores(range)),
+            onPressed: () => ref.invalidate(dailyScoresProvider(range)),
             child: const Text('Retry scores'),
           ),
           data: (scores) {
@@ -176,7 +188,8 @@ class DailyScores extends ConsumerWidget {
                         ListTile(
                           title: Text(DateFormat.MMMd().format(d)),
                           trailing: Text('${scores[d]} / 100'),
-                          onTap: () => showScore(context, d, null),
+                          onTap: () =>
+                              showScore(context, d, null, range: range),
                         ),
                     ],
                   ),

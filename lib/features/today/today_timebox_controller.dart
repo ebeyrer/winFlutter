@@ -89,8 +89,6 @@ class TodayTimeboxController extends StateNotifier<ActiveTodayTimer?> {
   final String _ymd;
 
   static String _keyForActiveTimer(String ymd) => 'today_active_timer_$ymd';
-  static String _keyForPendingAutoStart25m(String ymd) =>
-      'today_pending_auto_start_25m_$ymd';
 
   ActiveTodayTimer? _load() {
     final raw = _prefs.getString(_keyForActiveTimer(_ymd));
@@ -192,26 +190,4 @@ class TodayTimeboxController extends StateNotifier<ActiveTodayTimer?> {
     );
     await _save(next);
   }
-
-  Future<void> endEarly() async {
-    await _save(null);
-  }
-
-  Future<void> queuePendingAutoStart25m() async {
-    await _prefs.setBool(_keyForPendingAutoStart25m(_ymd), true);
-  }
-
-  Future<bool> maybeConsumePendingAutoStart25m({
-    required String focusTaskId,
-  }) async {
-    // Only if nothing is running.
-    if (state != null) return false;
-
-    final pending = _prefs.getBool(_keyForPendingAutoStart25m(_ymd)) ?? false;
-    if (!pending) return false;
-
-    await _prefs.remove(_keyForPendingAutoStart25m(_ymd));
-    return startFocus(taskId: focusTaskId, minutes: 25);
-  }
 }
-

@@ -67,3 +67,9 @@ Deno.test("pathChunks drops empty and repeated paths and splits at the size", ()
     [["review/u/a.png", "review/u/b.png"], ["u/c.png"]],
   );
 });
+
+Deno.test("a failed review move must never fall through to deletion", () => {
+  assertEquals(expiredPhotoBatches([
+    { id: "a", photo_path: "user/a.png", photo_reported_at: "2026-12-18" },
+  ]), []);
+});

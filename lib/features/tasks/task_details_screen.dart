@@ -1,3 +1,4 @@
+import '../../utils/ymd_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,8 +86,6 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
     }
   }
 
-  static String _formatYmd(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
-
   static String _friendlyDate(String ymd) {
     final dt = _parseYmd(ymd);
     if (dt == null) return ymd;
@@ -107,7 +106,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
       lastDate: DateTime(2100),
     );
     if (picked == null) return;
-    final nextYmd = _formatYmd(picked);
+    final nextYmd = formatYmd(picked);
     await ref
         .read(todayControllerProvider(ymd).notifier)
         .setTaskGoalDate(taskId, nextYmd);

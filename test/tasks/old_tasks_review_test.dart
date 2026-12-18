@@ -12,6 +12,26 @@ import 'package:win_flutter/features/today/zombie_task_review_screen.dart';
 import '../support_demo_day.dart';
 
 void main() {
+  test('score range excludes earlier and later tasks before paging', () async {
+    SharedPreferences.setMockInitialValues(
+      Map.fromEntries([
+        for (var day = 1; day <= 3; day++)
+          demoDay(
+            DateTime(2026, 1, day),
+            [('Day $day', TodayTaskType.mustWin, false)],
+          ),
+      ]),
+    );
+    final repo = LocalAllTasksRepository(await SharedPreferences.getInstance());
+    final page = await repo.listAll(
+      fromYmd: '2026-01-02',
+      throughYmd: '2026-01-02',
+      limit: 1,
+    );
+    expect(page.items.single.title, 'Day 2');
+    expect(page.hasMore, isFalse);
+  });
+
   final now = DateTime.now();
   final old = DateTime(now.year, now.month, now.day - 5);
 

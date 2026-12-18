@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../app/admin.dart';
+import '../utils/ymd_utils.dart';
 import '../features/today/today_controller.dart';
 import '../features/today/today_models.dart';
 import '../platform/dock_badge/dock_badge_controller.dart';
@@ -29,8 +30,6 @@ class DesktopNavShell extends ConsumerStatefulWidget {
 
 class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
   bool _isExpanded = true;
-  bool _isCommandPaletteOpen = false;
-  bool _isQuickCaptureOpen = false;
 
   static const _collapsedWidth = 72.0;
   static const _expandedWidth = 220.0;
@@ -38,144 +37,6 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
   void _toggleSidebar() {
     setState(() => _isExpanded = !_isExpanded);
   }
-
-  void _openCommandPalette() async {
-    if (_isCommandPaletteOpen) return;
-    setState(() => _isCommandPaletteOpen = true);
-    await showCommandPalette(context);
-    if (mounted) {
-      setState(() => _isCommandPaletteOpen = false);
-    }
-  }
-
-  Future<void> _openQuickCapture() async {
-    if (_isQuickCaptureOpen) return;
-    setState(() => _isQuickCaptureOpen = true);
-    final result = await showQuickCapture(context);
-    if (mounted) {
-      setState(() => _isQuickCaptureOpen = false);
-    }
-    if (result != null && mounted) {
-      await _handleQuickCaptureResult(result);
-    }
-  }
-
-  Future<void> _handleQuickCaptureResult(QuickCaptureResult result) async {
-    final today = _formatYmd(result.targetDate ?? DateTime.now());
-
-    switch (result.type) {
-      case QuickCaptureType.task:
-        await _createTask(
-          title: result.text,
-          type: TodayTaskType.niceToDo,
-          ymd: today,
-        );
-      case QuickCaptureType.mustWin:
-        await _createTask(
-          title: result.text,
-          type: TodayTaskType.mustWin,
-          ymd: today,
-        );
-      case QuickCaptureType.habit:
-        await _createHabit(name: result.text, ymd: today);
-      case QuickCaptureType.note:
-        await _appendToReflection(text: result.text, ymd: today);
-      case QuickCaptureType.focusStart:
-        await _startFocusTimer(durationText: result.text);
-    }
-  }
-
-  Future<void> _createTask({
-    required String title,
-    required TodayTaskType type,
-    required String ymd,
-  }) async {
-    final controller = ref.read(todayControllerProvider(ymd).notifier);
-    final success = await controller.addTask(title: title, type: type);
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          success
-              ? '${type == TodayTaskType.mustWin ? "Must-Win" : "Task"} added: "$title"'
-              : 'Failed to add task',
-        ),
-        action: success
-            ? SnackBarAction(
-                label: 'View',
-                onPressed: () => _navigateToTab(AppTab.today),
-              )
-            : null,
-      ),
-    );
-  }
-
-  Future<void> _createHabit({required String name, required String ymd}) async {
-    final controller = ref.read(todayControllerProvider(ymd).notifier);
-    final success = await controller.addHabit(name: name);
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(success ? 'Habit added: "$name"' : 'Failed to add habit'),
-        action: success
-            ? SnackBarAction(
-                label: 'View',
-                onPressed: () => _navigateToTab(AppTab.today),
-              )
-            : null,
-      ),
-    );
-  }
-
-  Future<void> _appendToReflection({
-    required String text,
-    required String ymd,
-  }) async {
-    final controller = ref.read(todayControllerProvider(ymd).notifier);
-    final state = ref.read(todayControllerProvider(ymd));
-    final existing = state.reflection.trim();
-    final newReflection = existing.isEmpty ? text : '$existing\n\n$text';
-    await controller.setReflection(newReflection);
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Note added to reflection'),
-        action: SnackBarAction(
-          label: 'View',
-          onPressed: () => _navigateToTab(AppTab.today),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _startFocusTimer({required String durationText}) async {
-    // Parse duration from text (e.g., "25" -> 25 minutes).
-    final minutes = int.tryParse(durationText.trim()) ?? 25;
-
-    // Navigate to Focus screen first.
-    unawaited(context.push('/focus'));
-
-    // Show instruction - actual focus start requires policy selection.
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Start a ${minutes}min focus session in Focus'),
-        duration: const Duration(seconds: 3),
-      ),
-    );
-  }
-
-  String _formatYmd(DateTime dt) {
-    final y = dt.year.toString().padLeft(4, '0');
-    final m = dt.month.toString().padLeft(2, '0');
-    final d = dt.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
-
-  void _navigateToTab(AppTab tab) => _navigateTo(tab.branchIndex);
 
   void _navigateTo(int index) {
     if (index >= 0 && AppTab.at(index) == AppTab.crew) {
@@ -229,150 +90,127 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
 
     final sidebarWidth = _isExpanded ? _expandedWidth : _collapsedWidth;
 
-    return Shortcuts(
-      shortcuts: AppShortcuts.shortcuts,
-      child: Actions(
-        actions: <Type, Action<Intent>>{
-          OpenCommandPaletteIntent: CallbackAction<OpenCommandPaletteIntent>(
-            onInvoke: (_) => _openCommandPalette(),
-          ),
-          OpenQuickCaptureIntent: CallbackAction<OpenQuickCaptureIntent>(
-            onInvoke: (_) => _openQuickCapture(),
-          ),
-          GoToTodayIntent: CallbackAction<GoToTodayIntent>(
-            onInvoke: (_) => _navigateToTab(AppTab.today),
-          ),
-          GoToFocusIntent: CallbackAction<GoToFocusIntent>(
-            onInvoke: (_) => context.push('/focus'),
-          ),
-          GoToTasksIntent: CallbackAction<GoToTasksIntent>(
-            onInvoke: (_) => context.push('/all-tasks'),
-          ),
-          GoToSettingsIntent: CallbackAction<GoToSettingsIntent>(
-            onInvoke: (_) => context.push('/settings'),
-          ),
-        },
-        child: Focus(
-          autofocus: true,
-          child: Scaffold(
-            body: Row(
-              children: [
-                // ─────────────────────────────────────────────────────────────
-                // Sidebar
-                // ─────────────────────────────────────────────────────────────
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  width: sidebarWidth,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      border: Border(
-                        right: BorderSide(
-                          color: scheme.outlineVariant.withOpacity(0.5),
-                        ),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        // ─────────────────────────────────────────────────────
-                        // Header with app name / collapse toggle
-                        // ─────────────────────────────────────────────────────
-                        _SidebarHeader(
-                          isExpanded: _isExpanded,
-                          onToggle: _toggleSidebar,
-                        ),
-
-                        Gap.h8,
-
-                        // ─────────────────────────────────────────────────────
-                        // Command Palette Button
-                        // ─────────────────────────────────────────────────────
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpace.s12,
-                          ),
-                          child: _CommandPaletteButton(
-                            isExpanded: _isExpanded,
-                            onPressed: _openCommandPalette,
-                          ),
-                        ),
-
-                        Gap.h12,
-
-                        // ─────────────────────────────────────────────────────
-                        // Active Timers Display
-                        // ─────────────────────────────────────────────────────
-                        ActiveTimersDisplay(isExpanded: _isExpanded),
-
-                        Gap.h12,
-
-                        // ─────────────────────────────────────────────────────
-                        // Navigation Items
-                        // ─────────────────────────────────────────────────────
-                        Expanded(
-                          child: ListView.builder(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.s8,
-                            ),
-                            itemCount: destinations.length,
-                            itemBuilder: (context, index) {
-                              final item = destinations[index];
-                              // Check if this item is selected by comparing route index or path
-                              final currentPath =
-                                  GoRouterState.of(context).uri.path;
-                              final isSelected = item.isAdmin == true
-                                  ? currentPath.startsWith('/settings/admin')
-                                  : item.routeIndex ==
-                                      widget.navigationShell.currentIndex;
-
-                              return _SidebarNavItem(
-                                icon:
-                                    isSelected ? item.selectedIcon : item.icon,
-                                label: item.label,
-                                shortcut: item.shortcut,
-                                isSelected: isSelected,
-                                isExpanded: _isExpanded,
-                                onTap: () {
-                                  if (item.isAdmin == true) {
-                                    // Navigate to admin route directly
-                                    context.go('/settings/admin');
-                                  } else {
-                                    _navigateTo(item.routeIndex);
-                                  }
-                                },
-                              );
-                            },
-                          ),
-                        ),
-
-                        // ─────────────────────────────────────────────────────
-                        // Footer (version, etc.)
-                        // ─────────────────────────────────────────────────────
-                        if (_isExpanded)
-                          Padding(
-                            padding: const EdgeInsets.all(AppSpace.s16),
-                            child: Text(
-                              'Win the Year',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: scheme.onSurfaceVariant.withOpacity(0.5),
-                              ),
-                            ),
-                          ),
-                      ],
+    return Focus(
+      autofocus: true,
+      child: Scaffold(
+        body: Row(
+          children: [
+            // ─────────────────────────────────────────────────────────────
+            // Sidebar
+            // ─────────────────────────────────────────────────────────────
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              width: sidebarWidth,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  border: Border(
+                    right: BorderSide(
+                      color: scheme.outlineVariant.withOpacity(0.5),
                     ),
                   ),
                 ),
+                child: Column(
+                  children: [
+                    // ─────────────────────────────────────────────────────
+                    // Header with app name / collapse toggle
+                    // ─────────────────────────────────────────────────────
+                    _SidebarHeader(
+                      isExpanded: _isExpanded,
+                      onToggle: _toggleSidebar,
+                    ),
 
-                // ─────────────────────────────────────────────────────────────
-                // Main Content
-                // ─────────────────────────────────────────────────────────────
-                Expanded(
-                  child: DesktopShellContent(child: widget.navigationShell),
+                    Gap.h8,
+
+                    // ─────────────────────────────────────────────────────
+                    // Command Palette Button
+                    // ─────────────────────────────────────────────────────
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.s12,
+                      ),
+                      child: _CommandPaletteButton(
+                        isExpanded: _isExpanded,
+                        onPressed: () => Actions.invoke(
+                          context,
+                          const OpenCommandPaletteIntent(),
+                        ),
+                      ),
+                    ),
+
+                    Gap.h12,
+
+                    // ─────────────────────────────────────────────────────
+                    // Active Timers Display
+                    // ─────────────────────────────────────────────────────
+                    ActiveTimersDisplay(isExpanded: _isExpanded),
+
+                    Gap.h12,
+
+                    // ─────────────────────────────────────────────────────
+                    // Navigation Items
+                    // ─────────────────────────────────────────────────────
+                    Expanded(
+                      child: ListView.builder(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.s8,
+                        ),
+                        itemCount: destinations.length,
+                        itemBuilder: (context, index) {
+                          final item = destinations[index];
+                          // Check if this item is selected by comparing route index or path
+                          final currentPath =
+                              GoRouterState.of(context).uri.path;
+                          final isSelected = item.isAdmin == true
+                              ? currentPath.startsWith('/settings/admin')
+                              : item.routeIndex ==
+                                  widget.navigationShell.currentIndex;
+
+                          return _SidebarNavItem(
+                            icon: isSelected ? item.selectedIcon : item.icon,
+                            label: item.label,
+                            shortcut: item.shortcut,
+                            isSelected: isSelected,
+                            isExpanded: _isExpanded,
+                            onTap: () {
+                              if (item.isAdmin == true) {
+                                // Navigate to admin route directly
+                                context.go('/settings/admin');
+                              } else {
+                                _navigateTo(item.routeIndex);
+                              }
+                            },
+                          );
+                        },
+                      ),
+                    ),
+
+                    // ─────────────────────────────────────────────────────
+                    // Footer (version, etc.)
+                    // ─────────────────────────────────────────────────────
+                    if (_isExpanded)
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpace.s16),
+                        child: Text(
+                          'Win the Year',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant.withOpacity(0.5),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+
+            // ─────────────────────────────────────────────────────────────
+            // Main Content
+            // ─────────────────────────────────────────────────────────────
+            Expanded(
+              child: DesktopShellContent(child: widget.navigationShell),
+            ),
+          ],
         ),
       ),
     );
@@ -680,4 +518,188 @@ class _SidebarNavItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Above the root Navigator so pushed pages have the same shortcuts.
+class DesktopShortcuts extends ConsumerStatefulWidget {
+  const DesktopShortcuts({
+    super.key,
+    required this.router,
+    required this.child,
+  });
+  final GoRouter router;
+  final Widget child;
+
+  @override
+  ConsumerState<DesktopShortcuts> createState() => _DesktopShortcutsState();
+}
+
+class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
+  bool _isCommandPaletteOpen = false;
+  bool _isQuickCaptureOpen = false;
+  BuildContext get _overlay =>
+      widget.router.routerDelegate.navigatorKey.currentState!.overlay!.context;
+
+  void _openCommandPalette() async {
+    if (_isCommandPaletteOpen) return;
+    setState(() => _isCommandPaletteOpen = true);
+    await showCommandPalette(_overlay);
+    if (mounted) {
+      setState(() => _isCommandPaletteOpen = false);
+    }
+  }
+
+  Future<void> _openQuickCapture({bool mustWin = false}) async {
+    if (_isQuickCaptureOpen) return;
+    setState(() => _isQuickCaptureOpen = true);
+    final result = await showQuickCapture(_overlay, mustWin: mustWin);
+    if (mounted) {
+      setState(() => _isQuickCaptureOpen = false);
+    }
+    if (result != null && mounted) {
+      await _handleQuickCaptureResult(result);
+    }
+  }
+
+  Future<void> _handleQuickCaptureResult(QuickCaptureResult result) async {
+    final today = formatYmd(result.targetDate ?? DateTime.now());
+
+    switch (result.type) {
+      case QuickCaptureType.task:
+        await _createTask(
+          title: result.text,
+          type: TodayTaskType.niceToDo,
+          ymd: today,
+        );
+      case QuickCaptureType.mustWin:
+        await _createTask(
+          title: result.text,
+          type: TodayTaskType.mustWin,
+          ymd: today,
+        );
+      case QuickCaptureType.habit:
+        await _createHabit(name: result.text, ymd: today);
+      case QuickCaptureType.note:
+        await _appendToReflection(text: result.text, ymd: today);
+      case QuickCaptureType.focusStart:
+        await _startFocusTimer(durationText: result.text);
+    }
+  }
+
+  Future<void> _createTask({
+    required String title,
+    required TodayTaskType type,
+    required String ymd,
+  }) async {
+    final controller = ref.read(todayControllerProvider(ymd).notifier);
+    final success = await controller.addTask(title: title, type: type);
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? '${type == TodayTaskType.mustWin ? "Must-Win" : "Task"} added: "$title"'
+              : 'Failed to add task',
+        ),
+        action: success
+            ? SnackBarAction(
+                label: 'View',
+                onPressed: () => widget.router.go('/today'),
+              )
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _createHabit({required String name, required String ymd}) async {
+    final controller = ref.read(todayControllerProvider(ymd).notifier);
+    final success = await controller.addHabit(name: name);
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(success ? 'Habit added: "$name"' : 'Failed to add habit'),
+        action: success
+            ? SnackBarAction(
+                label: 'View',
+                onPressed: () => widget.router.go('/today'),
+              )
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _appendToReflection({
+    required String text,
+    required String ymd,
+  }) async {
+    final controller = ref.read(todayControllerProvider(ymd).notifier);
+    final state = ref.read(todayControllerProvider(ymd));
+    final existing = state.reflection.trim();
+    final newReflection = existing.isEmpty ? text : '$existing\n\n$text';
+    await controller.setReflection(newReflection);
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Note added to reflection'),
+        action: SnackBarAction(
+          label: 'View',
+          onPressed: () => widget.router.go('/today'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _startFocusTimer({required String durationText}) async {
+    // Parse duration from text (e.g., "25" -> 25 minutes).
+    final minutes = int.tryParse(durationText.trim()) ?? 25;
+
+    // Navigate to Focus screen first.
+    unawaited(widget.router.push('/focus'));
+
+    // Show instruction - actual focus start requires policy selection.
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Start a ${minutes}min focus session in Focus'),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Shortcuts(
+        shortcuts: AppShortcuts.shortcuts,
+        child: Actions(
+          actions: {
+            OpenCommandPaletteIntent: CallbackAction<OpenCommandPaletteIntent>(
+              onInvoke: (_) => _openCommandPalette(),
+            ),
+            OpenQuickCaptureIntent: CallbackAction<OpenQuickCaptureIntent>(
+              onInvoke: (_) => _openQuickCapture(),
+            ),
+            NewTaskIntent: CallbackAction<NewTaskIntent>(
+              onInvoke: (_) => _openQuickCapture(),
+            ),
+            NewMustWinIntent: CallbackAction<NewMustWinIntent>(
+              onInvoke: (_) => _openQuickCapture(mustWin: true),
+            ),
+            GoToTodayIntent: CallbackAction<GoToTodayIntent>(
+              onInvoke: (_) => widget.router.go('/today'),
+            ),
+            GoToFocusIntent: CallbackAction<GoToFocusIntent>(
+              onInvoke: (_) => widget.router.push('/focus'),
+            ),
+            GoToSettingsIntent: CallbackAction<GoToSettingsIntent>(
+              onInvoke: (_) => widget.router.push('/settings'),
+            ),
+            GoToRollupsIntent: CallbackAction<GoToRollupsIntent>(
+              onInvoke: (_) => widget.router.go('/progress'),
+            ),
+          },
+          child: widget.child,
+        ),
+      );
 }

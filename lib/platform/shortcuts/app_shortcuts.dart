@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -19,11 +20,6 @@ class GoToTodayIntent extends Intent {
 /// Navigate to Focus screen.
 class GoToFocusIntent extends Intent {
   const GoToFocusIntent();
-}
-
-/// Navigate to Tasks screen.
-class GoToTasksIntent extends Intent {
-  const GoToTasksIntent();
 }
 
 /// Navigate to Settings screen.
@@ -58,62 +54,6 @@ class NewTaskIntent extends Intent {
 class NewMustWinIntent extends Intent {
   const NewMustWinIntent();
 }
-
-/// Toggle focus task completion.
-class ToggleFocusTaskIntent extends Intent {
-  const ToggleFocusTaskIntent();
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Date Navigation Intents
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Go to previous day.
-class PreviousDayIntent extends Intent {
-  const PreviousDayIntent();
-}
-
-/// Go to next day.
-class NextDayIntent extends Intent {
-  const NextDayIntent();
-}
-
-/// Jump to today's date.
-class JumpToTodayIntent extends Intent {
-  const JumpToTodayIntent();
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Focus Mode Intents
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Toggle focus mode on/off.
-class ToggleFocusModeIntent extends Intent {
-  const ToggleFocusModeIntent();
-}
-
-/// Open "I'm stuck" menu.
-class ImStuckIntent extends Intent {
-  const ImStuckIntent();
-}
-
-/// Start focus timer.
-class StartFocusTimerIntent extends Intent {
-  const StartFocusTimerIntent();
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Search Intent
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Focus on search field.
-class FocusSearchIntent extends Intent {
-  const FocusSearchIntent();
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Quick Capture Intent
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// Open quick capture window (⌥Space global hotkey equivalent).
 class OpenQuickCaptureIntent extends Intent {
@@ -181,55 +121,6 @@ class AppShortcuts {
             const NewMustWinIntent(),
 
         // ─────────────────────────────────────────────────────────────────────
-        // Date Navigation (⌘←/→ / Ctrl+←/→, ⌘T / Ctrl+T)
-        // ─────────────────────────────────────────────────────────────────────
-        const SingleActivator(LogicalKeyboardKey.arrowLeft, meta: true):
-            const PreviousDayIntent(),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true):
-            const PreviousDayIntent(),
-
-        const SingleActivator(LogicalKeyboardKey.arrowRight, meta: true):
-            const NextDayIntent(),
-        const SingleActivator(LogicalKeyboardKey.arrowRight, control: true):
-            const NextDayIntent(),
-
-        const SingleActivator(LogicalKeyboardKey.keyT, meta: true):
-            const JumpToTodayIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyT, control: true):
-            const JumpToTodayIntent(),
-
-        // ─────────────────────────────────────────────────────────────────────
-        // Focus Mode (⌘⏎ / Ctrl+Enter, Space when in focus view)
-        // ─────────────────────────────────────────────────────────────────────
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true):
-            const ToggleFocusTaskIntent(),
-        const SingleActivator(LogicalKeyboardKey.enter, control: true):
-            const ToggleFocusTaskIntent(),
-
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true, shift: true):
-            const ToggleFocusModeIntent(),
-        const SingleActivator(
-            LogicalKeyboardKey.keyF, control: true, shift: true,):
-            const ToggleFocusModeIntent(),
-
-        // ─────────────────────────────────────────────────────────────────────
-        // "I'm Stuck" (⌘⇧S / Ctrl+Shift+S)
-        // ─────────────────────────────────────────────────────────────────────
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true, shift: true):
-            const ImStuckIntent(),
-        const SingleActivator(
-            LogicalKeyboardKey.keyS, control: true, shift: true,):
-            const ImStuckIntent(),
-
-        // ─────────────────────────────────────────────────────────────────────
-        // Search (⌘F / Ctrl+F)
-        // ─────────────────────────────────────────────────────────────────────
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-            const FocusSearchIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-            const FocusSearchIntent(),
-
-        // ─────────────────────────────────────────────────────────────────────
         // Settings (⌘, / Ctrl+,)
         // ─────────────────────────────────────────────────────────────────────
         const SingleActivator(LogicalKeyboardKey.comma, meta: true):
@@ -243,6 +134,15 @@ class AppShortcuts {
         const SingleActivator(LogicalKeyboardKey.keyN, alt: true):
             const OpenQuickCaptureIntent(),
       };
+
+  static String labelForIntent(Type type) {
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    final key = shortcuts.entries.lastWhere((entry) {
+      final key = entry.key as SingleActivator;
+      return entry.value.runtimeType == type && (mac ? key.meta : key.control);
+    }).key;
+    return labelFor(key);
+  }
 
   /// Returns a human-readable label for a shortcut.
   static String labelFor(ShortcutActivator activator) {

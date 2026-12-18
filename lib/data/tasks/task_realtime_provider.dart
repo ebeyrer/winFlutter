@@ -51,7 +51,7 @@ class TaskChangeEvent {
 final taskRealtimeChangesProvider = StreamProvider<TaskChangeEvent?>((ref) async* {
   final env = ref.watch(envProvider);
   final supabase = ref.watch(supabaseProvider);
-  final authState = ref.watch(authStateProvider).value;
+  final authState = ref.watch(authIdentityProvider);
 
   // Don't subscribe in demo mode or if not signed in.
   if (env.demoMode || !supabase.isInitialized) {
@@ -156,32 +156,6 @@ TaskChangeEvent? _parsePayload(PostgresChangePayload payload) {
     return null;
   }
 }
-
-/// Provider that filters task change events for a specific date.
-///
-/// Returns `true` when a change affecting the specified date is received.
-/// Use this to trigger a refresh in [TodayController].
-final taskChangesForDateProvider =
-    Provider.family<AsyncValue<bool>, String>((ref, ymd) {
-  final changeAsync = ref.watch(taskRealtimeChangesProvider);
-
-  return changeAsync.when(
-    data: (event) {
-      if (event == null) return const AsyncValue.data(false);
-
-      // Check if this change affects the date we care about.
-      final affectsDate = event.taskDate == ymd;
-
-      // For updates, also check the old date (task might have moved dates).
-      final oldDate = event.oldRecord?['date'] as String?;
-      final affectsOldDate = oldDate != null && oldDate == ymd;
-
-      return AsyncValue.data(affectsDate || affectsOldDate);
-    },
-    loading: () => const AsyncValue.loading(),
-    error: (e, st) => AsyncValue.error(e, st),
-  );
-});
 
 /// Checks if a [TaskChangeEvent] affects a specific date.
 ///

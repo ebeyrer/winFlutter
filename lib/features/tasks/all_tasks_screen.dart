@@ -202,7 +202,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       _loadMoreFailed = false;
       _hasMore = true;
       _nextCursor = null;
-      _showCompleted = false;
+      if (!keepExisting) _showCompleted = false;
       _sendingToCompleted.clear();
       if (!keepExisting) _loaded = const [];
     });
@@ -220,7 +220,9 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     }
 
     try {
-      final res = await repo.listAll(limit: _pageSize, cursor: null);
+      final res = await repo.listAll(
+        limit: _loaded.length.clamp(_pageSize, 1000),
+      );
       if (!mounted) return;
       setState(() {
         _loaded = res.items;
@@ -280,12 +282,21 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
 
   Future<void> _moveToToday(AllTasksRepository repo, AllTask t) async {
     final today = _todayYmd();
-    await repo.moveToDate(
-      fromYmd: t.ymd,
-      toYmd: today,
-      taskId: t.id,
-      resetCompleted: true,
-    );
+    try {
+      await repo.moveToDate(
+        fromYmd: t.ymd,
+        toYmd: today,
+        taskId: t.id,
+        resetCompleted: true,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update task.')),
+        );
+      }
+      return;
+    }
     if (!mounted) return;
     _invalidateDays([today, t.ymd]);
     _refresh();
@@ -302,13 +313,43 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     final selectedTasks = all.where((t) => _selected.contains(t.id)).toList();
     if (selectedTasks.isEmpty) return;
 
-    for (final t in selectedTasks) {
-      await repo.moveToDate(
-        fromYmd: t.ymd,
-        toYmd: today,
-        taskId: t.id,
-        resetCompleted: true,
+    final moved = <AllTask>[];
+    try {
+      if (repo is BulkTaskMover) {
+        final ids = await (repo as BulkTaskMover).moveAndReopen(
+          [for (final task in selectedTasks) task.id],
+          today,
+        );
+        moved.addAll(selectedTasks.where((task) => ids.contains(task.id)));
+        if (moved.length != selectedTasks.length) {
+          throw StateError('Partial move');
+        }
+      } else {
+        for (final t in selectedTasks) {
+          await repo.moveToDate(
+            fromYmd: t.ymd,
+            toYmd: today,
+            taskId: t.id,
+            resetCompleted: true,
+          );
+          moved.add(t);
+        }
+      }
+    } catch (_) {
+      if (!mounted) return;
+      if (moved.isNotEmpty) {
+        _invalidateDays([today, for (final t in moved) t.ymd]);
+        setState(() => _selected.removeAll(moved.map((t) => t.id)));
+        _refresh();
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Moved ${moved.length} of ${selectedTasks.length}. Try again.',
+          ),
+        ),
       );
+      return;
     }
 
     if (!mounted) return;
@@ -328,7 +369,16 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     AllTask t,
     bool completed,
   ) async {
-    await repo.setCompleted(ymd: t.ymd, taskId: t.id, completed: completed);
+    try {
+      await repo.setCompleted(ymd: t.ymd, taskId: t.id, completed: completed);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update task.')),
+        );
+      }
+      return;
+    }
     if (!mounted) return;
     _invalidateDays([t.ymd]);
     _refresh();
@@ -405,12 +455,21 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     );
     if (picked == null) return;
     final nextYmd = DateFormat('yyyy-MM-dd').format(picked);
-    await repo.moveToDate(
-      fromYmd: t.ymd,
-      toYmd: nextYmd,
-      taskId: t.id,
-      resetCompleted: false,
-    );
+    try {
+      await repo.moveToDate(
+        fromYmd: t.ymd,
+        toYmd: nextYmd,
+        taskId: t.id,
+        resetCompleted: false,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update task.')),
+        );
+      }
+      return;
+    }
     if (!mounted) return;
     _invalidateDays([t.ymd, nextYmd]);
     _refresh();
@@ -859,7 +918,7 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
                   padding: const EdgeInsets.only(bottom: AppSpace.s16),
                   child: ZombieTaskAlertCard(
                     zombies: zombies,
-                    onOpen: () => context.go('/tasks/cleanup'),
+                    onOpen: () => context.go('/all-tasks/cleanup'),
                   ),
                 );
               },

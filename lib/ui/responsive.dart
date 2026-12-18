@@ -11,8 +11,6 @@ bool isDesktop(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= AppBreakpoints.desktop;
 
 /// Returns true if the screen width is < desktop breakpoint.
-bool isMobile(BuildContext context) => !isDesktop(context);
-
 /// Returns true if running on macOS (not web).
 bool get isMacOS =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;

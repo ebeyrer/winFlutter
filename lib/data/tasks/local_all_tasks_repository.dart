@@ -19,6 +19,8 @@ class LocalAllTasksRepository implements AllTasksRepository {
   Future<PaginatedResult<AllTask>> listAll({
     int limit = 50,
     String? cursor,
+    String? fromYmd,
+    String? throughYmd,
   }) async {
     final keys = _prefs.getKeys();
     final tasks = <AllTask>[];
@@ -27,6 +29,8 @@ class LocalAllTasksRepository implements AllTasksRepository {
       if (!key.startsWith(_dayPrefix)) continue;
       final ymd = key.substring(_dayPrefix.length).trim();
       if (!_looksLikeYmd(ymd)) continue;
+      if (fromYmd != null && ymd.compareTo(fromYmd) < 0) continue;
+      if (throughYmd != null && ymd.compareTo(throughYmd) > 0) continue;
 
       final raw = _prefs.getString(key);
       if (raw == null || raw.trim().isEmpty) continue;

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'router.dart';
+import '../ui/desktop_nav_shell.dart';
+import '../ui/responsive.dart';
 import 'theme.dart';
 import '../platform/notifications/notification_service.dart';
 import '../platform/deep_link/deep_link_handler.dart';
@@ -34,6 +36,12 @@ class AppRoot extends ConsumerWidget {
     // above sees only later changes, so read the current value once after the
     // first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final notification = ref.read(pendingNotificationRouteProvider);
+      if (notification != null && notification.trim().isNotEmpty) {
+        ref.read(pendingNotificationRouteProvider.notifier).state = null;
+        router.go(notification);
+      }
       final pending = ref.read(pendingDeepLinkRouteProvider);
       if (pending == null || pending.trim().isEmpty) return;
       ref.read(pendingDeepLinkRouteProvider.notifier).state = null;
@@ -47,7 +55,11 @@ class AppRoot extends ConsumerWidget {
       themeMode: themeSettings.themeMode,
       routerConfig: router,
       builder: (context, child) => AppOpener(
-        child: DismissKeyboardOnTap(child: child ?? const SizedBox.shrink()),
+        child: DismissKeyboardOnTap(
+          child: supportsKeyboardShortcuts && child != null
+              ? DesktopShortcuts(router: router, child: child)
+              : child ?? const SizedBox.shrink(),
+        ),
       ),
     );
   }

@@ -23,7 +23,7 @@ final todayControllerProvider =
   final tasksRepo = ref.watch(tasksRepositoryProvider);
   // Important: this must react to auth changes; otherwise Today can get stuck in
   // "local-only" mode if it initializes before Supabase session restoration.
-  final auth = ref.watch(authStateProvider).value;
+  final auth = ref.watch(authIdentityProvider);
   final isSignedIn = tasksRepo != null && (auth?.isSignedIn ?? false);
   final reflectionsRepo = ref.watch(reflectionsRepositoryProvider);
   final userId = auth?.userId;
