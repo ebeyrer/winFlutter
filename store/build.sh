@@ -4,6 +4,8 @@
 #   store/build.sh                 capture the app screens, then render every image
 #   store/build.sh --skip-capture  render again from the screens in build/store-raw/
 #
+# Set APP_STORE_ONLY=1 to keep the existing Play assets.
+#
 # 1. Capture: test/store_shots/store_shots_test.dart renders the real app in demo mode
 #    (made-up data, no server, no account) at the store pixel sizes, into build/store-raw/.
 # 2. Render: store/template/slides.html lays out the six slides of a set as one strip
@@ -27,14 +29,16 @@ cd "$(dirname "$0")/.."
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 RAW="$PWD/build/store-raw"
 OUT="store/screenshots"
-SLIDES=(1-today 2-next-step 3-focus 4-day-won 5-crew 6-progress)
+SLIDES=(1-today 2-close 3-focus 4-share 5-crew 6-progress)
 
 if [[ "${1:-}" != "--skip-capture" ]]; then
   rm -rf "$RAW"
   # UI_AUDIT_OUT makes the shared harness load the real fonts (SF Pro, icons).
   UI_AUDIT_OUT="$RAW" STORE_SHOTS_OUT="$RAW" flutter test test/store_shots
 fi
-for set in iphone ipad play; do
+sets=(iphone ipad)
+if [[ "${APP_STORE_ONLY:-0}" != 1 ]]; then sets+=(play); fi
+for set in "${sets[@]}"; do
   for s in "${SLIDES[@]}"; do
     [[ -f "$RAW/$set/$s.png" ]] || { echo "Missing $RAW/$set/$s.png. Run without --skip-capture." >&2; exit 1; }
   done
@@ -48,17 +52,21 @@ shoot() { # <width> <height> <url query> <out.png>
 
 render_set() { # <set> <width> <height> <folder>
   mkdir -p "$OUT/$4"
+  local captured
+  captured=$(stat -f %m "$RAW/$1/3-focus.png")
   for i in "${!SLIDES[@]}"; do
-    shoot "$2" "$3" "set=$1&slide=$i" "$OUT/$4/${SLIDES[$i]}.png"
+    shoot "$2" "$3" "set=$1&slide=$i&captured=$captured" "$OUT/$4/${SLIDES[$i]}.png"
   done
 }
 
 render_set iphone 1320 2868 iphone-6.9
 render_set ipad 2064 2752 ipad-13
-render_set play 1080 1920 play-phone
-shoot 1024 500 "set=feature" "$OUT/play-feature-graphic.png"
-
-swift store/tools/flatten_png.swift "$OUT"/*/*.png "$OUT"/play-feature-graphic.png
+if [[ "${APP_STORE_ONLY:-0}" != 1 ]]; then
+  render_set play 1080 1920 play-phone
+  shoot 1024 500 "set=feature" "$OUT/play-feature-graphic.png"
+  swift store/tools/flatten_png.swift "$OUT"/play-phone/*.png "$OUT"/play-feature-graphic.png
+fi
+swift store/tools/flatten_png.swift "$OUT"/iphone-6.9/*.png "$OUT"/ipad-13/*.png
 
 # The contact sheet. Its height follows the content, so render tall and let Chrome crop.
 "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 \

@@ -24,8 +24,7 @@ class NavShell extends ConsumerWidget {
     final hand = settings.oneHandModeHand;
 
     // R6: the Crew tab shows the count of things that wait for the user.
-    final crewBadge =
-        ref.watch(socialBadgeCountsProvider).value?.total ?? 0;
+    final crewBadge = ref.watch(socialBadgeCountsProvider).value?.total ?? 0;
     int badgeFor(AppTab tab) => tab == AppTab.crew ? crewBadge : 0;
 
     final destinations = [
@@ -76,32 +75,39 @@ class NavShell extends ConsumerWidget {
           ? null
           : DecoratedBox(
               decoration: BoxDecoration(
+                color: AppTokens.of(context).card,
                 border: Border(
                   top: BorderSide(color: AppTokens.of(context).hairline),
                 ),
               ),
-              child: NavigationBar(
-                height: navBarHeight,
-                selectedIndex: navigationShell.currentIndex,
-                destinations: [
-                  for (final tab in appTabOrder)
-                    NavigationDestination(
-                      icon: _withBadge(Icon(tab.icon), badgeFor(tab)),
-                      selectedIcon:
-                          _withBadge(Icon(tab.selectedIcon), badgeFor(tab)),
-                      label: tab.label,
-                    ),
-                ],
-                onDestinationSelected: (index) {
-                  if (index != navigationShell.currentIndex) {
-                    Haptics.selection();
-                  }
-                  _onTabOpened(ref, index);
-                  navigationShell.goBranch(
-                    index,
-                    initialLocation: index == navigationShell.currentIndex,
-                  );
-                },
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: NavigationBar(
+                    height: navBarHeight,
+                    selectedIndex: navigationShell.currentIndex,
+                    destinations: [
+                      for (final tab in appTabOrder)
+                        NavigationDestination(
+                          icon: _withBadge(Icon(tab.icon), badgeFor(tab)),
+                          selectedIcon:
+                              _withBadge(Icon(tab.selectedIcon), badgeFor(tab)),
+                          label: tab.label,
+                        ),
+                    ],
+                    onDestinationSelected: (index) {
+                      if (index != navigationShell.currentIndex) {
+                        Haptics.selection();
+                      }
+                      _onTabOpened(ref, index);
+                      navigationShell.goBranch(
+                        index,
+                        initialLocation: index == navigationShell.currentIndex,
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
     );

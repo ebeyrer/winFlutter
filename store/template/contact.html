@@ -28,10 +28,22 @@
   <h2>Google Play, phone (1080 x 1920) and feature graphic (1024 x 500)</h2>
   <div class="row play" id="play"></div>
 <script>
-  const shots = ["1-today", "2-next-step", "3-focus", "4-day-won", "5-crew", "6-progress"];
+  const shots = ["1-today", "2-close", "3-focus", "4-share", "5-crew", "6-progress"];
   for (const [id, dir] of [["iphone", "iphone-6.9"], ["ipad", "ipad-13"], ["play", "play-phone"]]) {
     const row = document.getElementById(id);
-    for (const s of shots) row.insertAdjacentHTML("beforeend", `<img src="../screenshots/${dir}/${s}.png" alt="">`);
+    for (const s of shots) {
+      const img = document.createElement("img");
+      // An App Store-only refresh may leave the earlier Play set in place.
+      const previous = {"2-close": "2-next-step", "4-share": "4-day-won"};
+      if (id === "play" && previous[s]) {
+        img.onerror = () => {
+          img.onerror = null;
+          img.src = `../screenshots/${dir}/${previous[s]}.png`;
+        };
+      }
+      img.src = `../screenshots/${dir}/${s}.png`;
+      row.appendChild(img);
+    }
   }
   document.getElementById("play").insertAdjacentHTML("beforeend",
     `<img class="fg" src="../screenshots/play-feature-graphic.png" alt="">`);

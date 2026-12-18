@@ -1,10 +1,9 @@
 # Win the Year: store listing
 
 Draft for App Store Connect and Google Play. Nothing here is entered in either console.
-Character counts are measured; the limit is in brackets. This file replaces the copy parts of
-`docs/launch/APP_STORE_LISTING.md` (that file still holds the privacy, review and open items).
+Limits appear in brackets. See [App Privacy and age rating](../docs/app-review/PRIVACY_LABEL.md) for the questionnaire.
 
-The images are in `store/screenshots/`. To make them again after a UI change, run `store/build.sh`.
+The images are in `store/screenshots/`. To make them again after a UI change, run `APP_STORE_ONLY=1 store/build.sh` for Apple or `store/build.sh` for both stores.
 
 ## Name and subtitle
 
@@ -18,9 +17,9 @@ Other subtitle, if you prefer the social angle: `Win today. Friends keep score.`
 
 ## Promotional text [170] (App Store, can change without a new build)
 
-> Pick 1 to 3 Must-Wins each day. Finish them all and the day is a W. Block the apps that pull you away while you focus, and let your crew keep score.
+> Pick up to 3 Must-Wins. Get them done, close the day and share your W. See who’s ahead in your Crew and use Screen Time to block distractions during Focus.
 
-148 characters.
+155 characters.
 
 ## Google Play short description [80]
 
@@ -31,85 +30,54 @@ Other subtitle, if you prefer the social angle: `Win today. Friends keep score.`
 ## Keywords [100] (App Store only)
 
 ```
-todo,to do,focus,habit,planner,accountability,app blocker,goals,streak,timer,routine,checklist
+planner,todo,focus,screen time,app blocker,accountability,streak,calendar,goals,timer,habits,friends
 ```
 
-97 characters. No word repeats the name or the subtitle (Apple indexes those already).
+100 characters.
 
 ## Description [4000]
 
-Same text for both stores. 1,814 characters.
+1,214 characters.
 
 ```
 Win the Year is a daily planner with a scoreboard.
 
-Each day, pick one to three Must-Wins: the tasks that make the day count. Finish all of them and the day is a W. Leave one open and it is an L. Stack the Ws, and watch your year fill up.
+Pick one to three Must-Wins. Finish them all and the day is a W. Leave one open and it’s an L. Nice-to-Dos are a bonus. They never cost you the day.
 
-A short list you can finish. A next step when you are stuck. Friends who see the score.
+TODAY
+What would make today a win? Put those few things at the top of your list. Check them off as you go.
 
-HOW A DAY WORKS
-• Pick your Must-Wins. Add Nice-to-Dos if you like; they never count against you.
-• Stuck? Turn on Next step. Choose one Must-Win and write a tiny first step, two minutes or less.
-• Start a focus session on it: 15, 25, 45 or 60 minutes.
-• Check off the last Must-Win and the day is a W.
-• Ws in a row make your streak. An L starts a new one.
+FOCUS
+Give one Must-Win your full attention. Start a session and block the apps you pick with Screen Time on iPhone and iPad. Bring your Crew along for accountability. Quit early and your Crew gets a heads-up. The optional clown-filter photo goes only to that Crew.
 
-FOCUS SESSIONS THAT HOLD
-• Block the apps you choose for the length of a session (Screen Time on iPhone and iPad).
-• Make an early exit harder: finish a set number of tasks first, or ask your crew.
-• Focus with a crew, and quitting early takes a clown-filter photo that only that crew sees. You can turn the photo check off.
+CLOSE THE DAY
+See your W or L. Decide what to carry over, pick tomorrow’s Must-Wins and jot down a reflection while the day is fresh.
 
-A CREW THAT KEEPS SCORE
-• Add friends by username, invite link or your contacts.
-• See who is focusing right now, and keep a streak with each friend.
-• Quit a crew session early and that crew gets a heads-up. Day alerts are off until you turn them on.
+PROGRESS
+Stack Ws to build a streak. Check the calendar for the days you won and the ones you missed. See how your year is going at a glance.
 
-MADE FOR BRAINS THAT DRIFT
-• One clear next step at the top of Today.
-• Add tasks by voice, or type a plain sentence like "call mom tomorrow".
-• Trackers, notes and a daily reflection in the same place.
-• See your streak, your month and your year at a glance.
+CREW
+Add friends by username or invite link. See who’s focusing and who’s ahead on weekly wins.
 
-YOUR DATA
-No ads and no third-party tracking. You need an account, and an internet connection to save tasks. You can delete your account and all of its data in Settings.
+SHARE YOUR W
+Send your streak and your last seven days as a card. Task titles stay private unless you choose to include them.
 
+No ads. No third-party tracking. You need an account and an internet connection to save tasks. You can delete your account in Settings.
 ```
 
 ## What's New
 
-Version 1.0:
-
 ```
-The first release. Pick your Must-Wins, win the day, and start your streak.
+Today puts your Must-Wins first. Close the day with a W or L and pick tomorrow’s list. See your year and calendar in Progress, compare weekly wins with your Crew and share your W. Focus uses Screen Time to keep distractions out of the way.
 ```
 
-Template for later releases (short, plain, one line each):
+## App Store screenshots
 
-```
-• New: ...
-• Better: ...
-• Fixed: ...
-```
+1. Today with two of three Must-Wins done
+2. Close the day with a W
+3. Focus session
+4. Share your W
+5. Crew weekly wins
+6. Progress and the year verdict
 
-## Screenshot captions (the same in every set)
-
-| # | Screen | Header | Subhead |
-|---|---|---|---|
-| 1 | Today, 1 of 3 Must-Wins done, 10-day streak | Pick 3. Win the day. | Finish every Must-Win and the day is a W. |
-| 2 | Next step with a starter step and session lengths | Stuck? Start smaller. | One Must-Win. One tiny first step. |
-| 3 | Focus: start a session with a crew and an exit rule | Lock out distractions. | Block the apps you pick while you focus. |
-| 4 | The day-won card | Finish them. Get the W. | Every won day grows your streak. |
-| 5 | Crew: focusing now, alerts, streaks | Your crew keeps score. | See who is focusing right now. |
-| 6 | Progress: streaks, month, year grid | Watch your year fill up. | Every day is a W or an L. Stack the Ws. |
-
-All names and tasks in the images are made up (Alex, Sam, Maya, Jordan). The date in the app
-("Day 350 of 365") is the day of the capture.
-
-## Check before you submit (borderline items)
-
-1. **No health or medical wording.** Evan's call: the app is about clearing away distractions, not a health product. The `adhd` keyword and the "not a medical device" line were removed; "Made for brains that drift" stays as plain, playful copy.
-2. **The clown photo.** A real feature that App Review will see. The copy matches the app: on by default for crew sessions, crew-only, and it can be turned off. It is a face photo, so keep the wording playful but exact, and keep it out of the images (it is).
-3. **Stakes (charity pledges).** Left out of the copy and the images on purpose. No money moves in the app, but "stake" and "owe" wording invites gambling and payment questions in review.
-4. **Google Play.** The blocking on Android uses an Accessibility service, which needs the Play permissions declaration (`docs/production-readiness.md` 2.2). The Play images use the Android look, but Android is not release-ready yet. The phrase "Screen Time" appears only for iPhone and iPad.
-5. **iPad.** The iPad images show the real iPad layout: the phone layout in a centred column. If you limit the app to iPhone, skip `store/screenshots/ipad-13/`.
-6. **"Day 350 of 365" and the date** come from the capture day. Run `store/build.sh` again near launch if you want a different date in the images.
+The captions live in `store/template/slides.html`. All demo names and tasks are made up.
