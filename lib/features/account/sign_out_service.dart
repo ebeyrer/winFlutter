@@ -31,8 +31,7 @@ import '../social/crew_session_service.dart';
 ///
 /// These keys are settings of the device, not data of a user:
 /// - The theme (palette and light or dark mode).
-/// - The daily reminder (on or off, hour, minute). The OS keeps the
-///   scheduled notification, so the setting must agree with it.
+/// - Reminder switches, local times and quiet days.
 /// - The one-hand mode and the screen padding (layout of this device).
 const Set<String> deviceSettingKeys = {
   'app_theme_mode',
@@ -40,6 +39,11 @@ const Set<String> deviceSettingKeys = {
   'reminder.enabled',
   'reminder.hour',
   'reminder.minute',
+  'reminder.afternoon.enabled',
+  'reminder.afternoon.minutes',
+  'reminder.evening.enabled',
+  'reminder.evening.minutes',
+  'reminder.quiet',
   'settings_one_hand_mode_enabled',
   'settings_one_hand_mode_hand',
   'settings_disable_horizontal_screen_padding',

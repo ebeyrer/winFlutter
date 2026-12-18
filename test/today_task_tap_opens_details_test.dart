@@ -10,7 +10,7 @@ import 'package:win_flutter/features/today/today_models.dart';
 
 void main() {
   testWidgets(
-    'Tapping a task on Today opens Task Details (same as Tasks screen)',
+    'Long press exposes task details on Today',
     (WidgetTester tester) async {
       // Seed a local/demo-mode task so the test doesn't rely on Quick add UI.
       final now = DateTime.now();
@@ -60,19 +60,18 @@ void main() {
 
       // Scroll to the Must-Wins section and then to the task row title.
       final mustWinsHeader = find.text('Must-Wins');
-      await tester.scrollUntilVisible(mustWinsHeader, 250, scrollable: scrollable());
+      await tester.scrollUntilVisible(
+        mustWinsHeader,
+        250,
+        scrollable: scrollable(),
+      );
 
       final taskRow = find.text(title);
       await tester.scrollUntilVisible(taskRow, 250, scrollable: scrollable());
-      final rowTile =
-          find.ancestor(of: taskRow, matching: find.byType(ListTile)).first;
-
-      // Trigger the same callback path as a user tap. (Using the callback
-      // directly avoids flakiness around gesture disambiguation in widget tests
-      // when multiple detectors are present.)
-      final tile = tester.widget<ListTile>(rowTile);
-      expect(tile.onTap, isNotNull);
-      tile.onTap!();
+      await tester.pumpAndSettle();
+      await tester.longPress(taskRow);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Task details'));
       await tester.pumpAndSettle();
 
       // AppScaffold title for the details screen.
@@ -80,4 +79,3 @@ void main() {
     },
   );
 }
-

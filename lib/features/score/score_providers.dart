@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/social/social_models.dart';
 import '../../data/social/social_providers.dart';
 import '../../utils/ymd_utils.dart';
+import '../rollups/progress_providers.dart';
 import '../today/today_controller.dart';
 import '../today/today_date_label.dart' show shiftCalendarDays;
 import 'day_ledger.dart';
@@ -59,7 +60,10 @@ final scoreSummaryProvider =
   final yesterdayTasks = ref.watch(
     todayControllerProvider(yesterdayYmd).select((d) => d.tasks),
   );
-  final settled = ref.watch(myDayResultsProvider).value ?? const [];
+  // With an account these are the server results. In demo and local mode
+  // they come from the tasks on the device, as on the Progress screen, so
+  // the streak and the last 7 days agree with Progress.
+  final settled = ref.watch(progressDayResultsProvider).value ?? const [];
   final ledger = ref.watch(dayLedgerProvider(yesterdayYmd)).value;
   final tally = DayTally.of(todayTasks);
   // A Must-Win that moved off yesterday before 03:00 still counts there.

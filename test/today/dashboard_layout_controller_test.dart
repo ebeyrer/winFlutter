@@ -14,10 +14,8 @@ void main() {
       DashboardSectionId.date,
       DashboardSectionId.mustWins,
       DashboardSectionId.niceToDo,
-      DashboardSectionId.quickAdd,
-      DashboardSectionId.focus,
+      DashboardSectionId.habits,
       DashboardSectionId.reflection,
-      DashboardSectionId.trackers,
     ]);
   });
 
@@ -40,8 +38,7 @@ void main() {
     expect(prefs.getStringList('today_dashboard_section_order_v1'), isNull);
   });
 
-  test('a saved v2 order keeps its order and gets missing sections',
-      () async {
+  test('a saved v2 order keeps its order and gets missing sections', () async {
     SharedPreferences.setMockInitialValues({
       'today_dashboard_section_order_v2': [
         'reflection',
@@ -58,12 +55,10 @@ void main() {
 
     expect(c.state, const [
       DashboardSectionId.reflection,
-      DashboardSectionId.trackers,
       DashboardSectionId.mustWins,
       DashboardSectionId.niceToDo,
+      DashboardSectionId.habits,
       DashboardSectionId.date,
-      DashboardSectionId.focus,
-      DashboardSectionId.quickAdd,
     ]);
     expect(
       prefs.getStringList('today_dashboard_section_order_v2'),

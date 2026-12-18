@@ -40,7 +40,8 @@ import '../../../ui/components/clown_cam_gate_sheet.dart';
 import '../../../ui/components/shame_delay_sheet.dart';
 import '../../social/crew_preferences.dart';
 import '../../social/ui/crew_picker_sheet.dart';
-import '../../../data/social/social_providers.dart' show socialRepositoryProvider;
+import '../../../data/social/social_providers.dart'
+    show socialRepositoryProvider;
 import '../../../app/errors.dart';
 import '../../../ui/components/error_state.dart';
 import '../../../ui/components/fit_segments.dart';
@@ -87,7 +88,8 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
   Widget build(BuildContext context) {
     ref.listen<AsyncValue<FocusSession?>>(
       activeFocusSessionProvider,
-      (previous, next) => _maybeTriggerWCelebration(previous: previous, next: next),
+      (previous, next) =>
+          _maybeTriggerWCelebration(previous: previous, next: next),
     );
 
     final active = ref.watch(activeFocusSessionProvider);
@@ -97,6 +99,15 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
 
     return AppScaffold(
       title: 'Focus',
+      leading: BackButton(
+        onPressed: () {
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/today');
+          }
+        },
+      ),
       actions: [
         IconButton(
           tooltip: 'Focus history',
@@ -140,8 +151,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
                     return ErrorState(
                       title: 'Couldn’t load your focus session',
                       message: friendlyError(active.error!),
-                      onRetry: () =>
-                          ref.invalidate(activeFocusSessionProvider),
+                      onRetry: () => ref.invalidate(activeFocusSessionProvider),
                     );
                   }
 
@@ -171,18 +181,7 @@ class _FocusDashboardScreenState extends ConsumerState<FocusDashboardScreen> {
                       ),
                     );
                   }
-                  if (sessionActive) {
-                    return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.s12),
-                        child: Text(
-                          'Session already running. End it to start a new one.',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ),
-                    );
-                  }
-
+                  if (sessionActive) return const SizedBox.shrink();
                   final startCard = policies.when(
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
@@ -291,6 +290,16 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
     final plannedEndAt = session.effectivePlannedEndAt(now);
     final remaining = plannedEndAt.difference(now);
     final mmss = _formatRemaining(remaining);
+    final day = ref.watch(
+      todayControllerProvider(
+        DateFormat('yyyy-MM-dd').format(session.startedAt),
+      ),
+    );
+    final tasks =
+        day.tasks.where((t) => t.type == TodayTaskType.mustWin && !t.isDeleted);
+    final task = tasks.where((t) => t.id == day.focusTaskId).firstOrNull ??
+        tasks.where((t) => !t.completed).firstOrNull;
+
     final totalDuration = plannedEndAt.difference(session.startedAt);
     final elapsed = now.difference(session.startedAt);
     final progress = totalDuration.inSeconds > 0
@@ -400,56 +409,71 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
           ),
         ],
         Gap.h16,
-        // Large timer display
+
         Center(
-          child: Text(
-            mmss,
-            style: theme.textTheme.displayMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-        Gap.h4,
-        Center(
-          child: Text(
-            paused ? 'Paused' : 'remaining',
-            key: const Key('focus_remaining_label'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+          child: SizedBox.square(
+            dimension: 220,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: CircularProgressIndicator(
+                    value: 1 - progress,
+                    strokeWidth: 10,
+                    strokeCap: StrokeCap.round,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: FittedBox(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          mmss,
+                          style: theme.textTheme.displayMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          paused
+                              ? 'Paused'
+                              : 'of ${totalDuration.inMinutes} minutes',
+                          key: const Key('focus_remaining_label'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
         Gap.h16,
-        LinearProgressIndicator(value: progress),
-        Gap.h8,
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            // Flexible: on a narrow phone with some times ("10:58 PM") the
-            // two labels were a fraction of a pixel too wide.
-            Flexible(
-              child: Text(
-                'Started ${DateFormat.jm().format(session.startedAt)}',
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
+        if (task != null)
+          Center(
+            child: Text(
+              task.title,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge,
             ),
-            Gap.w8,
-            Flexible(
-              child: Text(
-                'Ends ${DateFormat.jm().format(plannedEndAt)}',
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
+          ),
+        Center(child: Text('Ends at ${DateFormat.jm().format(plannedEndAt)}')),
+        Gap.h16,
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.shield_outlined),
+            title: const Text('Dumb Phone Mode'),
+            subtitle: Text(
+              'App restrictions are active${policy == null ? "" : " · ${policy.name}"}. Reminders are paused.',
             ),
-          ],
+          ),
         ),
+        Gap.h16,
         if (unlockRequiredCount > 0 && unlockYmd != null) ...[
           _UnlockToEndEarlySection(
             ymd: unlockYmd,
@@ -504,107 +528,113 @@ class _ActiveSessionCardState extends ConsumerState<_ActiveSessionCard> {
           ),
           Gap.h16,
         ],
+        if (!endsAsCompleted(session, now)) ...[
+          const Text(
+            'Ending early with your Crew may require a clown photo and send an alert.',
+          ),
+          Gap.h12,
+        ],
         HoldToConfirmButton(
-          holdDuration: Duration(seconds: effectiveFriction.holdToUnlockSeconds),
+          holdDuration:
+              Duration(seconds: effectiveFriction.holdToUnlockSeconds),
           label: requireSelfieToEndEarly
               ? 'Hold, then photo check to end'
               : unlockSatisfied
-                  ? 'Hold to end early'
+                  ? 'End session early'
                   : 'Complete tasks to end early',
           icon: Icons.stop_circle,
           enabled: !widget.isEnding && unlockSatisfied,
           busyLabel: 'Ending…',
           onConfirmed: () async {
-                // Capture the controller before any await; `ref` can't be used after dispose.
-                final gateController =
-                    ref.read(dumbPhoneSessionGateControllerProvider.notifier);
+            // Capture the controller before any await; `ref` can't be used after dispose.
+            final gateController =
+                ref.read(dumbPhoneSessionGateControllerProvider.notifier);
 
-                final activeController =
-                    ref.read(activeFocusSessionProvider.notifier);
+            final activeController =
+                ref.read(activeFocusSessionProvider.notifier);
 
-                // F15: with less than 60 s left the session is done. End it
-                // as completed: no talk-down, no photo check, no alert.
-                if (endsAsCompleted(session, DateTime.now())) {
-                  await activeController.endSession(
-                    reason: FocusSessionEndReason.completed,
-                  );
-                  return;
-                }
+            // F15: with less than 60 s left the session is done. End it
+            // as completed: no talk-down, no photo check, no alert.
+            if (endsAsCompleted(session, DateTime.now())) {
+              await activeController.endSession(
+                reason: FocusSessionEndReason.completed,
+              );
+              return;
+            }
 
-                // Crew v2 (R8, R17): the crew gets a chance to talk the user
-                // down first. With no crew (or offline) this goes straight on.
-                List<Profile>? crew;
-                try {
-                  crew = await activeCrewProfiles(ref, session.id)
-                      .timeout(const Duration(seconds: 5));
-                } catch (_) {
-                  crew = null;
-                }
-                if (!context.mounted) return;
-                final crewGate = await runCrewEndGate(
-                  context,
-                  ref,
-                  session,
-                  crew: crew,
-                  crewLoaded: true,
-                );
-                if (crewGate != CrewEndGate.proceed) return;
+            // Crew v2 (R8, R17): the crew gets a chance to talk the user
+            // down first. With no crew (or offline) this goes straight on.
+            List<Profile>? crew;
+            try {
+              crew = await activeCrewProfiles(ref, session.id)
+                  .timeout(const Duration(seconds: 5));
+            } catch (_) {
+              crew = null;
+            }
+            if (!context.mounted) return;
+            final crewGate = await runCrewEndGate(
+              context,
+              ref,
+              session,
+              crew: crew,
+              crewLoaded: true,
+            );
+            if (crewGate != CrewEndGate.proceed) return;
 
-                // Apply the configured "unlock delay" as a baseline.
-                // (Android also enforces this delay on the native blocking screen.)
-                if (effectiveFriction.unlockDelaySeconds > 0) {
-                  if (!context.mounted) return;
-                  final completed = await ShameDelaySheet.show(
-                    context,
-                    delaySeconds: effectiveFriction.unlockDelaySeconds,
-                  );
-                  if (!completed) return;
-                }
+            // Apply the configured "unlock delay" as a baseline.
+            // (Android also enforces this delay on the native blocking screen.)
+            if (effectiveFriction.unlockDelaySeconds > 0) {
+              if (!context.mounted) return;
+              final completed = await ShameDelaySheet.show(
+                context,
+                delaySeconds: effectiveFriction.unlockDelaySeconds,
+              );
+              if (!completed) return;
+            }
 
-                Future<bool> ensureSelfieValidated(BuildContext ctx) async {
-                  if (!requireSelfieToEndEarly) return true;
-                  if (kIsWeb) {
-                    if (ctx.mounted) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        const SnackBar(
-                          content: Text('Photo check is not supported on web.'),
-                        ),
-                      );
-                    }
-                    return false;
-                  }
-                  // Round the minutes that are left up, so 30 s shows as 1 min.
-                  final left =
-                      session.plannedEndAt.difference(DateTime.now()).inSeconds;
-                  return await ClownCamGateSheet.show(
-                    ctx,
-                    sessionId: session.id,
-                    minutesLeft: left > 0 ? (left / 60).ceil() : null,
+            Future<bool> ensureSelfieValidated(BuildContext ctx) async {
+              if (!requireSelfieToEndEarly) return true;
+              if (kIsWeb) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text('Photo check is not supported on web.'),
+                    ),
                   );
                 }
+                return false;
+              }
+              // Round the minutes that are left up, so 30 s shows as 1 min.
+              final left =
+                  session.plannedEndAt.difference(DateTime.now()).inSeconds;
+              return await ClownCamGateSheet.show(
+                ctx,
+                sessionId: session.id,
+                minutesLeft: left > 0 ? (left / 60).ceil() : null,
+              );
+            }
 
-                if (!context.mounted) return;
-                await gateController.endSession(
-                  context: context,
-                  reason: FocusSessionEndReason.userEarlyExit,
-                  ensureSelfieValidated: ensureSelfieValidated,
-                );
+            if (!context.mounted) return;
+            await gateController.endSession(
+              context: context,
+              reason: FocusSessionEndReason.userEarlyExit,
+              ensureSelfieValidated: ensureSelfieValidated,
+            );
 
-                if (!context.mounted) return;
-                final stillActive =
-                    ref.read(activeFocusSessionProvider).value?.isActive ==
-                        true;
-                // F24: say what happened.
-                if (!stillActive) {
-                  await showSessionEndedSheet(
-                    context,
-                    kind: crew != null
-                        ? SessionEndedKind.earlyWithCrew
-                        : SessionEndedKind.solo,
-                    crew: crew ?? const [],
-                  );
-                }
-              },
+            if (!context.mounted) return;
+            final stillActive =
+                ref.read(activeFocusSessionProvider).value?.isActive == true;
+            // F24: say what happened.
+            if (!stillActive) {
+              await showSessionEndedSheet(
+                context,
+                kind: crew != null
+                    ? SessionEndedKind.earlyWithCrew
+                    : SessionEndedKind.solo,
+                crew: crew ?? const [],
+              );
+            }
+          },
         ),
         Gap.h8,
         Text(
@@ -673,6 +703,14 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
     final requireSelfieToEndEarly = gate?.requireSelfieToEndEarly == true;
     final sessionActive = gate?.sessionActive == true;
     final now = DateTime.now();
+    final sessionDay = DateFormat('yyyy-MM-dd').format(now);
+    final plan = ref.watch(todayControllerProvider(sessionDay));
+    final choices = plan.tasks
+        .where(
+          (t) =>
+              !t.isDeleted && t.type == TodayTaskType.mustWin && !t.completed,
+        )
+        .toList();
     final endAt = _endAtForToday(now: now);
     final endAtIsValid = endAt != null && endAt.isAfter(now);
     final endAtDurationMinutes = endAt?.difference(now).inMinutes;
@@ -743,6 +781,32 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
           ),
         ),
         Gap.h12,
+        if (choices.isNotEmpty) ...[
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Must-Win'),
+            value: choices
+                    .where((t) => t.id == plan.focusTaskId)
+                    .firstOrNull
+                    ?.id ??
+                choices.first.id,
+            items: [
+              for (final t in choices)
+                DropdownMenuItem(
+                  value: t.id,
+                  child: Text(
+                    t.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (id) => ref
+                .read(todayControllerProvider(sessionDay).notifier)
+                .setFocusTaskId(id),
+          ),
+          Gap.h12,
+        ],
         if (policies.isEmpty)
           Text(
             'Tap $kStartFocusSessionLabel to get started',
@@ -764,18 +828,26 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
             decoration: const InputDecoration(labelText: 'Policy'),
           ),
         Gap.h16,
-        FitSegments(child: SegmentedButton<_StartSessionMode>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: _StartSessionMode.duration, label: Text('Duration')),
-            ButtonSegment(value: _StartSessionMode.endAt, label: Text('End at')),
-          ],
-          selected: {_mode},
-          onSelectionChanged: (set) {
-            if (set.isEmpty) return;
-            setState(() => _mode = set.first);
-          },
-        ),),
+        FitSegments(
+          child: SegmentedButton<_StartSessionMode>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: _StartSessionMode.duration,
+                label: Text('Duration'),
+              ),
+              ButtonSegment(
+                value: _StartSessionMode.endAt,
+                label: Text('End at'),
+              ),
+            ],
+            selected: {_mode},
+            onSelectionChanged: (set) {
+              if (set.isEmpty) return;
+              setState(() => _mode = set.first);
+            },
+          ),
+        ),
         Gap.h12,
         if (_mode == _StartSessionMode.duration) ...[
           Text(
@@ -808,7 +880,9 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                   },
             icon: const Icon(Icons.schedule, size: 18),
             label: Text(
-              _endTime == null ? 'Pick end time' : 'End at ${_endTime!.format(context)}',
+              _endTime == null
+                  ? 'Pick end time'
+                  : 'End at ${_endTime!.format(context)}',
             ),
           ),
           if (_endTime != null && !endAtIsValid) ...[
@@ -821,7 +895,9 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
               ),
             ),
           ],
-          if (_endTime != null && endAtIsValid && endAtDurationMinutes != null) ...[
+          if (_endTime != null &&
+              endAtIsValid &&
+              endAtDurationMinutes != null) ...[
             Gap.h8,
             Text(
               'Duration: $endAtDurationMinutes min',
@@ -840,20 +916,22 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
           ),
         ),
         Gap.h8,
-        FitSegments(child: SegmentedButton<_SessionPreset>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: _SessionPreset.zero, label: Text('0')),
-            ButtonSegment(value: _SessionPreset.one, label: Text('1')),
-            ButtonSegment(value: _SessionPreset.two, label: Text('2')),
-            ButtonSegment(value: _SessionPreset.three, label: Text('3')),
-          ],
-          selected: {_preset},
-          onSelectionChanged: (set) {
-            if (set.isEmpty) return;
-            setState(() => _preset = set.first);
-          },
-        ),),
+        FitSegments(
+          child: SegmentedButton<_SessionPreset>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: _SessionPreset.zero, label: Text('0')),
+              ButtonSegment(value: _SessionPreset.one, label: Text('1')),
+              ButtonSegment(value: _SessionPreset.two, label: Text('2')),
+              ButtonSegment(value: _SessionPreset.three, label: Text('3')),
+            ],
+            selected: {_preset},
+            onSelectionChanged: (set) {
+              if (set.isEmpty) return;
+              setState(() => _preset = set.first);
+            },
+          ),
+        ),
         if (requiredUnlockCount > 0) ...[
           Gap.h4,
           Text(
@@ -904,17 +982,18 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                               ref,
                               fromDashboard: true,
                             )
-                    : () => _start(
-                          selected: selected,
-                          presetFriction: presetFriction,
-                          requiredUnlockCount: requiredUnlockCount,
-                        ),
+                        : () => _start(
+                              selected: selected,
+                              presetFriction: presetFriction,
+                              requiredUnlockCount: requiredUnlockCount,
+                            ),
                 icon: const Icon(Icons.play_arrow, size: 18),
                 label: Text(
                   policies.isEmpty
                       ? kStartFocusSessionLabel
                       : _startLabel(
-                          hasSocial: ref.watch(socialRepositoryProvider) != null,
+                          hasSocial:
+                              ref.watch(socialRepositoryProvider) != null,
                           crewIds: ref
                               .watch(effectiveCrewProvider)
                               .value
@@ -1002,23 +1081,19 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
       duration: _mode == _StartSessionMode.duration
           ? Duration(minutes: _minutes.toInt())
           : null,
-      endsAt: _mode == _StartSessionMode.endAt
-          ? computedEndsAt
-          : null,
+      endsAt: _mode == _StartSessionMode.endAt ? computedEndsAt : null,
       frictionOverride: presetFriction,
     );
     if (!started) {
       final error = ref.read(focusStartErrorProvider);
-      if (error is NoBlockedAppsSelectedException &&
-          mounted) {
+      if (error is NoBlockedAppsSelectedException && mounted) {
         await showChooseBlockedAppsDialog(context, ref);
       }
       return;
     }
     if (!mounted) return;
 
-    final session =
-        ref.read(activeFocusSessionProvider).value;
+    final session = ref.read(activeFocusSessionProvider).value;
     if (session != null && session.isActive) {
       final unlockController = ref.read(
         activeSessionTaskUnlockControllerProvider.notifier,
@@ -1042,7 +1117,7 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
         .read(todayControllerProvider(ymd).notifier)
         .enableFocusModeAndSelectDefaultTask();
     if (!mounted) return;
-    context.go('/today?ymd=$ymd');
+    // The active session replaces the setup form here.
   }
 
   static Future<bool> _confirmStart({
@@ -1064,7 +1139,8 @@ class _StartSessionCardState extends ConsumerState<_StartSessionCard> {
                 children: [
                   Text('Policy: ${policy.name}'),
                   Text(
-                      '${duration.inMinutes} minutes, ends at ${DateFormat.jm().format(endsAt)}',),
+                    '${duration.inMinutes} minutes, ends at ${DateFormat.jm().format(endsAt)}',
+                  ),
                   const SizedBox(height: 16),
                   Text(
                     '${FocusBlockCopy.whatIsBlocked} The block stays on until '
@@ -1257,8 +1333,9 @@ class _RemoteStartOnIPhoneCardState
         setState(() {
           _lastCommandId = id;
           _lastCommandStatus = status;
-          _lastCommandCreatedAt =
-              createdAtRaw != null ? DateTime.tryParse(createdAtRaw)?.toLocal() : null;
+          _lastCommandCreatedAt = createdAtRaw != null
+              ? DateTime.tryParse(createdAtRaw)?.toLocal()
+              : null;
         });
       }
 
@@ -1325,8 +1402,9 @@ class _RemoteStartOnIPhoneCardState
       final nextStatus = (row['status'] as String?)?.trim();
       final nextCommand = (row['command'] as String?)?.trim();
       final createdAtRaw = row['created_at'] as String?;
-      final nextCreatedAt =
-          createdAtRaw != null ? DateTime.tryParse(createdAtRaw)?.toLocal() : null;
+      final nextCreatedAt = createdAtRaw != null
+          ? DateTime.tryParse(createdAtRaw)?.toLocal()
+          : null;
 
       final prevStatus = _lastCommandStatus;
       setState(() {
@@ -1544,7 +1622,9 @@ class _UnlockToEndEarlySection extends ConsumerWidget {
     final byId = <String, TodayTask>{for (final t in today.tasks) t.id: t};
 
     final remaining = (requiredCount - doneCount).clamp(0, requiredCount);
-    final blocked = remaining > 0 || missingCount > 0 || requiredTaskIds.length != requiredCount;
+    final blocked = remaining > 0 ||
+        missingCount > 0 ||
+        requiredTaskIds.length != requiredCount;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1614,14 +1694,17 @@ class _UnlockToEndEarlySection extends ConsumerWidget {
                             ? Icons.check_circle
                             : Icons.radio_button_unchecked,
                         size: 20,
-                        color: t.completed ? scheme.primary : scheme.onSurfaceVariant,
+                        color: t.completed
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
                       ),
                       Gap.w8,
                       Expanded(
                         child: Text(
                           t.title,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            decoration: t.completed ? TextDecoration.lineThrough : null,
+                            decoration:
+                                t.completed ? TextDecoration.lineThrough : null,
                             color: t.completed ? scheme.onSurfaceVariant : null,
                           ),
                         ),

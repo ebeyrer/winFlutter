@@ -3,10 +3,8 @@ import 'package:flutter/material.dart';
 /// The bottom-nav tabs of the app.
 enum AppTab {
   today('/today', 'Today', Icons.today_outlined, Icons.today),
-  tasks('/tasks', 'Tasks', Icons.check_circle_outline, Icons.check_circle),
-  focus('/focus', 'Focus', Icons.lock_outline, Icons.lock),
-  crew('/crew', 'Crew', Icons.groups_outlined, Icons.groups),
-  settings('/settings', 'Settings', Icons.settings_outlined, Icons.settings);
+  progress('/progress', 'Progress', Icons.bar_chart_outlined, Icons.bar_chart),
+  crew('/crew', 'Crew', Icons.groups_outlined, Icons.groups);
 
   const AppTab(this.path, this.label, this.icon, this.selectedIcon);
 
@@ -29,8 +27,6 @@ enum AppTab {
 /// branch indexes.
 const List<AppTab> appTabOrder = [
   AppTab.today,
-  AppTab.tasks,
-  AppTab.focus,
+  AppTab.progress,
   AppTab.crew,
-  AppTab.settings,
 ];

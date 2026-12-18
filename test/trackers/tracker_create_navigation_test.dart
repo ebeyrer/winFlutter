@@ -9,6 +9,8 @@ import 'package:win_flutter/app/env.dart';
 import 'package:win_flutter/app/router.dart';
 import 'package:win_flutter/app/theme.dart';
 
+import '../open_today_more.dart';
+
 Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -29,9 +31,12 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
   return container;
 }
 
-String _location(ProviderContainer container) =>
-    container.read(routerProvider).routerDelegate.currentConfiguration.uri
-        .toString();
+String _location(ProviderContainer container) => container
+    .read(routerProvider)
+    .routerDelegate
+    .currentConfiguration
+    .uri
+    .toString();
 
 Future<void> _fillAndCreate(WidgetTester tester) async {
   await tester.enterText(
@@ -56,6 +61,16 @@ void main() {
 
     final container = await _pumpApp(tester);
 
+    await openTodayMore(tester);
+    final section = find.text('Trackers');
+    await tester.scrollUntilVisible(
+      section,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(section);
+    await tester.pumpAndSettle();
     final add = find.text('Add a tracker');
     await tester.scrollUntilVisible(
       add,

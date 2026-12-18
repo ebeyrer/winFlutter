@@ -33,7 +33,8 @@ DayResult r(int back, bool won) => DayResult(
 void main() {
   setUpAll(loadAuditFonts);
 
-  test('J4.1 a day with zero Must-Wins is neither W nor L, no friend '
+  test(
+      'J4.1 a day with zero Must-Wins is neither W nor L, no friend '
       'alert, and it does not reset the streak', () {
     // Jo wins Mon-Fri, plans nothing on Saturday (a rest day), wins Sunday.
     // Saturday has no result on the server (no row, no lost_day alert).
@@ -73,7 +74,8 @@ void main() {
     );
   });
 
-  test('J4.3 editing yesterday after the server settled it: the week strip '
+  test(
+      'J4.3 editing yesterday after the server settled it: the week strip '
       'keeps the L, Today for yesterday shows it done', () {
     // WEIRD: after 03:00 the server result is final. Jo completes the open
     // Must-Win of yesterday at 09:00 (the app allows it, see J4.4). The
@@ -110,8 +112,10 @@ void main() {
       recordLinearSyncStatus: ({required DateTime at, String? error}) async {},
     );
     addTearDown(c.dispose);
-    expect(await c.addTask(title: 'Late plan', type: TodayTaskType.mustWin),
-        isTrue,);
+    expect(
+      await c.addTask(title: 'Late plan', type: TodayTaskType.mustWin),
+      isTrue,
+    );
     expect(await c.toggleTaskCompleted(c.state.tasks.single.id), isTrue);
   });
 
@@ -122,17 +126,19 @@ void main() {
       ('Ship the report', TodayTaskType.mustWin, false),
       ('Call the bank', TodayTaskType.mustWin, true),
     ]);
-    await tester.pumpWidget(await simApp(
-      userId: 'jo',
-      repo: SimServer().repoFor('jo'),
-      prefs: {y.key: y.value},
-    ),);
+    await tester.pumpWidget(
+      await simApp(
+        userId: 'jo',
+        repo: SimServer().repoFor('jo'),
+        prefs: {y.key: y.value},
+      ),
+    );
     await settle(tester);
-    await tapAndSettle(tester, find.byTooltip('Previous day'));
+    await tapAndSettle(tester, find.byTooltip('Change date'));
+    await tapAndSettle(tester, find.text('Previous day'));
+    expect(find.text('L'), findsOneWidget);
     await shot(tester, 'j4-yesterday-open-mustwin');
     expect(find.text('Ship the report'), findsOneWidget);
-    // Actual: the quick add and the check boxes work as on today. There is
-    // no W/L for the day and no note that the result is (or will be) final.
     expect(find.textContaining('lost'), findsNothing);
     expect(find.textContaining('final'), findsNothing);
   });

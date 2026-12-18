@@ -8,6 +8,8 @@ import 'package:win_flutter/app/env.dart';
 import 'package:win_flutter/app/theme.dart';
 import 'package:win_flutter/features/today/today_models.dart';
 
+import '../open_today_more.dart';
+
 /// The focus lane on Today must keep its buttons in even rows: one row of
 /// focus-session lengths and one row of three secondary actions. Before this, the
 /// buttons wrapped as 1 + 4 + 2 + 1 on a small phone.
@@ -62,6 +64,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await openTodayMore(tester);
       final exit = find.text('Close');
       await tester.scrollUntilVisible(
         exit,

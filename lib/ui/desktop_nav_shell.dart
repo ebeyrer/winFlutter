@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -102,7 +103,9 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
         ),
         action: success
             ? SnackBarAction(
-                label: 'View', onPressed: () => _navigateToTab(AppTab.today),)
+                label: 'View',
+                onPressed: () => _navigateToTab(AppTab.today),
+              )
             : null,
       ),
     );
@@ -118,7 +121,9 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
         content: Text(success ? 'Habit added: "$name"' : 'Failed to add habit'),
         action: success
             ? SnackBarAction(
-                label: 'View', onPressed: () => _navigateToTab(AppTab.today),)
+                label: 'View',
+                onPressed: () => _navigateToTab(AppTab.today),
+              )
             : null,
       ),
     );
@@ -139,7 +144,9 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
       SnackBar(
         content: const Text('Note added to reflection'),
         action: SnackBarAction(
-            label: 'View', onPressed: () => _navigateToTab(AppTab.today),),
+          label: 'View',
+          onPressed: () => _navigateToTab(AppTab.today),
+        ),
       ),
     );
   }
@@ -149,13 +156,13 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
     final minutes = int.tryParse(durationText.trim()) ?? 25;
 
     // Navigate to Focus screen first.
-    _navigateToTab(AppTab.focus);
+    unawaited(context.push('/focus'));
 
     // Show instruction - actual focus start requires policy selection.
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Start a ${minutes}min focus session from the Focus tab'),
+        content: Text('Start a ${minutes}min focus session in Focus'),
         duration: const Duration(seconds: 3),
       ),
     );
@@ -193,8 +200,6 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
     // The tab order comes from appTabOrder (lib/ui/app_tabs.dart).
     const shortcuts = {
       AppTab.today: '⌘1',
-      AppTab.focus: '⌘2',
-      AppTab.settings: '⌘,',
     };
     final destinations = <_NavItem>[
       for (final tab in appTabOrder)
@@ -238,13 +243,13 @@ class _DesktopNavShellState extends ConsumerState<DesktopNavShell> {
             onInvoke: (_) => _navigateToTab(AppTab.today),
           ),
           GoToFocusIntent: CallbackAction<GoToFocusIntent>(
-            onInvoke: (_) => _navigateToTab(AppTab.focus),
+            onInvoke: (_) => context.push('/focus'),
           ),
           GoToTasksIntent: CallbackAction<GoToTasksIntent>(
-            onInvoke: (_) => _navigateToTab(AppTab.tasks),
+            onInvoke: (_) => context.push('/all-tasks'),
           ),
           GoToSettingsIntent: CallbackAction<GoToSettingsIntent>(
-            onInvoke: (_) => _navigateToTab(AppTab.settings),
+            onInvoke: (_) => context.push('/settings'),
           ),
         },
         child: Focus(

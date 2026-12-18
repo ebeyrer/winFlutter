@@ -55,10 +55,11 @@ void main() {
       await pump(tester, fullRepo());
 
       final labels = [
-        'My card',
+        'Weekly wins',
         'Focusing now',
-        'Requests',
         'Alerts',
+        'My card',
+        'Requests',
         'Crew streaks',
         'Stakes',
         'Friends',

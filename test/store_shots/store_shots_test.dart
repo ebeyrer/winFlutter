@@ -33,9 +33,11 @@ import 'package:win_flutter/features/social/social_badge.dart';
 import 'package:win_flutter/features/social/ui/crew_screen.dart';
 import 'package:win_flutter/features/today/today_models.dart';
 import 'package:win_flutter/features/today/today_screen.dart';
+import 'package:win_flutter/features/today/widgets/completion_check.dart';
 import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
 import 'package:win_flutter/utils/ymd_utils.dart';
 
+import '../open_today_more.dart';
 import '../social/fake_social_repository.dart';
 import '../ui_audit/audit_harness.dart';
 
@@ -375,6 +377,7 @@ void main() {
 
         // 2. Next step: pick one Must-Win and one small step.
         await _pump(tester, prefs: _prefs(focusMode: true, focusIndex: 0));
+        await openTodayMore(tester);
         await _scrollTo(
           tester,
           find.text('Next step'),
@@ -395,7 +398,7 @@ void main() {
 
         // 4. The day is won: check off the last Must-Win.
         await _pump(tester, prefs: _prefs(done: 2));
-        await tester.tap(find.byType(Checkbox).at(2));
+        await tester.tap(find.byType(CompletionCheck).at(2));
         await tester.pump(TodayScreen.celebrationSettle);
         await settle(tester);
         await _shoot(tester, device, '4-day-won');

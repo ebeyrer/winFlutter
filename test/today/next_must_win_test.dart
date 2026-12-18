@@ -6,11 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/app/app.dart';
 import 'package:win_flutter/app/env.dart';
 import 'package:win_flutter/app/theme.dart';
+import 'package:win_flutter/features/focus/focus_ticker_provider.dart';
 import 'package:win_flutter/features/focus/restriction_permissions_provider.dart';
 import 'package:win_flutter/features/today/today_controller.dart';
 import 'package:win_flutter/features/today/today_models.dart';
+import 'package:win_flutter/features/today/widgets/completion_check.dart';
 import 'package:win_flutter/features/today/widgets/next_must_win.dart';
 import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
+
+import '../open_today_more.dart';
 
 String _todayYmd() {
   final now = DateTime.now();
@@ -30,7 +34,7 @@ TodayTask _task(String id, String title, {bool completed = false}) => TodayTask(
     );
 
 /// Demo mode with three Must-Wins today; the first one is done.
-Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
+Future<ProviderContainer> _pumpApp(WidgetTester tester, {int hour = 9}) async {
   tester.view.physicalSize = const Size(390 * 2, 844 * 2);
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
@@ -56,6 +60,9 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
 
   final container = ProviderContainer(
     overrides: [
+      nowTickerProvider.overrideWith(
+        (ref) => Stream.value(DateTime.now().copyWith(hour: hour)),
+      ),
       sharedPreferencesProvider.overrideWithValue(prefs),
       envProvider.overrideWithValue(
         Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: true),
@@ -95,6 +102,60 @@ Finder _row(String title) =>
     find.ancestor(of: find.text(title), matching: find.byType(ListTile)).first;
 
 void main() {
+  for (final hour in [9, 20]) {
+    testWidgets('Today feature map at hour $hour', (tester) async {
+      await _pumpApp(tester, hour: hour);
+      final action = hour == 9 ? 'Start Focus' : 'Review & finish';
+      expect(find.text(action), findsOneWidget);
+      final card = find
+          .ancestor(
+            of: find.byType(NextMustWinLabel),
+            matching: find.byType(Card),
+          )
+          .first;
+      expect(tester.widget<Card>(card).clipBehavior, Clip.antiAlias);
+      final link = find.widgetWithText(TextButton, 'Add a reflection');
+      await tester.scrollUntilVisible(link, 200, scrollable: _scrollable());
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(link).dx, closeTo(195, 1));
+      expect(
+        find.ancestor(of: link, matching: find.byType(Card)),
+        findsNothing,
+      );
+      expect(
+        tester.getCenter(find.text('Nice-to-Dos')).dy,
+        lessThan(tester.getCenter(find.text('Habits')).dy),
+      );
+      expect(
+        tester.getCenter(find.text('Habits')).dy,
+        lessThan(tester.getCenter(link).dy),
+      );
+      const tools = [
+        'Next step',
+        'Trackers',
+        'All tasks',
+        'Customize dashboard',
+      ];
+      for (final label in [...tools, 'Add task or command']) {
+        expect(find.text(label), findsNothing);
+      }
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(find.text('Save reflection'), findsOneWidget);
+      await openTodayMore(tester);
+      for (final label in tools) {
+        expect(find.text(label), findsOneWidget);
+      }
+      if (hour == 20) expect(find.text('Start Focus'), findsOneWidget);
+      await tester.tap(find.text('Assistant'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Voice command'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Must-Wins'), findsOneWidget);
+    });
+  }
+
   group('nextMustWinId', () {
     test('is the first task not done, in list order', () {
       expect(
@@ -127,7 +188,10 @@ void main() {
     // Each Must-Win is a row with its own checkbox.
     for (final title in ['Send the invoice', 'Call the bank', 'Pay rent']) {
       expect(
-        find.descendant(of: _row(title), matching: find.byType(Checkbox)),
+        find.descendant(
+          of: _row(title),
+          matching: find.byType(CompletionCheck),
+        ),
         findsOneWidget,
       );
       expect(find.bySemanticsLabel('Complete $title'), findsOneWidget);
@@ -165,12 +229,7 @@ void main() {
       scrollable: _scrollable(),
     );
     await _centerRow(tester, 'Call the bank');
-    await tester.tap(
-      find.descendant(
-        of: _row('Call the bank'),
-        matching: find.byType(Checkbox),
-      ),
-    );
+    await tester.tap(find.text('Call the bank'));
     await tester.pumpAndSettle();
 
     expect(done('t2'), isTrue);
@@ -185,9 +244,7 @@ void main() {
 
     // Done with all of them: nothing is set apart.
     await _centerRow(tester, 'Pay rent');
-    await tester.tap(
-      find.descendant(of: _row('Pay rent'), matching: find.byType(Checkbox)),
-    );
+    await tester.tap(find.text('Pay rent'));
     await tester.pumpAndSettle();
     expect(done('t3'), isTrue);
     expect(find.byType(NextMustWinLabel), findsNothing);

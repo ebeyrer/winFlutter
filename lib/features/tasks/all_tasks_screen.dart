@@ -27,6 +27,7 @@ import '../today/widgets/zombie_task_alert_card.dart';
 import '../../ui/components/task_list.dart';
 import '../../ui/haptics.dart';
 import '../../ui/spacing.dart';
+import 'tasks_first_run_empty_state.dart';
 
 final _allTasksRefreshProvider = StateProvider<int>((_) => 0);
 const int _pageSize = 50;
@@ -718,6 +719,9 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
     );
 
     final Widget mainContent;
+    // A new user with no tasks at all sees what the screen is for, not an
+    // empty search and filter bar.
+    var firstRun = false;
     if (repo == null) {
       mainContent = EmptyStateCard(
         icon: Icons.cloud_off,
@@ -738,13 +742,8 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
       // The first load did not finish yet.
       mainContent = const SkeletonTaskList();
     } else if (_loaded.isEmpty) {
-      mainContent = EmptyStateCard(
-        icon: Icons.inbox_outlined,
-        title: 'No tasks yet',
-        description: 'Tasks you add here or on Today show here.',
-        ctaLabel: 'Add a task',
-        onCtaPressed: _openQuickAdd,
-      );
+      firstRun = true;
+      mainContent = TasksFirstRunEmptyState(onAdd: _openQuickAdd);
     } else {
       mainContent = _buildTasksBody(
         repo: repo,
@@ -808,43 +807,47 @@ class _AllTasksScreenState extends ConsumerState<AllTasksScreen> {
             vertical: AppSpace.s16,
           ),
           children: [
-            _FiltersCard(
-              searchController: _searchController,
-              status: _status,
-              types: _types,
-              dateScope: _dateScope,
-              sortField: _sortField,
-              sortDescending: _sortDescending,
-              groupByBuckets: _groupByBuckets,
-              selectMode: _selectMode,
-              onStatusChanged: (next) => setState(() {
-                _status = next;
-                if (_status == AllTasksStatusFilter.done) _showCompleted = true;
-                unawaited(_saveViewPrefs());
-              }),
-              onTypeToggled: (type, enabled) => setState(() {
-                enabled ? _types.add(type) : _types.remove(type);
-                unawaited(_saveViewPrefs());
-              }),
-              onDateScopeChanged: (next) => setState(() {
-                _dateScope = next;
-                unawaited(_saveViewPrefs());
-              }),
-              onSortFieldChanged: (next) => setState(() {
-                _sortField = next;
-                unawaited(_saveViewPrefs());
-              }),
-              onToggleSortDirection: () => setState(() {
-                _sortDescending = !_sortDescending;
-                unawaited(_saveViewPrefs());
-              }),
-              onGroupByBucketsChanged: (enabled) => setState(() {
-                _groupByBuckets = enabled;
-                unawaited(_saveViewPrefs());
-              }),
-              onSearchChanged: () => setState(() {}),
-            ),
-            Gap.h16,
+            if (!firstRun) ...[
+              _FiltersCard(
+                searchController: _searchController,
+                status: _status,
+                types: _types,
+                dateScope: _dateScope,
+                sortField: _sortField,
+                sortDescending: _sortDescending,
+                groupByBuckets: _groupByBuckets,
+                selectMode: _selectMode,
+                onStatusChanged: (next) => setState(() {
+                  _status = next;
+                  if (_status == AllTasksStatusFilter.done) {
+                    _showCompleted = true;
+                  }
+                  unawaited(_saveViewPrefs());
+                }),
+                onTypeToggled: (type, enabled) => setState(() {
+                  enabled ? _types.add(type) : _types.remove(type);
+                  unawaited(_saveViewPrefs());
+                }),
+                onDateScopeChanged: (next) => setState(() {
+                  _dateScope = next;
+                  unawaited(_saveViewPrefs());
+                }),
+                onSortFieldChanged: (next) => setState(() {
+                  _sortField = next;
+                  unawaited(_saveViewPrefs());
+                }),
+                onToggleSortDirection: () => setState(() {
+                  _sortDescending = !_sortDescending;
+                  unawaited(_saveViewPrefs());
+                }),
+                onGroupByBucketsChanged: (enabled) => setState(() {
+                  _groupByBuckets = enabled;
+                  unawaited(_saveViewPrefs());
+                }),
+                onSearchChanged: () => setState(() {}),
+              ),
+              Gap.h16,
+            ],
             Builder(
               builder: (context) {
                 final zombiesAsync = ref.watch(zombieTasksProvider);

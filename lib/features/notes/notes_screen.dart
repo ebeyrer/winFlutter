@@ -14,6 +14,7 @@ import '../../ui/components/note_search_bar.dart';
 import '../../ui/spacing.dart';
 import '../../app/errors.dart';
 import '../../ui/components/error_state.dart';
+import 'notes_first_run_empty_state.dart';
 
 /// Refresh provider to trigger list updates
 final _notesRefreshProvider = StateProvider<int>((_) => 0);
@@ -174,6 +175,15 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
     NotesRepository? repo,
     AsyncValue<List<Note>> asyncNotes,
   ) {
+    // A new user with no notes at all sees what Notes is for, not an empty
+    // search and filter bar.
+    final firstRun = repo != null &&
+        _searchQuery.trim().isEmpty &&
+        _selectedType == null &&
+        !_showPinned &&
+        !_showArchived &&
+        asyncNotes.value?.isEmpty == true;
+    if (firstRun) return [NotesFirstRunEmptyState(onAdd: _createNote)];
     return [
       NoteSearchBar(
         onSearchChanged: _onSearchChanged,

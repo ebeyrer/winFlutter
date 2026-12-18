@@ -18,13 +18,11 @@ void main() {
     }
   });
 
-  test('default_order_is_today_tasks_focus_crew_settings', () {
+  test('default_order_is_today_progress_crew', () {
     expect(appTabOrder, [
       AppTab.today,
-      AppTab.tasks,
-      AppTab.focus,
+      AppTab.progress,
       AppTab.crew,
-      AppTab.settings,
     ]);
   });
 
@@ -51,20 +49,39 @@ void main() {
       expect(nav.selectedIndex, tab.branchIndex, reason: tab.path);
     }
 
-    // Sub-routes stay in their tab's branch.
-    for (final (path, tab) in [
-      ('/focus/history', AppTab.focus),
-      ('/settings/notes', AppTab.settings),
-      ('/tasks/cleanup', AppTab.tasks),
-    ]) {
+    for (final path in ['/rollups', '/settings/rollups', '/tasks']) {
       await goTo(tester, path);
-      final shell = tester.widget<StatefulNavigationShell>(
-        find.byType(StatefulNavigationShell),
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        path == '/tasks' ? 0 : 1,
       );
-      expect(shell.currentIndex, tab.branchIndex, reason: path);
     }
   });
 
+  testWidgets('each avatar opens Settings and back restores the tab',
+      (tester) async {
+    useDevice(tester, iphoneProMax);
+    await tester.pumpWidget(await auditScope());
+    await settle(tester);
+    for (final tab in appTabOrder) {
+      await goTo(tester, tab.path);
+      if (tab.path == '/today') {
+        await tester.tap(find.byTooltip('Settings and more'));
+        await settle(tester);
+        await tester.tap(find.text('Settings'));
+      } else {
+        await tester.tap(find.byTooltip('Settings'));
+      }
+      await settle(tester);
+      expect(find.text('Settings'), findsOneWidget);
+      await tester.pageBack();
+      await settle(tester);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        tab.branchIndex,
+      );
+    }
+  });
   testWidgets('tapping_a_tab_label_opens_that_tab', (tester) async {
     useDevice(tester, iphoneProMax);
     await tester.pumpWidget(await auditScope());

@@ -16,54 +16,78 @@ import '../ui_audit/audit_harness.dart';
 import 'support/sim_app.dart';
 import 'support/sim_fakes.dart';
 
-final _sheetSwitch = find.descendant(
-    of: find.byType(BottomSheet), matching: find.byType(Switch),);
+final _morningSwitch = find.descendant(
+  of: find.byKey(const Key('reminder_morning')),
+  matching: find.byType(Switch),
+);
 
 Future<void> _openReminder(WidgetTester tester) async {
   await goTo(tester, '/settings');
-  await tapAndSettle(tester, find.text('Daily reminder'));
+  await tester.scrollUntilVisible(
+    find.text('Reminders'),
+    250,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await settle(tester);
+  await tester.tap(find.text('Reminders'));
+  await settle(tester);
+  await tester.ensureVisible(find.text('Morning'));
+  await settle(tester);
 }
 
 void main() {
   setUpAll(loadAuditFonts);
 
-  testWidgets('J5.1 reminder on with notifications denied: a message, the '
+  testWidgets(
+      'J5.1 reminder on with notifications denied: a message, the '
       'switch flips back, and an Open Settings button', (tester) async {
-    // Fixed (F25): the sheet offers a way to the iOS Settings app.
+    // Fixed (F25): the section offers a way to the iOS Settings app.
     useDevice(tester, iphoneProMax);
     final n = SimNotifications(granted: false);
-    await tester.pumpWidget(await simApp(
-        userId: 'jo', repo: SimServer().repoFor('jo'), notifications: n,),);
+    await tester.pumpWidget(
+      await simApp(
+        userId: 'jo',
+        repo: SimServer().repoFor('jo'),
+        notifications: n,
+      ),
+    );
     await settle(tester);
     await _openReminder(tester);
-    await tapAndSettle(tester, _sheetSwitch);
+    await tapAndSettle(tester, _morningSwitch);
     await shot(tester, 'j5-reminder-denied');
     expect(n.permissionRequests, 1);
     expect(find.textContaining('Notifications are off'), findsOneWidget);
-    expect(tester.widget<Switch>(_sheetSwitch).value, isFalse);
+    expect(tester.widget<Switch>(_morningSwitch).value, isFalse);
     expect(find.textContaining('Open Settings'), findsWidgets);
     // A second try asks iOS again, which shows nothing after the first
     // "Don't Allow"; the user gets the same message again.
-    await tapAndSettle(tester, _sheetSwitch);
+    await tapAndSettle(tester, _morningSwitch);
     expect(n.permissionRequests, 2);
   });
 
-  testWidgets('J5.2 permission revoked later in iOS Settings: the tile '
+  testWidgets(
+      'J5.2 permission revoked later in iOS Settings: the tile '
       'should not say "Every day at 8:00 AM"', (tester) async {
     // Fixed (F22): the tile reads the iOS permission, not only the pref.
     useDevice(tester, iphoneProMax);
-    await tester.pumpWidget(await simApp(
-      userId: 'jo',
-      repo: SimServer().repoFor('jo'),
-      notifications: SimNotifications(granted: false),
-      prefs: {'reminder.enabled': true, 'reminder.hour': 8, 'reminder.minute': 0},
-      overrides: [
-        notificationAuthStatusProvider
-            .overrideWith((ref) async => NotificationAuthStatus.denied),
-      ],
-    ),);
+    await tester.pumpWidget(
+      await simApp(
+        userId: 'jo',
+        repo: SimServer().repoFor('jo'),
+        notifications: SimNotifications(granted: false),
+        prefs: {
+          'reminder.enabled': true,
+          'reminder.hour': 8,
+          'reminder.minute': 0,
+        },
+        overrides: [
+          notificationAuthStatusProvider
+              .overrideWith((ref) async => NotificationAuthStatus.denied),
+        ],
+      ),
+    );
     await settle(tester);
-    await goTo(tester, '/settings');
+    await _openReminder(tester);
     await shot(tester, 'j5-reminder-off-in-ios');
     expect(find.textContaining('Every day at'), findsNothing);
     expect(find.textContaining('Off in iOS Settings'), findsOneWidget);
@@ -80,7 +104,8 @@ void main() {
     expect(n.pending.keys, [morningPromptNotificationId]);
   });
 
-  test('J5.4 sign-out keeps the daily reminder: the next account on the '
+  test(
+      'J5.4 sign-out keeps the daily reminder: the next account on the '
       'phone gets it', () async {
     // WEIRD (minor): reminder.* are device settings (sign_out_service.dart
     // deviceSettingKeys), and nothing cancels the scheduled notification.
@@ -88,7 +113,8 @@ void main() {
     // "Plan your day" every morning.
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues(
-        {'reminder.enabled': true, 'reminder.hour': 8, 'reminder.minute': 0},);
+      {'reminder.enabled': true, 'reminder.hour': 8, 'reminder.minute': 0},
+    );
     final prefs = await SharedPreferences.getInstance();
     final n = SimNotifications();
     await n.scheduleDailyReminder(hour: 8, minute: 0);
@@ -107,7 +133,8 @@ void main() {
     expect(n.pending.keys, contains(morningPromptNotificationId));
   });
 
-  test('J5.5 sign-out removes the APNs device row before the auth session '
+  test(
+      'J5.5 sign-out removes the APNs device row before the auth session '
       'ends', () async {
     // Fixed (F2, privacy): the next user of this phone no longer gets the
     // pushes of the old user. The row must go while the session still

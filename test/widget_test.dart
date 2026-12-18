@@ -34,14 +34,16 @@ void main() {
     await tester.pumpAndSettle();
 
     // App defaults to the Today screen (demo mode avoids auth/setup redirects).
-    // Today screen reliably includes the Quick add input. The input can be
-    // below the first screen, so scroll to it.
-    final quickAdd = find.bySemanticsLabel('What’s the task?');
+    final section = find.text('Add a Must-Win');
     await tester.scrollUntilVisible(
-      quickAdd,
+      section,
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(quickAdd, findsWidgets);
+    await tester.pumpAndSettle();
+    await tester.tap(section);
+    await tester.pumpAndSettle();
+    expect(find.text('What’s the task?'), findsOneWidget);
+    expect(find.byTooltip('Voice command'), findsOneWidget);
   });
 }

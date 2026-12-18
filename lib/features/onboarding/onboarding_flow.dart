@@ -1,29 +1,35 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../app/auth.dart';
 import '../../app/errors.dart';
-import '../../platform/notifications/notification_service.dart';
 import '../../ui/spacing.dart';
 import '../../utils/ymd_utils.dart';
-import '../auth/apple_sign_in.dart';
-import '../score/share_results_tile.dart';
 import '../today/controllers/today_tasks_controller.dart';
 import '../today/today_models.dart';
+import '../../app/theme.dart';
+import '../../ui/components/empty_state_card.dart' show EntranceMotion;
+import 'onboarding_habit_step.dart';
+import 'onboarding_ready_step.dart';
+import 'onboarding_step_layout.dart';
 import 'onboarding_store.dart';
-import '../../ui/platform_copy.dart';
+import 'win_day_preview.dart';
+
+export 'onboarding_ready_step.dart'
+    show
+        friendsStepUsernameCopy,
+        kFriendsStepRelayUsernameText,
+        kFriendsStepUsernameText;
 
 /// The first-run flow after a new account signs in.
 ///
 /// The flow has four steps:
-/// 1. How a day is won.
+/// 1. How a day is won (a picture of a won day).
 /// 2. The Must-Wins for today (real tasks).
-/// 3. The daily planning reminder (the only notification prompt).
-/// 4. Friends.
+/// 3. The first daily habit (a real habit).
+/// 4. You're set: what was set up, and the crew.
 class OnboardingFlow extends ConsumerStatefulWidget {
   const OnboardingFlow({super.key});
 
@@ -37,7 +43,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   late final PageController _pages;
   var _step = 0;
 
-  String? get _userId => ref.read(authStateProvider).value?.userId;
+  String? get _userId => ref.read(onboardingUserKeyProvider);
 
   @override
   void initState() {
@@ -77,7 +83,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   void _next() => _goTo(_step + 1);
 
   Future<void> _finish({required String then}) async {
-    final userId = ref.read(authStateProvider).value?.userId;
+    final userId = _userId;
     if (userId != null) {
       await ref.read(onboardingStoreProvider).markCompleted(userId);
     }
@@ -158,22 +164,24 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
                         // Let the user out at any step.
                         // A small phone or large text has room for "Skip"
                         // only; a screen reader still hears the full name.
-                        TextButton(
-                          key: const Key('onboarding_skip'),
-                          onPressed: () => _finish(then: '/today'),
-                          child: Semantics(
-                            label: 'Skip for now',
-                            excludeSemantics: true,
-                            child: Text(
-                              MediaQuery.sizeOf(context).width /
-                                          MediaQuery.textScalerOf(context)
-                                              .scale(1) <
-                                      340
-                                  ? 'Skip'
-                                  : 'Skip for now',
+                        // The last step has its own button to Today.
+                        if (_step < OnboardingFlow.stepCount - 1)
+                          TextButton(
+                            key: const Key('onboarding_skip'),
+                            onPressed: () => _finish(then: '/today'),
+                            child: Semantics(
+                              label: 'Skip for now',
+                              excludeSemantics: true,
+                              child: Text(
+                                MediaQuery.sizeOf(context).width /
+                                            MediaQuery.textScalerOf(context)
+                                                .scale(1) <
+                                        340
+                                    ? 'Skip'
+                                    : 'Skip for now',
+                              ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -184,8 +192,8 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
                       children: [
                         _HowItWorksStep(onNext: _next),
                         _MustWinsStep(onNext: _next),
-                        _ReminderStep(onNext: _next),
-                        _FriendsStep(
+                        OnboardingHabitStep(onNext: _next),
+                        OnboardingReadyStep(
                           onUsername: () => _finish(then: '/social/username'),
                           onDone: () => _finish(then: '/today'),
                         ),
@@ -202,69 +210,6 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   }
 }
 
-/// The layout that every step shares: a title, a body, and the actions at the
-/// bottom.
-class _StepLayout extends StatelessWidget {
-  const _StepLayout({
-    required this.title,
-    required this.body,
-    required this.primary,
-    this.secondary,
-    this.subtitle,
-  });
-
-  final String title;
-  final String? subtitle;
-  final Widget body;
-  final Widget primary;
-  final Widget? secondary;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.s24,
-        AppSpace.s24,
-        AppSpace.s24,
-        AppSpace.s16,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            title,
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              height: 1.15,
-            ),
-          ),
-          if (subtitle != null) ...[
-            Gap.h8,
-            Text(
-              subtitle!,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          Gap.h24,
-          Expanded(child: body),
-          Gap.h16,
-          primary,
-          if (secondary != null) ...[Gap.h8, secondary!],
-        ],
-      ),
-    );
-  }
-}
-
-ButtonStyle _primaryStyle() =>
-    FilledButton.styleFrom(minimumSize: const Size.fromHeight(52));
-
-ButtonStyle _secondaryStyle() =>
-    TextButton.styleFrom(minimumSize: const Size.fromHeight(48));
-
 class _HowItWorksStep extends StatelessWidget {
   const _HowItWorksStep({required this.onNext});
 
@@ -272,32 +217,40 @@ class _HowItWorksStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _StepLayout(
+    final theme = Theme.of(context);
+    return OnboardingStepLayout(
       title: 'How a day is won',
+      subtitle: 'Finish every Must-Win and the day is a W. '
+          'Miss one and it is an L.',
       body: ListView(
         padding: EdgeInsets.zero,
-        children: const [
-          _Rule(
-            term: 'Must-Wins',
-            text: 'One to three tasks that decide the day. Finish all of '
-                'them and the day is a W.',
-          ),
-          Divider(height: AppSpace.s24 + AppSpace.s8),
-          _Rule(
+        children: [
+          const EntranceMotion(child: WinDayPreview()),
+          Gap.h24,
+          const _Rule(
+            icon: Icons.add_task_rounded,
             term: 'Nice-to-Dos',
             text: 'Extra credit. They raise your score, but they never '
                 'decide the day.',
           ),
-          Divider(height: AppSpace.s24 + AppSpace.s8),
-          _Rule(
+          Gap.h16,
+          const _Rule(
+            icon: Icons.lock_outline_rounded,
             term: 'Focus',
             text: 'Lock the apps that pull you away. If you end a session '
                 'early, you take a clown photo and your crew gets an alert.',
           ),
+          Gap.h16,
+          Text(
+            'Takes about a minute to set up.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
       primary: FilledButton(
-        style: _primaryStyle(),
+        style: OnboardingStepLayout.primaryStyle(),
         onPressed: onNext,
         child: const Text('Set up today'),
       ),
@@ -306,28 +259,49 @@ class _HowItWorksStep extends StatelessWidget {
 }
 
 class _Rule extends StatelessWidget {
-  const _Rule({required this.term, required this.text});
+  const _Rule({required this.icon, required this.term, required this.text});
 
+  final IconData icon;
   final String term;
   final String text;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
+    final t = AppTokens.of(context);
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          term,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
+        ExcludeSemantics(
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: t.accentSoft,
+              borderRadius: BorderRadius.circular(kRadiusMedium),
+            ),
+            child: Icon(icon, size: 20, color: theme.colorScheme.primary),
           ),
         ),
-        Gap.h4,
-        Text(
-          text,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+        Gap.w12,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                term,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Gap.h4,
+              Text(
+                text,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -404,7 +378,7 @@ class _MustWinsStepState extends ConsumerState<_MustWinsStep> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return _StepLayout(
+    return OnboardingStepLayout(
       title: 'What has to happen today?',
       subtitle: 'Write the tasks that would make today a W. '
           'One is enough. Three is the limit.',
@@ -455,7 +429,7 @@ class _MustWinsStepState extends ConsumerState<_MustWinsStep> {
         ],
       ),
       primary: FilledButton(
-        style: _primaryStyle(),
+        style: OnboardingStepLayout.primaryStyle(),
         onPressed: _titles.isEmpty || _busy ? null : _save,
         child: _busy
             ? const SizedBox(
@@ -470,173 +444,9 @@ class _MustWinsStepState extends ConsumerState<_MustWinsStep> {
               ),
       ),
       secondary: TextButton(
-        style: _secondaryStyle(),
+        style: OnboardingStepLayout.secondaryStyle(),
         onPressed: _busy ? null : widget.onNext,
         child: const Text('I will do this later'),
-      ),
-    );
-  }
-}
-
-class _ReminderStep extends ConsumerStatefulWidget {
-  const _ReminderStep({required this.onNext});
-
-  final VoidCallback onNext;
-
-  @override
-  ConsumerState<_ReminderStep> createState() => _ReminderStepState();
-}
-
-class _ReminderStepState extends ConsumerState<_ReminderStep> {
-  late ReminderTime _time = ref.read(onboardingStoreProvider).reminderTime;
-  var _busy = false;
-  var _denied = false;
-
-  Future<void> _enable() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    final notifications = ref.read(notificationServiceProvider);
-    final store = ref.read(onboardingStoreProvider);
-    var granted = false;
-    try {
-      granted = await notifications.requestPermission();
-      if (granted) {
-        await notifications.scheduleDailyReminder(
-          hour: _time.hour,
-          minute: _time.minute,
-        );
-      }
-    } catch (_) {
-      granted = false;
-    }
-    await store.setReminder(enabled: granted, time: _time);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _denied = !granted;
-    });
-    if (granted) widget.onNext();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final label = MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay(hour: _time.hour, minute: _time.minute),
-    );
-    return _StepLayout(
-      title: 'When do you plan your day?',
-      subtitle: 'We send one reminder at this time each day. '
-          'Nothing else unless you turn it on.',
-      body: Column(
-        children: [
-          SizedBox(
-            height: 180,
-            child: CupertinoDatePicker(
-              mode: CupertinoDatePickerMode.time,
-              minuteInterval: 5,
-              initialDateTime: DateTime(2000, 1, 1, _time.hour, _time.minute),
-              onDateTimeChanged: (d) => setState(
-                () => _time = ReminderTime(hour: d.hour, minute: d.minute),
-              ),
-            ),
-          ),
-          if (_denied) ...[
-            Gap.h12,
-            Text(
-              'Notifications are off for Win the Year. You can turn them on '
-              '$notificationSettingsPlace at any time.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-      primary: FilledButton(
-        style: _primaryStyle(),
-        onPressed: _busy ? null : (_denied ? widget.onNext : _enable),
-        child: Text(_denied ? 'Continue' : 'Remind me at $label'),
-      ),
-      secondary: _denied
-          ? null
-          : TextButton(
-              style: _secondaryStyle(),
-              onPressed: _busy ? null : widget.onNext,
-              child: const Text('No reminder'),
-            ),
-    );
-  }
-}
-
-/// The username copy for a user with an email address that friends know.
-const String kFriendsStepUsernameText =
-    'Pick a username so your friends can find you. You can also do '
-    'this later from Settings.';
-
-/// The username copy for a user with an Apple "Hide My Email" address.
-///
-/// The contact match cannot find this user. The copy does not promise it.
-const String kFriendsStepRelayUsernameText =
-    'You signed in with Hide My Email, so friends can’t find you from '
-    'their contacts. A username is how they find you.';
-
-/// The username copy of the friends step for the user with [email].
-String friendsStepUsernameCopy(String? email) => isAppleRelayEmail(email)
-    ? kFriendsStepRelayUsernameText
-    : kFriendsStepUsernameText;
-
-class _FriendsStep extends ConsumerWidget {
-  const _FriendsStep({required this.onUsername, required this.onDone});
-
-  final VoidCallback onUsername;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final usernameCopy = friendsStepUsernameCopy(
-      ref.watch(authStateProvider).value?.email,
-    );
-    final muted = theme.textTheme.bodyLarge?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    return _StepLayout(
-      title: 'Add the people who keep you honest',
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          Text(
-            'Before a focus session, you pick a crew from your friends. '
-            'If you end the session early, each person in the crew gets a '
-            'push alert with your clown photo, and they can react to it.',
-            style: muted,
-          ),
-          Gap.h16,
-          const ShareResultsTile(
-            key: Key('friends_step_share_switch'),
-            subtitle: 'Off by default. If you turn it on, friends get an '
-                'alert when a day ends with an open Must-Win. You can change '
-                'this in Settings.',
-          ),
-          Gap.h16,
-          Text(
-            usernameCopy,
-            key: const Key('friends_step_username_text'),
-            style: muted,
-          ),
-        ],
-      ),
-      primary: FilledButton(
-        style: _primaryStyle(),
-        onPressed: onUsername,
-        child: const Text('Choose a username'),
-      ),
-      secondary: TextButton(
-        style: _secondaryStyle(),
-        onPressed: onDone,
-        child: const Text('Go to today'),
       ),
     );
   }

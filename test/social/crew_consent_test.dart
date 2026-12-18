@@ -15,6 +15,8 @@ import 'package:win_flutter/features/social/ui/crew_picker_sheet.dart'
 import 'package:win_flutter/features/social/ui/crew_screen.dart';
 import 'package:win_flutter/platform/push/notification_action_router.dart';
 
+import 'package:win_flutter/features/social/ui/alerts_screen.dart';
+
 import 'crew_fixtures.dart';
 import 'fake_social_repository.dart';
 
@@ -232,7 +234,9 @@ void main() {
     testWidgets('tell me when friends struggle is off by default',
         (tester) async {
       final repo = fullRepo();
-      await _pump(tester, repo);
+      await _pump(tester, repo, child: const AlertsScreen());
+      await tester.tap(find.byTooltip('Crew notifications'));
+      await tester.pumpAndSettle();
       final tile = find.widgetWithText(
         SwitchListTile,
         'Tell me when friends struggle',

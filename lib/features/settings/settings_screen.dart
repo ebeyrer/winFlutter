@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/admin.dart';
@@ -20,7 +19,7 @@ import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 import '../account/delete_account_sheet.dart';
 import '../account/sign_out_service.dart';
-import '../onboarding/reminder_settings_tile.dart';
+import '../reminders/reminder_settings_tile.dart';
 import '../score/share_results_tile.dart';
 import '../social/ui/my_card.dart';
 import '../../ui/components/fit_segments.dart';
@@ -139,6 +138,15 @@ class SettingsScreen extends ConsumerWidget {
 
     return AppScaffold(
       title: 'Settings',
+      leading: BackButton(
+        onPressed: () {
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/today');
+          }
+        },
+      ),
       children: [
         // -- Signed-in identity --
         // Show who is signed in at the top. The account actions are at the
@@ -176,8 +184,6 @@ class SettingsScreen extends ConsumerWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.go('/settings/rollups'),
             ),
-            const Divider(),
-            const ReminderSettingsTile(),
             const Divider(),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -223,6 +229,13 @@ class SettingsScreen extends ConsumerWidget {
             const Divider(),
             const ShareResultsTile(),
           ],
+        ),
+
+        ListTile(
+          title: const Text('Reminders'),
+          subtitle: const Text('Times and quiet days'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push('/settings/reminders'),
         ),
 
         // -- Integrations (internal tools only) --
@@ -559,6 +572,33 @@ class _ThemeSwatch extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class RemindersScreen extends StatelessWidget {
+  const RemindersScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return AppScaffold(
+      title: 'Reminders',
+      actions: [
+        TextButton(
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/settings');
+            }
+          },
+          child: const Text('Done'),
+        ),
+      ],
+      children: const [
+        Text('Choose when to get a nudge.'),
+        Gap.h16,
+        _Group(children: [ReminderSettingsTile()]),
+      ],
     );
   }
 }
