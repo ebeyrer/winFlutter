@@ -93,7 +93,7 @@ void main() {
     repo.gate!.complete();
     await tester.pumpAndSettle();
     expect(find.byType(SkeletonTaskList), findsNothing);
-    expect(find.text('No tasks yet'), findsOneWidget);
+    expect(find.byKey(const Key('tasks_first_run_empty')), findsOneWidget);
   });
 
   testWidgets('an empty first page shows the empty state, not a spinner',
@@ -102,15 +102,14 @@ void main() {
     await _pump(tester, repo);
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('No tasks yet'), findsOneWidget);
-    expect(
-      find.text('Tasks you add here or on Today show here.'),
-      findsOneWidget,
-    );
+    expect(find.text('Every task, in one place'), findsOneWidget);
+    // A user with no tasks has nothing to search or filter.
+    expect(find.text('Search tasks'), findsNothing);
+    expect(find.text('Completed'), findsNothing);
 
     // The CTA opens the quick-add sheet in place. It does not go to Today.
-    await tester.ensureVisible(find.text('Add a task'));
-    await tester.tap(find.text('Add a task'));
+    await tester.ensureVisible(find.text('Add your first task'));
+    await tester.tap(find.text('Add your first task'));
     await tester.pumpAndSettle();
     expect(find.text('Today page'), findsNothing);
     expect(find.byKey(const Key('taskQuickAdd.title')), findsOneWidget);
@@ -163,7 +162,7 @@ void main() {
     await tester.ensureVisible(find.text('Retry'));
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(find.text('No tasks yet'), findsOneWidget);
+    expect(find.text('Every task, in one place'), findsOneWidget);
   });
 
   testWidgets('quick add creates a task and the list shows it', (tester) async {
@@ -189,7 +188,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('No tasks yet'), findsOneWidget);
+    expect(find.text('Every task, in one place'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Add task'));
     await tester.pumpAndSettle();
@@ -208,7 +207,7 @@ void main() {
     expect(find.byKey(const Key('taskQuickAdd.title')), findsNothing);
     expect(find.text('Nice-to-Do added'), findsOneWidget);
     expect(find.text('Buy stamps'), findsOneWidget);
-    expect(find.text('No tasks yet'), findsNothing);
+    expect(find.text('Every task, in one place'), findsNothing);
   });
 
   testWidgets('pull to refresh loads the list again', (tester) async {

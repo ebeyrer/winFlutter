@@ -107,6 +107,6 @@ void main() {
     expect(find.text('Undo'), findsNothing);
     expect(await LocalNotesRepository(prefs).listAll(), isEmpty);
     expect(find.text('Groceries'), findsNothing);
-    expect(find.text('No notes yet'), findsOneWidget);
+    expect(find.byKey(const Key('notes_first_run_empty')), findsOneWidget);
   });
 }
