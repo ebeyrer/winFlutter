@@ -124,7 +124,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       // A new account sees the onboarding once, before anything else.
-      final userId = auth?.userId;
+      final userId = ref.read(onboardingUserKeyProvider);
       final needsOnboarding = userId != null &&
           ref.read(onboardingStoreProvider).needsOnboarding(
                 userId: userId,

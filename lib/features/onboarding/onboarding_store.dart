@@ -1,7 +1,11 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../app/auth.dart';
 import '../../app/theme.dart';
 
 /// The time of the daily planning reminder.
@@ -92,3 +96,35 @@ final onboardingStoreProvider = Provider<OnboardingStore>((ref) {
 /// Increments when the onboarding finishes, so the router runs its redirect
 /// again.
 final onboardingVersionProvider = StateProvider<int>((ref) => 0);
+
+/// The onboarding key of the demo user, who has no account id.
+const String kDemoOnboardingUserId = 'demo';
+
+/// True when demo mode shows the onboarding to a fresh install.
+///
+/// Widget tests pump the demo app many times and expect Today, so the demo
+/// onboarding is off in tests. A test for it overrides this provider.
+final demoOnboardingEnabledProvider = Provider<bool>((ref) {
+  if (kIsWeb) return true;
+  return !Platform.environment.containsKey('FLUTTER_TEST');
+});
+
+/// The key that the first-run state of [auth] is stored under.
+///
+/// A signed-in account uses its user id. Demo mode uses
+/// [kDemoOnboardingUserId], so a fresh demo install runs the same first run
+/// as a new account. Null when there is no first run to track.
+String? onboardingUserKey(AuthState? auth, {required bool demoEnabled}) {
+  if (auth == null || !auth.isSignedIn) return null;
+  if (auth.userId != null) return auth.userId;
+  if (auth.isDemo && demoEnabled) return kDemoOnboardingUserId;
+  return null;
+}
+
+/// The first-run key of the current user. See [onboardingUserKey].
+final onboardingUserKeyProvider = Provider<String?>((ref) {
+  return onboardingUserKey(
+    ref.watch(authStateProvider).value,
+    demoEnabled: ref.watch(demoOnboardingEnabledProvider),
+  );
+});

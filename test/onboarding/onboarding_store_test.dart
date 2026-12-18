@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:win_flutter/app/auth.dart';
 import 'package:win_flutter/features/onboarding/onboarding_store.dart';
 
 void main() {
@@ -41,5 +42,29 @@ void main() {
     );
     expect(store.reminderEnabled, true);
     expect(store.reminderTime, const ReminderTime(hour: 7, minute: 30));
+  });
+
+  group('onboardingUserKey', () {
+    test('a signed-in account uses its user id', () {
+      const auth = AuthState.signedIn(isDemo: false, userId: 'u1');
+      expect(onboardingUserKey(auth, demoEnabled: true), 'u1');
+      expect(onboardingUserKey(auth, demoEnabled: false), 'u1');
+    });
+
+    test('the demo uses a fixed key, so a fresh install runs the first run',
+        () {
+      const auth = AuthState.signedIn(isDemo: true);
+      expect(
+        onboardingUserKey(auth, demoEnabled: true),
+        kDemoOnboardingUserId,
+      );
+      expect(onboardingUserKey(auth, demoEnabled: false), isNull);
+    });
+
+    test('a signed-out user has no first run', () {
+      const auth = AuthState.signedOut(needsSetup: false);
+      expect(onboardingUserKey(auth, demoEnabled: true), isNull);
+      expect(onboardingUserKey(null, demoEnabled: true), isNull);
+    });
   });
 }

@@ -38,9 +38,25 @@ GoRouter _router() => GoRouter(
       ],
     );
 
-Future<(SharedPreferences, GoRouter)> _pump(WidgetTester tester) async {
+Future<(SharedPreferences, GoRouter)> _pump(
+  WidgetTester tester, {
+  List<String> existing = const [],
+}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
+  for (final title in existing) {
+    await LocalNotesRepository(prefs).create(
+      Note(
+        id: '',
+        userId: '',
+        title: title,
+        content: '',
+        type: NoteType.note,
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      ),
+    );
+  }
   final router = _router();
   await tester.pumpWidget(
     ProviderScope(
@@ -83,7 +99,7 @@ void main() {
     await _back(tester, router);
 
     expect(find.byType(NotesScreen), findsOneWidget);
-    expect(find.text('No notes yet'), findsOneWidget);
+    expect(find.byKey(const Key('notes_first_run_empty')), findsOneWidget);
     expect(await LocalNotesRepository(prefs).listAll(), isEmpty);
   });
 
@@ -125,8 +141,7 @@ void main() {
     expect(await LocalNotesRepository(prefs).listAll(), isEmpty);
   });
 
-  testWidgets('the type selector changes the type of the note',
-      (tester) async {
+  testWidgets('the type selector changes the type of the note', (tester) async {
     final (prefs, router) = await _pump(tester);
 
     await tester.tap(find.byTooltip('New note'));
@@ -142,9 +157,9 @@ void main() {
     expect(notes.single.type, NoteType.project);
   });
 
-  testWidgets('a new note takes the type of the active filter',
-      (tester) async {
-    final (prefs, router) = await _pump(tester);
+  testWidgets('a new note takes the type of the active filter', (tester) async {
+    // The filters show once the user has a note.
+    final (prefs, router) = await _pump(tester, existing: ['Older note']);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Inbox'));
     await tester.pumpAndSettle();
@@ -155,7 +170,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final notes = await LocalNotesRepository(prefs).listAll();
-    expect(notes.single.type, NoteType.inbox);
+    expect(notes.singleWhere((n) => n.title == 'Idea').type, NoteType.inbox);
     expect(find.text('Idea'), findsOneWidget);
   });
 

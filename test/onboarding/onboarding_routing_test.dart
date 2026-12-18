@@ -6,6 +6,7 @@ import 'package:win_flutter/app/app.dart';
 import 'package:win_flutter/app/auth.dart';
 import 'package:win_flutter/app/env.dart';
 import 'package:win_flutter/app/theme.dart';
+import 'package:win_flutter/features/onboarding/onboarding_store.dart';
 import 'package:win_flutter/platform/notifications/notification_service.dart';
 
 class _FakeNotifications extends NotificationService {
@@ -118,12 +119,12 @@ void main() {
     expect(tester.testTextInput.isVisible, isTrue);
     await tester.tap(find.text('I will do this later'));
     await tester.pumpAndSettle();
-    expect(find.text('When do you plan your day?'), findsOneWidget);
+    expect(find.text('Add one daily habit'), findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
   });
 
   testWidgets('onboarding reopens at the step the user left', (tester) async {
-    SharedPreferences.setMockInitialValues({'onboarding.step.back': 2});
+    SharedPreferences.setMockInitialValues({'onboarding.step.back': 3});
     await _pumpApp(
       tester,
       auth: AuthState.signedIn(
@@ -134,7 +135,7 @@ void main() {
       notifications: _FakeNotifications(grant: false),
     );
     expect(find.text('When do you plan your day?'), findsOneWidget);
-    expect(find.text('3/4'), findsOneWidget);
+    expect(find.text('4/5'), findsOneWidget);
   });
 
   testWidgets('Skip for now goes to Today and does not come back',
@@ -171,7 +172,7 @@ void main() {
 
     // Step 1.
     expect(find.text('How a day is won'), findsOneWidget);
-    expect(find.text('1/4'), findsOneWidget);
+    expect(find.text('1/5'), findsOneWidget);
     await tester.tap(find.text('Set up today'));
     await tester.pumpAndSettle();
 
@@ -187,7 +188,23 @@ void main() {
     await tester.tap(add);
     await tester.pumpAndSettle();
 
-    // Step 3: a denied prompt explains how to turn it on and moves on.
+    // Step 3: a tap on a suggestion fills the habit; Add saves it.
+    expect(find.text('Add one daily habit'), findsOneWidget);
+    final addHabit = find.widgetWithText(FilledButton, 'Add habit');
+    expect(tester.widget<FilledButton>(addHabit).onPressed, isNull);
+    await tester.tap(find.text('Drink water'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('onboarding_habit_field')))
+          .controller!
+          .text,
+      'Drink water',
+    );
+    await tester.tap(addHabit);
+    await tester.pumpAndSettle();
+
+    // Step 4: a denied prompt explains how to turn it on and moves on.
     expect(find.text('When do you plan your day?'), findsOneWidget);
     await tester.tap(find.textContaining('Remind me at'));
     await tester.pumpAndSettle();
@@ -197,9 +214,14 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
-    // Step 4.
-    expect(find.text('Add the people who keep you honest'), findsOneWidget);
-    await tester.tap(find.text('Go to today'));
+    // Step 5: the summary of what is set up. Skip is gone; the step has
+    // its own button.
+    expect(find.text('You’re set for today'), findsOneWidget);
+    expect(find.text('1 Must-Win on today'), findsOneWidget);
+    expect(find.text('Habit: Drink water'), findsOneWidget);
+    expect(find.text('No planning reminder'), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_skip')), findsNothing);
+    await tester.tap(find.text('Start today'));
     await tester.pumpAndSettle();
 
     expect(find.text('How a day is won'), findsNothing);
@@ -210,5 +232,38 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Ship the launch build'), findsWidgets);
+  });
+
+  testWidgets('a fresh demo install runs the first run once', (tester) async {
+    tester.view.physicalSize = const Size(1179, 2556);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final prefs = await SharedPreferences.getInstance();
+    Widget app() => ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            envProvider.overrideWithValue(
+              Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: true),
+            ),
+            demoOnboardingEnabledProvider.overrideWithValue(true),
+            notificationServiceProvider
+                .overrideWithValue(_FakeNotifications(grant: false)),
+          ],
+          child: const AppRoot(),
+        );
+
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(find.text('How a day is won'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('onboarding_skip')));
+    await tester.pumpAndSettle();
+    expect(find.text('How a day is won'), findsNothing);
+    expect(prefs.getBool('onboarding.completed.$kDemoOnboardingUserId'), true);
+
+    // A restart goes straight to Today.
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(find.text('How a day is won'), findsNothing);
   });
 }

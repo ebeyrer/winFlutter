@@ -37,6 +37,7 @@ Future<void> _finishOnboarding(WidgetTester tester, List<String> taps) async {
       find.widgetWithText(TextField, 'Must-Win 1'), 'Write the essay',);
   await tester.pump();
   await tapAndSettle(tester, find.text('Add to today'), taps: taps);
+  await tapAndSettle(tester, find.text('Not now'), taps: taps);
   await tapAndSettle(tester, find.text('No reminder'), taps: taps);
 }
 
@@ -60,8 +61,8 @@ void main() {
     expect(find.text('How a day is won'), findsOneWidget);
     final taps = <String>[];
     await _finishOnboarding(tester, taps);
-    expect(find.text('Add the people who keep you honest'), findsOneWidget);
-    await tapAndSettle(tester, find.text('Go to today'), taps: taps);
+    expect(find.text('You’re set for today'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Start today'), taps: taps);
     expect(find.text('0 of 1 Must-Win done.'), findsOneWidget);
     await shot(tester, 'j1-today-after-onboarding');
 
