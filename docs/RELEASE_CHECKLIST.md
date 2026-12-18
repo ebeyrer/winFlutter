@@ -30,8 +30,8 @@ Status is as of 2026-12-17 (env labelled "TestFlight build 1.0.0+7", main at `cf
 |------|----------|--------------|-----|--------|
 | Privacy policy URL answers 200 | A missing privacy policy link, in the app or in App Store Connect, is a rejection (guideline 5.1.1(i)). | Script, `curl` after redirects | Script | **Fail**: no URL in the env. The page at `https://ebeyrer.github.io/winFlutter/privacy/` answers 200 |
 | Terms URL answers 200 | Broken terms link (guideline 1.2) | Script | Script | Pass (Apple EULA default) |
-| Pages hold no placeholders | Reviewers and users see `CONTACT_EMAIL`, `OWNER_NAME`, `GOVERNING_STATE` on the live pages; no real contact for privacy requests (5.1.1(i)). | Open the pages; search for capitals | You | **Fail**: the live privacy page shows `CONTACT_EMAIL` 4 times |
-| Support URL answers 200 | App Store Connect requires a support URL that leads to contact information (guideline 1.5). | Open it | You | **Fail**: no support page exists (`/winFlutter/support/` is 404) |
+| Pages hold no placeholders | Publish real contact and developer details | `bash tools/check_public_pages.sh` | CI and Pages | Pass locally. Verify after deploy |
+| Support URL answers 200 | App Store Connect requires a support URL that leads to contact information (guideline 1.5). | Open it | You | Ready locally. Verify `https://ebeyrer.github.io/winFlutter/support/` after deploy |
 | Invite base host answers | Invite links that lead nowhere. On GitHub Pages the invite page is served as the 404 page, so the script only checks that the host answers. | Script | Script | **Fail**: not set |
 
 ## Identity and version
@@ -59,7 +59,7 @@ Status is as of 2026-12-17 (env labelled "TestFlight build 1.0.0+7", main at `cf
 
 | Item | Prevents | How to check | Who | Status |
 |------|----------|--------------|-----|--------|
-| Demo account with seeded data, and review notes | Rejection for an app the reviewer cannot sign in to or understand (2.1), especially Screen Time and the clown photo. | Section 8 of the removed `APP_STORE_LISTING.md` has the notes and the data to seed | You | **Fail**: open item 3, no demo account yet |
+| Demo account with seeded data, and review notes | Reviewers need a working sign-in | [Runbook](app-review/HANDOFF.md) and [notes](app-review/REVIEW_NOTES.md) | Evan | Seed and notes ready. Production setup and TestFlight verification pending |
 | No debug banner in screenshots | Screenshots that do not show the shipped app (2.3.3). The app does not set `debugShowCheckedModeBanner`, so debug builds show the banner. | Take screenshots from a profile or release build | You | `docs/launch/screens/` are references only |
 
 ## Build
