@@ -102,7 +102,8 @@ void main() {
     );
 
     expect(find.bySemanticsLabel('Complete $_title'), findsOneWidget);
-    expect(find.byTooltip('Add note to $_title'), findsOneWidget);
+    // One trailing action per row: the note lives in the More menu.
+    expect(find.byTooltip('Add note to $_title'), findsNothing);
     expect(find.byTooltip('More for $_title'), findsOneWidget);
     // The section title is a heading of its own.
     final header = tester.getSemantics(find.text('Must-Wins'));

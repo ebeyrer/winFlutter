@@ -9,6 +9,7 @@ import 'package:win_flutter/app/theme.dart';
 import 'package:win_flutter/features/focus/restriction_permissions_provider.dart';
 import 'package:win_flutter/features/today/today_controller.dart';
 import 'package:win_flutter/features/today/today_models.dart';
+import 'package:win_flutter/features/today/widgets/completion_check.dart';
 import 'package:win_flutter/features/today/widgets/next_must_win.dart';
 import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
 
@@ -127,7 +128,7 @@ void main() {
     // Each Must-Win is a row with its own checkbox.
     for (final title in ['Send the invoice', 'Call the bank', 'Pay rent']) {
       expect(
-        find.descendant(of: _row(title), matching: find.byType(Checkbox)),
+        find.descendant(of: _row(title), matching: find.byType(CompletionCheck)),
         findsOneWidget,
       );
       expect(find.bySemanticsLabel('Complete $title'), findsOneWidget);
@@ -168,7 +169,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: _row('Call the bank'),
-        matching: find.byType(Checkbox),
+        matching: find.byType(CompletionCheck),
       ),
     );
     await tester.pumpAndSettle();
@@ -186,7 +187,7 @@ void main() {
     // Done with all of them: nothing is set apart.
     await _centerRow(tester, 'Pay rent');
     await tester.tap(
-      find.descendant(of: _row('Pay rent'), matching: find.byType(Checkbox)),
+      find.descendant(of: _row('Pay rent'), matching: find.byType(CompletionCheck)),
     );
     await tester.pumpAndSettle();
     expect(done('t3'), isTrue);

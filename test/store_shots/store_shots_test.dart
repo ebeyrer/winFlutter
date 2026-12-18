@@ -33,6 +33,7 @@ import 'package:win_flutter/features/social/social_badge.dart';
 import 'package:win_flutter/features/social/ui/crew_screen.dart';
 import 'package:win_flutter/features/today/today_models.dart';
 import 'package:win_flutter/features/today/today_screen.dart';
+import 'package:win_flutter/features/today/widgets/completion_check.dart';
 import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
 import 'package:win_flutter/utils/ymd_utils.dart';
 
@@ -395,7 +396,7 @@ void main() {
 
         // 4. The day is won: check off the last Must-Win.
         await _pump(tester, prefs: _prefs(done: 2));
-        await tester.tap(find.byType(Checkbox).at(2));
+        await tester.tap(find.byType(CompletionCheck).at(2));
         await tester.pump(TodayScreen.celebrationSettle);
         await settle(tester);
         await _shoot(tester, device, '4-day-won');
