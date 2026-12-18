@@ -9,6 +9,7 @@ import 'package:win_flutter/features/review/close_day_screen.dart';
 import 'package:win_flutter/features/review/review_plan.dart';
 import 'package:win_flutter/features/today/today_controller.dart';
 import 'package:win_flutter/features/today/today_models.dart';
+import 'package:win_flutter/ui/dusk_drift_background.dart';
 import 'package:win_flutter/utils/ymd_utils.dart';
 
 import '../ui_audit/audit_harness.dart';
@@ -61,9 +62,40 @@ void main() {
     expect(plan.valid, isTrue);
   });
 
+  for (final dark in [false, true]) {
+    testWidgets('Close the day respects Reduce Motion (dark = $dark)',
+        (tester) async {
+      await tester.pumpWidget(
+        await auditScope(
+          dark: dark,
+          child: themedScreen(const CloseDayScreen(), dark: dark),
+        ),
+      );
+      await settle(tester);
+      final background = find.byType(DuskDriftBackground);
+      expect(background, findsOneWidget);
+      expect(tester.hasRunningAnimations, isTrue);
+
+      reduceMotion(tester);
+      await tester.pumpAndSettle();
+      expect(tester.hasRunningAnimations, isFalse);
+      final fades = tester.widgetList<FadeTransition>(
+        find.descendant(
+          of: background,
+          matching: find.byType(FadeTransition),
+        ),
+      );
+      expect(
+        fades.take(2).map((fade) => fade.opacity.value),
+        [closeTo(.5, .001), closeTo(.5, .001)],
+      );
+    });
+  }
+
   for (final drop in [false, true]) {
     testWidgets('review saves the plan and reflection, drop = $drop',
         (tester) async {
+      reduceMotion(tester);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 640);
       addTearDown(tester.view.reset);
@@ -139,4 +171,10 @@ void main() {
       }
     });
   }
+}
+
+void reduceMotion(WidgetTester tester) {
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 }
