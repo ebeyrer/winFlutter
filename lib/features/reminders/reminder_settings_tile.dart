@@ -193,14 +193,19 @@ class _SettingsState extends ConsumerState<ReminderSettingsTile> {
         Gap.h8,
         Wrap(
           spacing: AppSpace.s4,
+          runSpacing: AppSpace.s8,
           children: [
             for (int day = 1; day <= 7; day++)
               FilterChip(
                 showCheckmark: false,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 labelPadding: EdgeInsets.zero,
                 label: Text(
-                  DateFormat.E().format(DateTime(2024, 1, day)),
+                  DateFormat.E()
+                      .format(DateTime(2024, 1, day))
+                      .characters
+                      .first,
                   semanticsLabel:
                       DateFormat.EEEE().format(DateTime(2024, 1, day)),
                 ),

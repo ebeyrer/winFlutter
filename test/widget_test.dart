@@ -36,6 +36,15 @@ void main() {
     // App defaults to the Today screen (demo mode avoids auth/setup redirects).
     // Today screen reliably includes the Quick add input. The input can be
     // below the first screen, so scroll to it.
+    final section = find.text('Add task or command');
+    await tester.scrollUntilVisible(
+      section,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(section);
+    await tester.pumpAndSettle();
     final quickAdd = find.bySemanticsLabel('What’s the task?');
     await tester.scrollUntilVisible(
       quickAdd,

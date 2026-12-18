@@ -20,8 +20,12 @@ import 'package:win_flutter/utils/ymd_utils.dart';
 
 String _ymd() => formatYmd(DateTime.now());
 
-TodayTask _task(String id, String title, TodayTaskType type,
-        {bool done = false}) =>
+TodayTask _task(
+  String id,
+  String title,
+  TodayTaskType type, {
+  bool done = false,
+}) =>
     TodayTask(
       id: id,
       title: title,
@@ -61,7 +65,7 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
         Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: true),
       ),
       restrictionPermissionsProvider.overrideWith(
-        (ref) async => RestrictionPermissions(
+        (ref) async => const RestrictionPermissions(
           isSupported: true,
           isAuthorized: true,
           needsOnboarding: false,
@@ -201,8 +205,7 @@ void main() {
     expect(find.text('Saved'), findsOneWidget);
   });
 
-  testWidgets('the add row adds Must-Wins in place, one after another',
-      (tester) async {
+  testWidgets('the add row hides after the third Must-Win', (tester) async {
     final container = await _pumpApp(tester);
     final addRow = find.byType(InlineTaskAdd).first;
     await tester.scrollUntilVisible(addRow, 200, scrollable: _scrollable());
@@ -213,19 +216,14 @@ void main() {
     await tester.enterText(field, 'Book flights');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    // The field is empty and ready for the next one.
-    await tester.enterText(field, 'Pay rent');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-
-    final mustWins = _tasks(container)
-        .where((t) => t.type == TodayTaskType.mustWin)
-        .map((t) => t.title);
-    expect(mustWins, containsAll(['Book flights', 'Pay rent']));
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(
+      _tasks(container).where((t) => t.type == TodayTaskType.mustWin),
+      hasLength(3),
+    );
+    expect(find.byType(InlineTaskAdd), findsNothing);
   });
 
-  testWidgets('swipe right checks a task off', (tester) async {
+  testWidgets('swipe right opens editing and a tap completes', (tester) async {
     final container = await _pumpApp(tester);
     await tester.scrollUntilVisible(
       find.text('Call the bank'),
@@ -233,6 +231,11 @@ void main() {
       scrollable: _scrollable(),
     );
     await tester.drag(find.text('Call the bank'), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, 'Edit'), findsOneWidget);
+    Navigator.pop(tester.element(find.widgetWithText(ListTile, 'Edit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Call the bank'));
     await tester.pumpAndSettle();
     expect(
       _tasks(container).firstWhere((t) => t.id == 'm2').completed,
@@ -245,6 +248,15 @@ void main() {
   testWidgets('swipe left deletes a task, and Undo brings it back',
       (tester) async {
     final container = await _pumpApp(tester);
+    expect(find.text('Tidy the desk'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Nice-to-Dos'),
+      200,
+      scrollable: _scrollable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nice-to-Dos'));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Tidy the desk'),
       200,
@@ -259,5 +271,26 @@ void main() {
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(_tasks(container).any((t) => t.id == 'n1' && !t.isDeleted), isTrue);
+  });
+
+  testWidgets('habits start collapsed and can be added and hidden',
+      (tester) async {
+    await _pumpApp(tester);
+    final row = find.text('Habits');
+    await tester.scrollUntilVisible(row, 200, scrollable: _scrollable());
+    await tester.pumpAndSettle();
+    expect(find.text('New habit'), findsNothing);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'New habit');
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'Stretch');
+    await tester.tap(find.byTooltip('Add habit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stretch'), findsOneWidget);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.text('Stretch'), findsNothing);
   });
 }

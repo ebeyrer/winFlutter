@@ -22,11 +22,21 @@ DayResult _r(DateTime d, bool won) => DayResult(
       mustWinsDone: won ? 1 : 0,
     );
 
-Future<void> _pumpView(WidgetTester tester, ProgressStats stats) {
+Future<void> _pumpView(WidgetTester tester, ProgressStats stats) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
   return tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(child: ProgressView(stats: stats)),
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        envProvider.overrideWithValue(
+          Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: true),
+        ),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: ProgressView(stats: stats)),
+        ),
       ),
     ),
   );
@@ -98,6 +108,13 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.text('1 day to beat your best of 3 days.'), findsNothing);
+    expect(find.text('2-day streak'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Compare'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compare'));
+    await tester.pumpAndSettle();
     // December against November (3 W, 0 L).
     expect(
       find.bySemanticsLabel(
@@ -105,9 +122,6 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('1 day to beat your best of 3 days.'), findsNothing);
-    expect(find.text('2 days to beat your best of 3 days.'), findsOneWidget);
-
     // Switch the comparison to the year.
     await tester.ensureVisible(find.text('Year'));
     await tester.tap(find.text('Year'));
@@ -119,6 +133,8 @@ void main() {
       findsOneWidget,
     );
 
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     // The calendar marks each day with a letter, not only a color.
     expect(find.bySemanticsLabel('December 7: W'), findsOneWidget);
     expect(find.bySemanticsLabel('December 5: L'), findsOneWidget);

@@ -262,7 +262,7 @@ void main() {
                   ),
                 );
                 await settle(tester);
-                await tester.tap(find.text('open'));
+                await tester.tap(find.widgetWithText(FilledButton,'open'));
                 await settle(tester);
                 await shot(tester, '$tag-$label');
               });

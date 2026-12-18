@@ -207,8 +207,6 @@ void main() {
     expect(notifications.requests, 0);
     expect(notifications.scheduled, 0);
     // Step 4 summarizes the plan.
-    // Step 5: the summary of what is set up. Skip is gone; the step has
-    // its own button.
     expect(find.text('You’re set for today'), findsOneWidget);
     expect(find.text('1 Must-Win on today'), findsOneWidget);
     expect(find.text('Habit: Drink water'), findsOneWidget);
@@ -217,7 +215,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('How a day is won'), findsNothing);
-    expect(find.text('0 of 1 Must-Win done.'), findsOneWidget);
+    expect(find.text('1 left to win'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Ship the launch build'),
       200,

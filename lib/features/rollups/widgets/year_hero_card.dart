@@ -7,8 +7,7 @@ import '../progress_stats.dart';
 
 /// The top of the Progress screen: is the user winning the year?
 ///
-/// It shows the year W–L record, the win rate and the days left, plus a bar
-/// of the year so far split into W, L and days with no result.
+/// It shows the year W–L record, the win rate and the days left.
 class YearHeroCard extends StatelessWidget {
   const YearHeroCard({super.key, required this.stats});
 
@@ -66,16 +65,9 @@ class YearHeroCard extends StatelessWidget {
                   _Count(value: losses, letter: 'L', color: t.loss),
                 ],
               ),
-              Gap.h12,
-              _YearBar(
-                wins: wins,
-                losses: losses,
-                elapsed: day,
-                total: total,
-              ),
               Gap.h8,
               Text(
-                '$rateText · Day $day of $total · $leftText',
+                rate == null ? rateText : '$rate% won · $leftText',
                 style: theme.textTheme.bodyMedium?.copyWith(color: t.muted),
               ),
             ],
@@ -122,48 +114,6 @@ class _Count extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The year as one bar: W, then L, then the rest of the elapsed days, then
-/// the days still to come.
-class _YearBar extends StatelessWidget {
-  const _YearBar({
-    required this.wins,
-    required this.losses,
-    required this.elapsed,
-    required this.total,
-  });
-
-  final int wins;
-  final int losses;
-  final int elapsed;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppTokens.of(context);
-    final ink = Theme.of(context).colorScheme.onSurface;
-    final none = (elapsed - wins - losses).clamp(0, total);
-    final future = (total - elapsed).clamp(0, total);
-    Widget part(int flex, Color color) => flex == 0
-        ? const SizedBox.shrink()
-        : Expanded(flex: flex, child: ColoredBox(color: color));
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(kRadiusSmall),
-      child: SizedBox(
-        height: 10,
-        child: Row(
-          children: [
-            part(wins, t.win),
-            if (wins > 0 && losses > 0) const SizedBox(width: 2),
-            part(losses, t.loss),
-            part(none, ink.withValues(alpha: 0.14)),
-            part(future, ink.withValues(alpha: 0.05)),
-          ],
-        ),
-      ),
     );
   }
 }

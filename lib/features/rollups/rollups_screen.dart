@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/errors.dart';
 import '../../ui/app_scaffold.dart';
+import '../../ui/settings_avatar.dart';
 import '../../ui/components/empty_state_card.dart';
 import '../../ui/components/error_state.dart';
 import '../../ui/components/section_header.dart';
@@ -32,14 +33,7 @@ class RollupsScreen extends ConsumerWidget {
 
     return AppScaffold(
       title: 'Progress',
-      actions: [
-        if (async.value case final stats? when !stats.isEmpty)
-          IconButton(
-            tooltip: 'Share results',
-            icon: const Icon(Icons.ios_share),
-            onPressed: () => showShareResult(context, stats.today),
-          ),
-      ],
+      actions: const [SettingsAvatar()],
       children: [
         async.when(
           data: (stats) => ProgressView(
@@ -85,18 +79,36 @@ class ProgressView extends StatelessWidget {
           YearHeroCard(stats: stats),
           Gap.h12,
           StreakCard(stats: stats),
-          const SectionHeader(title: 'Compare'),
-          PeriodCard(stats: stats),
-          const SectionHeader(title: 'Win rate by week'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.s16),
-              child: WinRateTrendChart(
-                weeks: weeklyRecords(stats.results, stats.today),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.chevron_right),
+              label: const Text('Compare'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => AppScaffold(
+                    title: 'Compare',
+                    children: [
+                      PeriodCard(stats: stats, showScores: true),
+                      const SectionHeader(title: 'Win rate by week'),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: WinRateTrendChart(
+                            weeks: weeklyRecords(
+                              stats.results,
+                              stats.today,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-          const SectionHeader(title: 'History'),
           Card(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -106,6 +118,14 @@ class ProgressView extends StatelessWidget {
                 AppSpace.s16,
               ),
               child: MonthCalendar(stats: stats),
+            ),
+          ),
+          Gap.h12,
+          FilledButton.icon(
+            onPressed: () => showShareResult(context, stats.today),
+            icon: const Icon(Icons.ios_share),
+            label: Text(
+              stats.todayTally.allDone ? 'Share your W' : 'Share results',
             ),
           ),
         ],

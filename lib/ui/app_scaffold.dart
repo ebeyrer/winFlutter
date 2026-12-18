@@ -19,6 +19,7 @@ class AppScaffold extends ConsumerWidget {
     required this.children,
     this.body,
     this.actions,
+    this.titleWidget,
     this.leading,
     this.bottomNavigationBar,
     this.floatingActionButton,
@@ -27,6 +28,7 @@ class AppScaffold extends ConsumerWidget {
   });
 
   final String title;
+  final Widget? titleWidget;
   final List<Widget> children;
   final Widget? body;
   final List<Widget>? actions;
@@ -119,7 +121,14 @@ class AppScaffold extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(leading: leading, title: Text(title), actions: actions),
+      appBar: AppBar(
+        leading: leading,
+        title: titleWidget ?? Text(title),
+        toolbarHeight: titleWidget == null
+            ? null
+            : MediaQuery.textScalerOf(context).scale(58).clamp(58.0, 160.0),
+        actions: actions,
+      ),
       floatingActionButton: floatingActionButton,
       bottomNavigationBar: bottomNavigationBar ??
           (bottomAction == null

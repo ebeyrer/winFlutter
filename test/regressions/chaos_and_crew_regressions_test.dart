@@ -51,7 +51,9 @@ Future<(ProviderContainer, SharedPreferences)> _pumpToday(
     focusTaskId: null,
     activeTimebox: null,
   );
-  SharedPreferences.setMockInitialValues({'today_day_$ymd': data.toJsonString()});
+  SharedPreferences.setMockInitialValues(
+    {'today_day_$ymd': data.toJsonString()},
+  );
   final prefs = await SharedPreferences.getInstance();
   final container = ProviderContainer(
     overrides: [
@@ -184,12 +186,12 @@ void main() {
       var now = DateTime(2026, 12, 14, 23, 59, 30);
       TodayScreen.clock = () => now;
       await _pumpToday(tester, DateTime(2026, 12, 14));
-      expect(find.text('Day 348 of 365'), findsOneWidget);
+      expect(find.textContaining('· Day 348'), findsOneWidget);
 
       now = DateTime(2026, 12, 15, 7);
       _backgroundAndResume(tester);
       await tester.pumpAndSettle();
-      expect(find.text('Day 349 of 365'), findsOneWidget);
+      expect(find.textContaining('· Day 349'), findsOneWidget);
       expect(find.text('Go to today'), findsNothing);
     });
 
@@ -197,14 +199,16 @@ void main() {
       var now = DateTime(2026, 12, 14, 23, 59, 30);
       TodayScreen.clock = () => now;
       await _pumpToday(tester, DateTime(2026, 12, 14));
-      await tester.tap(find.byTooltip('Previous day'));
+      await tester.tap(find.byTooltip('Change date'));
       await tester.pumpAndSettle();
-      expect(find.text('Day 347 of 365'), findsOneWidget);
+      await tester.tap(find.text('Previous day'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('· Day 347'), findsOneWidget);
 
       now = DateTime(2026, 12, 15, 7);
       _backgroundAndResume(tester);
       await tester.pumpAndSettle();
-      expect(find.text('Day 347 of 365'), findsOneWidget);
+      expect(find.textContaining('· Day 347'), findsOneWidget);
     });
   });
 
@@ -245,8 +249,7 @@ void main() {
   });
 
   group('crew', () {
-    test('onboarding resumes at the saved step; finishing clears it',
-        () async {
+    test('onboarding resumes at the saved step; finishing clears it', () async {
       SharedPreferences.setMockInitialValues({});
       final store = OnboardingStore(await SharedPreferences.getInstance());
       expect(store.savedStep('u1'), 0);
@@ -260,9 +263,15 @@ void main() {
 
     test('minutes left round down, like the push', () {
       final now = DateTime(2026);
-      expect(minutesLeftUntil(now.add(const Duration(seconds: 12 * 60 + 59)), now), 12);
+      expect(
+        minutesLeftUntil(now.add(const Duration(seconds: 12 * 60 + 59)), now),
+        12,
+      );
       expect(minutesLeftUntil(now.add(const Duration(seconds: 59)), now), 0);
-      expect(minutesLeftUntil(now.subtract(const Duration(seconds: 1)), now), 0);
+      expect(
+        minutesLeftUntil(now.subtract(const Duration(seconds: 1)), now),
+        0,
+      );
     });
   });
 }

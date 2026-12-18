@@ -166,12 +166,7 @@ void main() {
       scrollable: _scrollable(),
     );
     await _centerRow(tester, 'Call the bank');
-    await tester.tap(
-      find.descendant(
-        of: _row('Call the bank'),
-        matching: find.byType(CompletionCheck),
-      ),
-    );
+    await tester.tap(find.text('Call the bank'));
     await tester.pumpAndSettle();
 
     expect(done('t2'), isTrue);
@@ -186,9 +181,7 @@ void main() {
 
     // Done with all of them: nothing is set apart.
     await _centerRow(tester, 'Pay rent');
-    await tester.tap(
-      find.descendant(of: _row('Pay rent'), matching: find.byType(CompletionCheck)),
-    );
+    await tester.tap(find.text('Pay rent'));
     await tester.pumpAndSettle();
     expect(done('t3'), isTrue);
     expect(find.byType(NextMustWinLabel), findsNothing);

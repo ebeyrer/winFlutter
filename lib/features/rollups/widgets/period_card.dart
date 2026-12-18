@@ -5,15 +5,18 @@ import '../../../app/theme.dart';
 import '../../../ui/components/fit_segments.dart';
 import '../../../ui/spacing.dart';
 import '../progress_stats.dart';
+import '../daily_scores.dart';
 
 /// The W–L record of this week, month or year, against the one before.
 class PeriodCard extends StatefulWidget {
   const PeriodCard({
     super.key,
     required this.stats,
+    this.showScores = false,
     this.initial = ProgressPeriod.month,
   });
 
+  final bool showScores;
   final ProgressStats stats;
   final ProgressPeriod initial;
 
@@ -140,6 +143,7 @@ class _PeriodCardState extends State<PeriodCard> {
                 ],
               ),
             ),
+            if (widget.showScores) DailyScores(comparison: c),
           ],
         ),
       ),

@@ -245,7 +245,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         // Old links to the progress page.
         path: '/rollups',
-        redirect: (context, state) => '/settings/rollups',
+        redirect: (context, state) => '/progress',
       ),
       GoRoute(
         path: '/setup',
@@ -277,13 +277,138 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      GoRoute(
+        path: '/all-tasks',
+        builder: (context, state) => const AllTasksScreen(),
+        routes: [
+          GoRoute(
+            path: 'cleanup',
+            builder: (context, state) => const ZombieTaskReviewScreen(),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/focus',
+        builder: (context, state) => const FocusEntryScreen(),
+        routes: [
+          GoRoute(
+            path: 'policies',
+            builder: (context, state) => const FocusPoliciesScreen(),
+            routes: [
+              GoRoute(
+                path: 'edit/:id',
+                builder: (context, state) => FocusPolicyEditorScreen(
+                  policyId: state.pathParameters['id'] ?? '',
+                  closeOnSave:
+                      (state.uri.queryParameters['closeOnSave'] ?? '') == '1',
+                ),
+              ),
+            ],
+          ),
+          // Direct path from the dashboard to a new policy. Back
+          // returns to the dashboard, not to the policy list.
+          GoRoute(
+            path: 'policy/:id',
+            builder: (context, state) => FocusPolicyEditorScreen(
+              policyId: state.pathParameters['id'] ?? '',
+              closeOnSave: true,
+              returnTo: '/focus',
+            ),
+          ),
+          GoRoute(
+            path: 'history',
+            builder: (context, state) => const FocusHistoryScreen(),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
+        routes: [
+          GoRoute(
+            path: 'reminders',
+            builder: (context, state) => const RemindersScreen(),
+          ),
+          GoRoute(
+            path: 'rollups',
+            redirect: (context, state) => '/progress',
+          ),
+          GoRoute(
+            path: 'trackers',
+            builder: (context, state) => const TrackersScreen(),
+            routes: [
+              GoRoute(
+                path: 'new',
+                builder: (context, state) =>
+                    const TrackerEditorScreen(trackerId: null),
+              ),
+              GoRoute(
+                path: 'edit/:id',
+                builder: (context, state) => TrackerEditorScreen(
+                  trackerId: state.pathParameters['id'],
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: 'feedback',
+            builder: (context, state) => FeedbackScreen(
+              entryPoint: state.uri.queryParameters['entryPoint'],
+            ),
+          ),
+          GoRoute(
+            path: 'admin',
+            // Only admins open this screen. The server check is the
+            // real control; this keeps other users off the screen.
+            redirect: (context, state) async {
+              try {
+                final isAdmin = await ref.read(isAdminProvider.future);
+                return isAdmin == true ? null : '/settings';
+              } catch (_) {
+                return '/settings';
+              }
+            },
+            builder: (context, state) => const AdminDashboardScreen(),
+          ),
+          GoRoute(
+            path: 'notes',
+            builder: (context, state) => const NotesScreen(),
+            routes: [
+              // A draft note. The editor saves it at the first edit.
+              GoRoute(
+                path: 'new',
+                builder: (context, state) => NoteEditorScreen(
+                  noteId: '',
+                  initialType: NoteType.fromDb(
+                    state.uri.queryParameters['type'] ?? 'note',
+                  ),
+                ),
+              ),
+              GoRoute(
+                path: ':id',
+                builder: (context, state) => NoteEditorScreen(
+                  noteId: state.pathParameters['id'] ?? '',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/tasks',
+        redirect: (context, state) =>
+            state.uri.replace(path: '/today').toString(),
+      ),
+      GoRoute(
+        path: '/tasks/cleanup',
+        redirect: (context, state) => '/all-tasks/cleanup',
+      ),
       StatefulShellRoute.indexedStack(
         // Desktop apps always use the sidebar shell. On web, the width
         // decides, with the same breakpoint as the layouts.
-        builder: (context, state, navigationShell) =>
-            useDesktopShell(context)
-                ? DesktopNavShell(navigationShell: navigationShell)
-                : NavShell(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => useDesktopShell(context)
+            ? DesktopNavShell(navigationShell: navigationShell)
+            : NavShell(navigationShell: navigationShell),
         branches: [
           // The order comes from appTabOrder (lib/ui/app_tabs.dart).
           for (final tab in appTabOrder)
@@ -321,61 +446,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ),
                   ],
                 ),
-              AppTab.tasks => StatefulShellBranch(
+              AppTab.progress => StatefulShellBranch(
                   routes: [
                     GoRoute(
-                      path: '/tasks',
-                      builder: (context, state) => const AllTasksScreen(),
-                      routes: [
-                        GoRoute(
-                          path: 'cleanup',
-                          builder: (context, state) =>
-                              const ZombieTaskReviewScreen(),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              AppTab.focus => StatefulShellBranch(
-                  routes: [
-                    GoRoute(
-                      path: '/focus',
-                      builder: (context, state) => const FocusEntryScreen(),
-                      routes: [
-                        GoRoute(
-                          path: 'policies',
-                          builder: (context, state) =>
-                              const FocusPoliciesScreen(),
-                          routes: [
-                            GoRoute(
-                              path: 'edit/:id',
-                              builder: (context, state) =>
-                                  FocusPolicyEditorScreen(
-                                policyId: state.pathParameters['id'] ?? '',
-                                closeOnSave:
-                                    (state.uri.queryParameters['closeOnSave'] ??
-                                            '') ==
-                                        '1',
-                              ),
-                            ),
-                          ],
-                        ),
-                        // Direct path from the dashboard to a new policy. Back
-                        // returns to the dashboard, not to the policy list.
-                        GoRoute(
-                          path: 'policy/:id',
-                          builder: (context, state) => FocusPolicyEditorScreen(
-                            policyId: state.pathParameters['id'] ?? '',
-                            closeOnSave: true,
-                            returnTo: '/focus',
-                          ),
-                        ),
-                        GoRoute(
-                          path: 'history',
-                          builder: (context, state) =>
-                              const FocusHistoryScreen(),
-                        ),
-                      ],
+                      path: '/progress',
+                      builder: (context, state) => const RollupsScreen(),
                     ),
                   ],
                 ),
@@ -384,81 +459,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                     GoRoute(
                       path: '/crew',
                       builder: (context, state) => const CrewScreen(),
-                    ),
-                  ],
-                ),
-              AppTab.settings => StatefulShellBranch(
-                  routes: [
-                    GoRoute(
-                      path: '/settings',
-                      builder: (context, state) => const SettingsScreen(),
-                      routes: [
-                        GoRoute(
-                          path: 'rollups',
-                          builder: (context, state) => const RollupsScreen(),
-                        ),
-                        GoRoute(
-                          path: 'trackers',
-                          builder: (context, state) => const TrackersScreen(),
-                          routes: [
-                            GoRoute(
-                              path: 'new',
-                              builder: (context, state) =>
-                                  const TrackerEditorScreen(trackerId: null),
-                            ),
-                            GoRoute(
-                              path: 'edit/:id',
-                              builder: (context, state) => TrackerEditorScreen(
-                                trackerId: state.pathParameters['id'],
-                              ),
-                            ),
-                          ],
-                        ),
-                        GoRoute(
-                          path: 'feedback',
-                          builder: (context, state) => FeedbackScreen(
-                            entryPoint: state.uri.queryParameters['entryPoint'],
-                          ),
-                        ),
-                        GoRoute(
-                          path: 'admin',
-                          // Only admins open this screen. The server check is the
-                          // real control; this keeps other users off the screen.
-                          redirect: (context, state) async {
-                            try {
-                              final isAdmin =
-                                  await ref.read(isAdminProvider.future);
-                              return isAdmin == true ? null : '/settings';
-                            } catch (_) {
-                              return '/settings';
-                            }
-                          },
-                          builder: (context, state) =>
-                              const AdminDashboardScreen(),
-                        ),
-                        GoRoute(
-                          path: 'notes',
-                          builder: (context, state) => const NotesScreen(),
-                          routes: [
-                            // A draft note. The editor saves it at the first edit.
-                            GoRoute(
-                              path: 'new',
-                              builder: (context, state) => NoteEditorScreen(
-                                noteId: '',
-                                initialType: NoteType.fromDb(
-                                  state.uri.queryParameters['type'] ?? 'note',
-                                ),
-                              ),
-                            ),
-                            GoRoute(
-                              path: ':id',
-                              builder: (context, state) => NoteEditorScreen(
-                                noteId: state.pathParameters['id'] ?? '',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
                     ),
                   ],
                 ),

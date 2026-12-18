@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,6 +22,13 @@ class FocusEntryScreen extends ConsumerWidget {
     final userSettings = ref.watch(userSettingsControllerProvider);
     final onboardingComplete = userSettings.dumbPhoneOnboardingComplete;
 
+    final back = BackButton(onPressed: () {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/today');
+      }
+    });
     return perms.when(
       loading: () => const AppScaffold(
         title: 'Focus',
@@ -29,6 +37,7 @@ class FocusEntryScreen extends ConsumerWidget {
       ),
       error: (e, _) => AppScaffold(
         title: 'Focus',
+        leading: back,
         children: [
           ErrorState(
             title: 'Couldn’t check Screen Time access',
@@ -41,6 +50,7 @@ class FocusEntryScreen extends ConsumerWidget {
         if (!p.isSupported) {
           return AppScaffold(
             title: 'Focus',
+            leading: back,
             children: [
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) ...[
                 const RemoteStartOnIPhoneCard(),

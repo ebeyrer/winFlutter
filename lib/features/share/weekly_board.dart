@@ -6,6 +6,10 @@ import '../../data/social/social_providers.dart';
 import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 import '../score/score_providers.dart';
+import '../social/ui/crew_screen.dart';
+import '../social/ui/crew_avatar.dart';
+import '../rollups/progress_providers.dart';
+import '../../utils/ymd_utils.dart';
 import '../today/today_date_label.dart';
 
 Map<String, int> weeklyWins(DateTime now, Iterable<DayResult> results) {
@@ -43,11 +47,37 @@ class WeeklyBoard extends ConsumerWidget {
         final diff = (counts[b] ?? 0).compareTo(counts[a] ?? 0);
         return diff != 0 ? diff : names[a]!.compareTo(names[b]!);
       });
+    final streaks = ref.watch(crewStreaksProvider).value;
+    final own = ref.watch(progressStatsProvider(formatYmd(now))).value;
+    final people = {
+      for (final f in friends) f.userId: f,
+      myId: ref.watch(myProfileProvider).value,
+    };
+    void details(String id) {
+      final friend = streaks?.where((s) => s.friend.userId == id).firstOrNull;
+      final current = id == myId ? own?.currentStreak : friend?.current;
+      final best = id == myId ? own?.bestStreak : friend?.best;
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (_) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ListTile(
+              title: Text(names[id]!),
+              subtitle: Text(
+                'Current streak  ${current ?? "—"} days\nBest streak  ${best ?? "—"} days',
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final scores = [for (final id in ids) counts[id] ?? 0];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader(title: 'Crew wins this week'),
+        const SectionHeader(title: 'Weekly wins'),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(AppSpace.s16),
@@ -68,34 +98,47 @@ class WeeklyBoard extends ConsumerWidget {
                   Gap.h12,
                   Semantics(
                     container: true,
+                    button: true,
+                    onTap: () => details(id),
                     excludeSemantics: true,
                     label:
                         'Rank ${scores.indexOf(scores[i]) + 1}, ${names[id]}, ${scores[i]} ${scores[i] == 1 ? "win" : "wins"}',
-                    child: Row(
-                      children: [
-                        Text(
-                          '#${scores.indexOf(scores[i]) + 1}',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                        Gap.w12,
-                        Expanded(
-                          child: Text(
-                            names[id]!,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        Gap.w8,
-                        Text(
-                          '${scores[i]} W',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontWeight: FontWeight.w800,
+                    child: InkWell(
+                      onTap: () => details(id),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Row(
+                          children: [
+                            Text(
+                              '#${scores.indexOf(scores[i]) + 1}',
+                              style: Theme.of(context).textTheme.labelLarge,
+                            ),
+                            Gap.w12,
+                            if (people[id] case final person?) ...[
+                              CrewAvatar(profile: person),
+                              Gap.w12,
+                            ],
+                            Expanded(
+                              child: Text(
+                                names[id]!,
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
+                            ),
+                            Gap.w8,
+                            Text(
+                              '${scores[i]} W',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    color:
+                                        Theme.of(context).colorScheme.primary,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ],

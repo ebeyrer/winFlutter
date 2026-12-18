@@ -5,6 +5,7 @@ import '../../../app/theme.dart';
 import '../../../ui/spacing.dart';
 import '../../score/day_score.dart';
 import '../progress_stats.dart';
+import '../daily_scores.dart';
 
 /// One month of results as a calendar, with buttons for the months before.
 ///
@@ -196,43 +197,51 @@ class _DayCell extends StatelessWidget {
     return Semantics(
       container: true,
       label: label,
+      button: !isFuture,
+      onTap:
+          isFuture ? null : () => showScore(context, date, stats.stateOf(date)),
       excludeSemantics: true,
-      child: AspectRatio(
-        aspectRatio: 1,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(kRadiusSmall),
-            border: isToday ? Border.all(color: t.ink, width: 2) : null,
-          ),
-          child: Stack(
-            children: [
-              Positioned(
-                top: 3,
-                left: 5,
-                child: Text(
-                  '${date.day}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
-                    color: mark.isEmpty ? fg : fg.withValues(alpha: 0.85),
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              if (mark.isNotEmpty)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      mark,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: fg,
-                        fontWeight: FontWeight.w900,
-                      ),
+      child: GestureDetector(
+        onTap: isFuture
+            ? null
+            : () => showScore(context, date, stats.stateOf(date)),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(kRadiusSmall),
+              border: isToday ? Border.all(color: t.ink, width: 2) : null,
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 3,
+                  left: 5,
+                  child: Text(
+                    '${date.day}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      color: mark.isEmpty ? fg : fg.withValues(alpha: 0.85),
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
-            ],
+                if (mark.isNotEmpty)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        mark,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: fg,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

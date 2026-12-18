@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../ui/settings_avatar.dart';
 import '../../../app/env.dart';
 import '../../../app/theme.dart';
 import '../../../data/social/social_models.dart';
@@ -139,17 +140,21 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
         (ref.watch(crewActivityProvider).value ?? const []).isNotEmpty;
 
     final children = <Widget>[
+      if (me != null) ...[
+        WeeklyBoard(myId: me.userId, now: ref.watch(crewClockProvider)()),
+        const _FocusingNow(),
+        _AlertsSection(myId: me.userId),
+      ],
       const MyCard(),
       if (me != null) ...[
         const CrewInvitesSection(),
         const MyCrewRsvpsSection(),
-        const _FocusingNow(),
-        WeeklyBoard(myId: me.userId, now: ref.watch(crewClockProvider)()),
+
         const FriendsPanel(part: FriendsPanelPart.requests),
         // "Invite your first crew member" next to someone focusing reads as
         // a contradiction. Hide it while there is crew activity.
         if (noFriends && !hasActivity) const _InviteFirst(),
-        _AlertsSection(myId: me.userId),
+
         _StreaksSection(myId: me.userId),
         _StakesSection(myId: me.userId),
         if (noFriends) ...[
@@ -163,13 +168,12 @@ class _CrewScreenState extends ConsumerState<CrewScreen> {
           const SectionHeader(title: 'Add friends'),
           const FriendsPanel(part: FriendsPanelPart.friends),
         ],
-        const SectionHeader(title: 'Notifications'),
-        const FriendStrugglesTile(),
       ],
     ];
 
     return AppScaffold(
       title: 'Crew',
+      actions: const [SettingsAvatar()],
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
@@ -199,6 +203,7 @@ class CrewUnavailableView extends ConsumerWidget {
     final demo = ref.watch(envProvider).demoMode;
     return AppScaffold(
       title: 'Crew',
+      actions: const [SettingsAvatar()],
       children: [
         _Hero(
           icon: Icons.groups_outlined,
@@ -462,19 +467,16 @@ class _AlertsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final all = ref.watch(alertsProvider).value ?? const <QuitAlert>[];
-    if (all.isEmpty) return const SizedBox.shrink();
     final shown = all.take(crewAlertLimit).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           title: 'Alerts',
-          trailing: all.length > shown.length
-              ? TextButton(
-                  onPressed: () => context.push('/social/alerts'),
-                  child: const Text('See all'),
-                )
-              : null,
+          trailing: TextButton(
+            onPressed: () => context.push('/social/alerts'),
+            child: const Text('See all'),
+          ),
         ),
         for (final a in shown)
           _AlertTile(alert: a, mine: a.owner.userId == myId),

@@ -20,20 +20,7 @@ class StreakCard extends StatelessWidget {
     final current = stats.currentStreak;
     final best = stats.bestStreak;
     final neverWon = best == 0;
-    final isBest = current > 0 && current >= best;
-
-    final String detail;
-    if (neverWon) {
-      detail = kFirstStreakText;
-    } else if (current == 0) {
-      detail = kNoStreakText;
-    } else if (isBest) {
-      detail = 'Your best streak ever. Every W sets a new record.';
-    } else {
-      final toGo = best - current + 1;
-      detail = '${days(toGo)} to beat your best of ${days(best)}.';
-    }
-
+    final detail = neverWon ? kFirstStreakText : kNoStreakText;
     final currentLabel = neverWon || current == 0
         ? 'Current streak: $detail'
         : 'Current streak: ${days(current)}';
@@ -41,51 +28,24 @@ class StreakCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.s16),
+        padding: const EdgeInsets.all(AppSpace.s12),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
               children: [
-                Expanded(
-                  child: Semantics(
-                    container: true,
-                    excludeSemantics: true,
-                    label: currentLabel,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const _Label('Current streak'),
-                        Gap.h4,
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.local_fire_department_rounded,
-                              size: 28,
-                              color: current > 0 ? t.win : t.muted,
-                            ),
-                            Gap.w4,
-                            Text(
-                              '$current',
-                              style: theme.textTheme.displaySmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                height: 1,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            Gap.w4,
-                            Text(
-                              current == 1 ? 'day' : 'days',
-                              style: theme.textTheme.bodyMedium
-                                  ?.copyWith(color: t.muted),
-                            ),
-                          ],
-                        ),
-                      ],
+                Semantics(
+                  container: true,
+                  excludeSemantics: true,
+                  label: currentLabel,
+                  child: Text(
+                    '$current-day streak',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: t.win,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
@@ -93,75 +53,13 @@ class StreakCard extends StatelessWidget {
                   container: true,
                   excludeSemantics: true,
                   label: bestLabel,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const _Label('Best'),
-                      Gap.h4,
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.emoji_events_outlined,
-                            size: 20,
-                            color: t.muted,
-                          ),
-                          Gap.w4,
-                          Text(
-                            '$best',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                  child: Text('Best ${days(best)}'),
                 ),
               ],
             ),
-            if (!neverWon) ...[
-              Gap.h12,
-              ExcludeSemantics(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(kRadiusSmall),
-                  child: LinearProgressIndicator(
-                    value: best == 0 ? 0 : (current / best).clamp(0.0, 1.0),
-                    minHeight: 8,
-                    color: t.win,
-                    backgroundColor:
-                        theme.colorScheme.onSurface.withValues(alpha: 0.08),
-                  ),
-                ),
-              ),
-            ],
-            Gap.h8,
-            Text(
-              detail,
-              style: theme.textTheme.bodyMedium?.copyWith(color: t.muted),
-            ),
+            if (current == 0) Text(detail, style: theme.textTheme.bodyMedium),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Text(
-      text,
-      style: theme.textTheme.labelLarge?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
       ),
     );
   }

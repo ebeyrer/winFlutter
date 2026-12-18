@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../data/social/social_models.dart';
 import '../../../data/social/social_providers.dart';
 import 'alert_detail_screen.dart';
+import 'crew_consent_widgets.dart';
 import '../../../ui/spacing.dart';
 import '../../../ui/components/root_close_button.dart';
 
@@ -44,8 +45,14 @@ class AlertsScreen extends ConsumerWidget {
       final myId = meAsync.value?.userId;
       final all = [...?alertsAsync.value]
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      final mine = [for (final a in all) if (a.owner.userId == myId) a];
-      final others = [for (final a in all) if (a.owner.userId != myId) a];
+      final mine = [
+        for (final a in all)
+          if (a.owner.userId == myId) a
+      ];
+      final others = [
+        for (final a in all)
+          if (a.owner.userId != myId) a
+      ];
       if (mine.isEmpty && others.isNotEmpty) initialTab = 1;
       body = TabBarView(
         children: [
@@ -64,6 +71,21 @@ class AlertsScreen extends ConsumerWidget {
         appBar: AppBar(
           leading: rootCloseButton(context),
           title: const Text('Alerts'),
+          actions: [
+            IconButton(
+              tooltip: 'Crew notifications',
+              icon: const Icon(Icons.notifications_outlined),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                builder: (_) => const SafeArea(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.all(AppSpace.s16),
+                    child: FriendStrugglesTile(),
+                  ),
+                ),
+              ),
+            ),
+          ],
           bottom: const TabBar(
             tabs: [Tab(text: 'Mine'), Tab(text: 'Friends')],
           ),

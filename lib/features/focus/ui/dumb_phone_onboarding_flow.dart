@@ -186,6 +186,14 @@ class _OnboardingProgress extends StatelessWidget {
         children: [
           Row(
             children: [
+              if (GoRouter.maybeOf(context) != null)
+                BackButton(onPressed: () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/today');
+                  }
+                }),
               Text(
                 'Setup',
                 style: theme.textTheme.titleSmall,
