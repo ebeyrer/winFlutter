@@ -174,3 +174,131 @@ List<DayResult> localDayResults({
         ),
   ];
 }
+
+/// A span of days that the Progress screen compares with the one before.
+enum ProgressPeriod {
+  week('Week', 'last week'),
+  month('Month', 'last month'),
+  year('Year', 'last year');
+
+  const ProgressPeriod(this.label, this.previousLabel);
+
+  /// The label of the segment.
+  final String label;
+
+  /// The words for the period before, as in "vs last week".
+  final String previousLabel;
+}
+
+/// The W–L count of a span of days.
+class PeriodRecord {
+  const PeriodRecord({
+    required this.start,
+    required this.end,
+    required this.wins,
+    required this.losses,
+  });
+
+  /// The first day of the span.
+  final DateTime start;
+
+  /// The last day of the span (inclusive).
+  final DateTime end;
+  final int wins;
+  final int losses;
+
+  /// The share of won days, from 0 to 100. Null if no day has a result.
+  int? get winRate => ProgressStats.winRate(wins, losses);
+
+  bool get hasResults => wins + losses > 0;
+}
+
+/// The current span and the span before it, for a [ProgressPeriod].
+class PeriodComparison {
+  const PeriodComparison({required this.current, required this.previous});
+
+  final PeriodRecord current;
+  final PeriodRecord previous;
+
+  /// The change in win rate, in percentage points. Null if either span has
+  /// no results.
+  int? get deltaPoints {
+    final a = current.winRate;
+    final b = previous.winRate;
+    if (a == null || b == null) return null;
+    return a - b;
+  }
+}
+
+/// The Monday of the week of [d].
+DateTime weekStart(DateTime d) =>
+    shiftCalendarDays(_dateOnly(d), -(d.weekday - DateTime.monday));
+
+PeriodRecord _record(
+  Map<DateTime, bool> results,
+  DateTime start,
+  DateTime end,
+) {
+  var wins = 0;
+  var losses = 0;
+  for (final e in results.entries) {
+    final d = _dateOnly(e.key);
+    if (d.isBefore(start) || d.isAfter(end)) continue;
+    if (e.value) {
+      wins++;
+    } else {
+      losses++;
+    }
+  }
+  return PeriodRecord(start: start, end: end, wins: wins, losses: losses);
+}
+
+/// Compares the calendar [period] that holds [today] (up to today) with the
+/// whole calendar period before it. Weeks start on Monday.
+PeriodComparison comparePeriod(
+  Map<DateTime, bool> results,
+  ProgressPeriod period,
+  DateTime today,
+) {
+  final t = _dateOnly(today);
+  final (DateTime start, DateTime prevStart) = switch (period) {
+    ProgressPeriod.week => (weekStart(t), shiftCalendarDays(weekStart(t), -7)),
+    ProgressPeriod.month => (
+        DateTime(t.year, t.month, 1),
+        DateTime(t.year, t.month - 1, 1),
+      ),
+    ProgressPeriod.year => (DateTime(t.year, 1, 1), DateTime(t.year - 1, 1, 1)),
+  };
+  final prevEnd = shiftCalendarDays(start, -1);
+  return PeriodComparison(
+    current: _record(results, start, t),
+    previous: _record(results, prevStart, prevEnd),
+  );
+}
+
+/// The W–L count of each of the last [weeks] calendar weeks, oldest first.
+/// The last entry is the week of [today], up to today.
+List<PeriodRecord> weeklyRecords(
+  Map<DateTime, bool> results,
+  DateTime today, {
+  int weeks = 12,
+}) {
+  final t = _dateOnly(today);
+  final thisWeek = weekStart(t);
+  return [
+    for (var i = weeks - 1; i >= 0; i--)
+      () {
+        final start = shiftCalendarDays(thisWeek, -7 * i);
+        final end = i == 0 ? t : shiftCalendarDays(start, 6);
+        return _record(results, start, end);
+      }(),
+  ];
+}
+
+/// The headline answer to "am I winning the year?".
+String yearVerdict(int year, int wins, int losses) {
+  if (wins + losses == 0) return '$year starts with your first W.';
+  if (wins > losses) return 'You’re winning $year.';
+  if (wins == losses) return '$year is tied. Take the lead.';
+  return '$year is still winnable.';
+}

@@ -3,6 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/data/social/social_models.dart';
+import 'package:win_flutter/app/env.dart';
+import 'package:win_flutter/app/theme.dart' show sharedPreferencesProvider;
+import 'package:win_flutter/features/rollups/progress_providers.dart';
+import 'package:win_flutter/features/today/today_models.dart';
+import 'package:win_flutter/utils/ymd_utils.dart';
 import 'package:win_flutter/features/score/day_score.dart';
 import 'package:win_flutter/features/score/day_won_celebration.dart';
 import 'package:win_flutter/features/score/score_card.dart';
@@ -13,6 +18,7 @@ import 'package:win_flutter/features/score/timezone_sync.dart';
 import 'package:win_flutter/features/social/ui/alert_detail_screen.dart';
 
 import '../social/fake_social_repository.dart';
+import '../support_demo_day.dart';
 
 ScoreSummary _summary(
   DayTally tally,
@@ -261,5 +267,84 @@ void main() {
 
   test('the window loads more than a year', () {
     expect(dayResultsWindow, greaterThan(366));
+  });
+
+  group('progress link', () {
+    testWidgets('shows the year record and opens Progress', (tester) async {
+      var opened = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ScoreCardView(
+              summary: _summary(const DayTally(total: 3, done: 1), 4),
+              year: (wins: 64, losses: 21),
+              onOpenProgress: () => opened++,
+            ),
+          ),
+        ),
+      );
+      final link = find.bySemanticsLabel(
+        'See progress. 2026 so far: 64 W, 21 L.',
+      );
+      expect(link, findsOneWidget);
+      await tester.tap(find.textContaining('See progress'));
+      expect(opened, 1);
+    });
+
+    testWidgets('is hidden without a callback', (tester) async {
+      await _pump(tester, _summary(const DayTally(total: 1, done: 0), 0));
+      expect(find.textContaining('See progress'), findsNothing);
+    });
+  });
+
+  test('articleForNumber reads the number aloud', () {
+    expect(articleForNumber(1), 'a');
+    expect(articleForNumber(2), 'a');
+    expect(articleForNumber(8), 'an');
+    expect(articleForNumber(11), 'an');
+    expect(articleForNumber(18), 'an');
+    expect(articleForNumber(80), 'an');
+    expect(articleForNumber(100), 'a');
+    expect(articleForNumber(111), 'a');
+    expect(articleForNumber(11, capital: true), 'An');
+  });
+
+  testWidgets(
+      'demo mode: the score card streak uses the history on the device '
+      '(regression)', (tester) async {
+    final now = DateTime.now();
+    final d = DateTime(now.year, now.month, now.day);
+    DateTime ago(int n) => DateTime(d.year, d.month, d.day - n);
+    SharedPreferences.setMockInitialValues(
+      Map.fromEntries([
+        demoDay(ago(1), [('A', TodayTaskType.mustWin, true)]),
+        demoDay(ago(2), [('B', TodayTaskType.mustWin, true)]),
+        demoDay(ago(3), [('C', TodayTaskType.mustWin, true)]),
+        demoDay(ago(4), [('D', TodayTaskType.mustWin, false)]),
+      ]),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        envProvider.overrideWithValue(
+          Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final ymd = formatYmd(d);
+    final sub = container.listen(scoreSummaryProvider(ymd), (_, __) {});
+    addTearDown(sub.close);
+    await container.read(progressDayResultsProvider.future);
+    await tester.pump();
+    final s = container.read(scoreSummaryProvider(ymd));
+    // Before the fix, demo mode read only the (missing) server results:
+    // the streak was 1 (yesterday) and the week had no older days.
+    expect(s.streak, 3);
+    expect(
+      [for (final w in s.week) w.state].sublist(2, 6),
+      [DayState.lost, DayState.won, DayState.won, DayState.won],
+    );
   });
 }

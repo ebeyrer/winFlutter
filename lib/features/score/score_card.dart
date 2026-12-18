@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../app/theme.dart';
 import '../../ui/spacing.dart';
+import '../rollups/progress_providers.dart';
 import 'day_score.dart';
 import 'score_providers.dart';
 
@@ -17,15 +19,33 @@ class ScoreCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(scoreSummaryProvider(todayYmd));
-    return ScoreCardView(summary: s);
+    final stats = ref.watch(progressStatsProvider(todayYmd)).value;
+    return ScoreCardView(
+      summary: s,
+      year: stats == null
+          ? null
+          : (wins: stats.yearWins, losses: stats.yearLosses),
+      onOpenProgress: () => context.go('/settings/rollups'),
+    );
   }
 }
 
 /// The view of [ScoreCard]. Tests use it with a fixed summary.
 class ScoreCardView extends StatelessWidget {
-  const ScoreCardView({super.key, required this.summary});
+  const ScoreCardView({
+    super.key,
+    required this.summary,
+    this.year,
+    this.onOpenProgress,
+  });
 
   final ScoreSummary summary;
+
+  /// The W–L record of this year so far. Null hides the record.
+  final ({int wins, int losses})? year;
+
+  /// Opens the Progress screen. Null hides the link.
+  final VoidCallback? onOpenProgress;
 
   String _headline() {
     final t = summary.tally;
@@ -162,7 +182,85 @@ class ScoreCardView extends StatelessWidget {
                 ],
               ],
             ),
+            if (onOpenProgress != null) ...[
+              Gap.h12,
+              _ProgressLink(
+                year: summary.today.year,
+                record: year,
+                onTap: onOpenProgress!,
+              ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The link from the score card to the Progress screen, with the year
+/// record so far.
+class _ProgressLink extends StatelessWidget {
+  const _ProgressLink({
+    required this.year,
+    required this.record,
+    required this.onTap,
+  });
+
+  final int year;
+  final ({int wins, int losses})? record;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = AppTokens.of(context);
+    final r = record;
+    final recordText = r == null ? null : '$year: ${r.wins} W · ${r.losses} L';
+    return Semantics(
+      container: true,
+      button: true,
+      excludeSemantics: true,
+      onTap: onTap,
+      label: r == null
+          ? 'See progress'
+          : 'See progress. $year so far: ${r.wins} W, ${r.losses} L.',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(kRadiusSmall),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(
+            children: [
+              Icon(Icons.insights_rounded, size: 20, color: t.muted),
+              Gap.w8,
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${recordText ?? 'Your year so far'}  ',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      TextSpan(
+                        text: 'See progress',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+            ],
+          ),
         ),
       ),
     );

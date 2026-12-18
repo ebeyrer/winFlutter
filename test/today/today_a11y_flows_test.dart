@@ -148,6 +148,8 @@ void main() {
         .toList();
     final field = find.widgetWithText(TextField, 'What’s the task?');
     await tester.scrollUntilVisible(field, 250, scrollable: _scrollable());
+    await Scrollable.ensureVisible(tester.element(field), alignment: 0.4);
+    await tester.pumpAndSettle();
 
     await tester.tap(field);
     await tester.enterText(field, 'Call the bank');
