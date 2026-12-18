@@ -33,6 +33,9 @@ class LocalAllTasksRepository implements AllTasksRepository {
 
       final day = TodayDayData.fromJsonString(raw, fallbackYmd: ymd);
       for (final t in day.tasks) {
+        // A soft-deleted task stays on the device only for Undo. The server
+        // keeps no deleted rows, so it must not show or count here either.
+        if (t.isDeleted) continue;
         tasks.add(
           AllTask(
             id: t.id,
