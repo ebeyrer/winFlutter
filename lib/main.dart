@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app.dart';
 import 'app/bootstrap.dart';
+import 'app/crash_reporting.dart';
+import 'app/env.dart';
 import 'app/theme.dart';
 import 'features/account/sign_out_service.dart';
 import 'app/provider_retry.dart';
@@ -24,6 +26,10 @@ Future<void> main() async {
     }
   }
 
+  await runWithCrashReporting(Env.fromSources().sentryDsn, _start);
+}
+
+Future<void> _start() async {
   final prefs = await SharedPreferences.getInstance();
   final container = ProviderContainer(
     observers: [liveProviderTracker],
