@@ -11,6 +11,8 @@ import '../../ui/components/section_header.dart';
 import '../../ui/spacing.dart';
 import '../../utils/ymd_utils.dart';
 import '../score/day_score.dart';
+import '../score/day_ledger.dart';
+import '../score/score_providers.dart';
 import '../share/share_result.dart';
 import 'progress_providers.dart';
 import 'progress_stats.dart';
@@ -47,7 +49,11 @@ class RollupsScreen extends ConsumerWidget {
           error: (e, _) => ErrorState(
             title: 'Couldn’t load your progress',
             message: friendlyError(e),
-            onRetry: () => ref.invalidate(progressDayResultsProvider),
+            onRetry: () {
+              ref.invalidate(dayLedgerProvider);
+              ref.invalidate(myDayResultsProvider);
+              ref.invalidate(progressDayResultsProvider);
+            },
           ),
         ),
       ],

@@ -81,13 +81,13 @@ final _routerRefreshNotifierProvider = Provider<_RouterRefreshNotifier>((ref) {
 });
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final auth = ref.watch(authStateProvider).value;
   final refreshNotifier = ref.watch(_routerRefreshNotifierProvider);
 
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/today',
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
+      final auth = ref.read(authStateProvider).value;
       final isSignedIn = auth?.isSignedIn == true;
       final needsSetup = auth?.needsSetup == true;
       final needsPasswordReset = auth?.needsPasswordReset == true;
@@ -467,6 +467,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(router.dispose);
+  return router;
 });
 
 class _RouterRefreshNotifier extends ChangeNotifier {

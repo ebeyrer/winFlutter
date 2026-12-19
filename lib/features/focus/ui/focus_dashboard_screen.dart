@@ -5,7 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../data/focus/remote_focus_command_repository.dart';
+import '../command_poll.dart';
 
 import '../../../app/auth.dart';
 import '../../../app/supabase.dart';
@@ -1215,7 +1216,7 @@ class _RemoteStartOnIPhoneCardState
   String? _lastCommandId;
   String? _lastCommandStatus; // pending|processing|completed|failed|expired
   DateTime? _lastCommandCreatedAt;
-  Timer? _commandPollTimer;
+  CommandPoll? _commandPollTimer;
 
   @override
   void initState() {
@@ -1242,14 +1243,10 @@ class _RemoteStartOnIPhoneCardState
     }
 
     try {
-      final rows = await client
-          .from('user_devices')
-          .select('id')
-          .eq('platform', 'ios')
-          .eq('push_provider', 'apns');
+      final count = await RemoteFocusCommandRepository(client).iosDeviceCount();
       if (!mounted) return;
       setState(() {
-        _iosDeviceCount = (rows as List).length;
+        _iosDeviceCount = count;
         _loadError = null;
       });
     } catch (e) {
@@ -1259,12 +1256,6 @@ class _RemoteStartOnIPhoneCardState
         _loadError = e;
       });
     }
-  }
-
-  String? _requireUserId(SupabaseClient client) {
-    final uid = client.auth.currentUser?.id;
-    if (uid == null || uid.isEmpty) return null;
-    return uid;
   }
 
   Future<void> _sendCommand({required String command}) async {
@@ -1285,62 +1276,35 @@ class _RemoteStartOnIPhoneCardState
       return;
     }
 
-    final uid = _requireUserId(client);
+    final uid = client.auth.currentUser?.id;
     if (uid == null) return;
 
     setState(() => _sending = true);
     try {
-      final insertPayload = <String, Object?>{
-        'user_id': uid,
-        'command': command,
-        'source_platform': 'macos',
-        'target_platform': 'ios',
-      };
-
-      // The crew of the session: the crew row choice, or solo. Null keeps
-      // the iPhone's last crew (no social account, or still loading).
-      CrewChoice? crew;
-      if (command == 'start') {
-        insertPayload['duration_minutes'] = _minutes;
-        crew = ref.read(effectiveCrewProvider).value?.choice;
-        if (ref.read(socialRepositoryProvider) != null && crew != null) {
-          insertPayload['crew'] = crewChoiceToWire(crew);
-        }
-      }
-
-      final effectivePolicyId = _policyId?.trim();
-      if (effectivePolicyId != null && effectivePolicyId.isNotEmpty) {
-        insertPayload['policy_id'] = effectivePolicyId;
-      }
-
-      final inserted = await client
-          .from('remote_focus_commands')
-          .insert(insertPayload)
-          .select('id, status, command, error_message, created_at')
-          .single();
-
-      if (crew != null && insertPayload.containsKey('crew')) {
-        // Keep the crew for next time, as a local start does.
-        await ref.read(crewPreferencesProvider).save(crew);
-        ref.read(pendingCrewChoiceProvider.notifier).state = null;
-      }
-
-      final id = (inserted['id'] as String?)?.trim();
-      final status = (inserted['status'] as String?)?.trim();
-      final createdAtRaw = inserted['created_at'] as String?;
-
-      if (mounted) {
-        setState(() {
-          _lastCommandId = id;
-          _lastCommandStatus = status;
-          _lastCommandCreatedAt = createdAtRaw != null
-              ? DateTime.tryParse(createdAtRaw)?.toLocal()
+      final repo = RemoteFocusCommandRepository(client);
+      final crew =
+          command == 'start' && ref.read(socialRepositoryProvider) != null
+              ? ref.read(effectiveCrewProvider).value?.choice
               : null;
-        });
-      }
-
-      if (id != null && id.isNotEmpty) {
-        _startPollingCommandStatus(id);
+      final id = await repo.send(
+        userId: uid,
+        command: command,
+        durationMinutes: command == 'start' ? _minutes : null,
+        policyId: _policyId,
+        crew: crew == null ? null : crewChoiceToWire(crew),
+      );
+      if (!mounted) return;
+      if (id == null || id.isEmpty) throw StateError('Missing command id');
+      setState(() {
+        _lastCommandId = id;
+        _lastCommandStatus = 'pending';
+        _lastCommandCreatedAt = DateTime.now();
+      });
+      _startPollingCommandStatus(repo, id);
+      if (crew != null) {
+        await ref.read(crewPreferencesProvider).save(crew);
+        if (!mounted) return;
+        ref.read(pendingCrewChoiceProvider.notifier).state = null;
       }
 
       await _loadDevices();
@@ -1371,74 +1335,40 @@ class _RemoteStartOnIPhoneCardState
     await _sendCommand(command: 'start');
   }
 
-  void _startPollingCommandStatus(String id) {
+  void _startPollingCommandStatus(
+    RemoteFocusCommandRepository repo,
+    String id,
+  ) {
     _commandPollTimer?.cancel();
-    // Poll fairly frequently so the macOS UI feels responsive after sending,
-    // but stop automatically once the command is done.
-    _commandPollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      unawaited(_pollCommandStatusOnce(id));
-    });
-    // Also run once immediately.
-    unawaited(_pollCommandStatusOnce(id));
-  }
-
-  Future<void> _pollCommandStatusOnce(String id) async {
-    if (!mounted) return;
-    final client = ref.read(supabaseProvider).client;
-    final auth = ref.read(authStateProvider).value;
-    if (client == null || auth == null || !auth.isSignedIn || auth.isDemo) {
-      _commandPollTimer?.cancel();
-      return;
-    }
-
-    try {
-      final row = await client
-          .from('remote_focus_commands')
-          .select('status, command, error_message, created_at')
-          .eq('id', id)
-          .maybeSingle();
-      if (row == null || !mounted) return;
-
-      final nextStatus = (row['status'] as String?)?.trim();
-      final nextCommand = (row['command'] as String?)?.trim();
-      final createdAtRaw = row['created_at'] as String?;
-      final nextCreatedAt = createdAtRaw != null
-          ? DateTime.tryParse(createdAtRaw)?.toLocal()
-          : null;
-
-      final prevStatus = _lastCommandStatus;
-      setState(() {
-        _lastCommandId = id;
-        _lastCommandStatus = nextStatus;
-        _lastCommandCreatedAt = nextCreatedAt;
-      });
-
-      final done = nextStatus == 'completed' ||
-          nextStatus == 'failed' ||
-          nextStatus == 'expired';
-      if (done) {
-        _commandPollTimer?.cancel();
-
-        // Only notify on terminal transitions to avoid snackbar spam.
-        if (prevStatus != nextStatus && mounted) {
-          final msg = switch (nextStatus) {
-            'completed' => nextCommand == 'stop'
-                ? 'iPhone stopped Focus.'
-                : 'iPhone started Focus.',
-            'failed' => _failureText(row['error_message']),
-            'expired' => 'The iPhone did not answer in time. Try again.',
-            _ => null,
-          };
-          if (msg != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(msg)),
-            );
-          }
+    _commandPollTimer = CommandPoll(
+      read: () => repo.getById(id),
+      onTimeout: () {
+        setState(() => _lastCommandStatus = 'timeout');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No response yet. Check Focus on your iPhone.'),
+          ),
+        );
+      },
+      onUpdate: (row) {
+        setState(() {
+          _lastCommandStatus = row.status;
+          _lastCommandCreatedAt = row.createdAt;
+        });
+        final message = switch (row.status) {
+          'completed' => row.command == 'stop'
+              ? 'iPhone stopped Focus.'
+              : 'iPhone started Focus.',
+          'failed' => _failureText(row.errorMessage),
+          'expired' => 'The iPhone did not answer in time. Try again.',
+          _ => null,
+        };
+        if (message != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(message)));
         }
-      }
-    } catch (_) {
-      // Ignore polling errors; keep polling for a bit.
-    }
+      },
+    );
   }
 
   static String _failureText(Object? error) {
@@ -1735,6 +1665,7 @@ String? _commandStatusLabel(String? status) {
     'completed' => 'Done',
     'failed' => 'Failed',
     'expired' => 'Expired',
+    'timeout' => 'No response',
     _ => null,
   };
 }

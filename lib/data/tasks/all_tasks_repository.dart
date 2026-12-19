@@ -5,6 +5,8 @@ abstract interface class AllTasksRepository {
   Future<PaginatedResult<AllTask>> listAll({
     int limit = 50,
     String? cursor,
+    String? fromYmd,
+    String? throughYmd,
   });
 
   Future<void> setCompleted({
@@ -31,4 +33,10 @@ abstract interface class AllTasksRepository {
     required String ymd,
     required String taskId,
   });
+}
+
+/// Reopen selected tasks in one update, including completed rows.
+/// Morning rollover instead skips completed rows and keeps progress.
+abstract interface class BulkTaskMover {
+  Future<Set<String>> moveAndReopen(List<String> ids, String ymd);
 }

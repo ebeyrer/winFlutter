@@ -79,7 +79,32 @@ String? _metadataName(Map<String, dynamic>? metadata) {
   return name.isEmpty ? null : name;
 }
 
+final authIdentityProvider = Provider((ref) {
+  final auth = ref.watch(authStateProvider).value;
+  return auth == null
+      ? null
+      : (isSignedIn: auth.isSignedIn, isDemo: auth.isDemo, userId: auth.userId);
+});
+
 class AuthState {
+  Object get _fields => (
+        isSignedIn,
+        isDemo,
+        needsSetup,
+        email,
+        displayName,
+        userId,
+        needsPasswordReset,
+        accountCreatedAt
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is AuthState && other._fields == _fields;
+
+  @override
+  int get hashCode => _fields.hashCode;
+
   const AuthState._({
     required this.isSignedIn,
     required this.isDemo,

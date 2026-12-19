@@ -17,7 +17,15 @@ import 'package:win_flutter/ui/components/skeleton.dart';
 
 /// A repository that fails until [fail] is false. It serves [pages] one
 /// page per call; the cursor is the index of the next page.
-class _FakeRepo implements AllTasksRepository {
+class _FakeRepo implements AllTasksRepository, BulkTaskMover {
+  final moves = <List<String>>[];
+
+  @override
+  Future<Set<String>> moveAndReopen(List<String> ids, String ymd) async {
+    moves.add(ids);
+    return ids.toSet();
+  }
+
   _FakeRepo({this.pages = const [[]]});
 
   final List<List<AllTask>> pages;
@@ -31,6 +39,8 @@ class _FakeRepo implements AllTasksRepository {
   Future<PaginatedResult<AllTask>> listAll({
     int limit = 50,
     String? cursor,
+    String? fromYmd,
+    String? throughYmd,
   }) async {
     calls++;
     await gate?.future;
@@ -43,6 +53,15 @@ class _FakeRepo implements AllTasksRepository {
       nextCursor: hasMore ? '${index + 1}' : null,
     );
   }
+
+  @override
+  Future<void> moveToDate({
+    required String fromYmd,
+    required String toYmd,
+    required String taskId,
+    required bool resetCompleted,
+  }) async =>
+      throw StateError('offline');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -78,6 +97,67 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('the server moves the selection in one call', (tester) async {
+    final repo = _FakeRepo(
+      pages: [
+        [
+          for (final id in ['a', 'b'])
+            AllTask(
+              id: id,
+              title: 'Move $id',
+              type: TaskType.mustWin,
+              ymd: '2026-01-01',
+              goalYmd: null,
+              completed: false,
+              inProgress: false,
+              createdAtMs: 1,
+            ),
+        ]
+      ],
+    );
+    await _pump(tester, repo);
+    await tester.tap(find.byTooltip('Select'));
+    await tester.pumpAndSettle();
+    for (final id in ['a', 'b']) {
+      await tester.ensureVisible(find.text('Move $id'));
+      await tester.tap(find.text('Move $id'));
+      await tester.pumpAndSettle();
+    }
+    final move = find.text('Move to Today (2)');
+    await tester.ensureVisible(move);
+    await tester.tap(move);
+    await tester.pumpAndSettle();
+    expect(repo.moves.single, unorderedEquals(['a', 'b']));
+  });
+
+  testWidgets('a failed move leaves the task visible', (tester) async {
+    const task = AllTask(
+      id: 'a',
+      title: 'Write report',
+      type: TaskType.mustWin,
+      ymd: '2026-01-01',
+      goalYmd: null,
+      completed: false,
+      inProgress: false,
+      createdAtMs: 1,
+    );
+    await _pump(
+      tester,
+      _FakeRepo(
+        pages: [
+          [task],
+        ],
+      ),
+    );
+    await tester.ensureVisible(find.byTooltip('More'));
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move to Today'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not update task.'), findsOneWidget);
+    expect(find.text('Write report'), findsOneWidget);
+  });
+
   testWidgets('the first load shows a task-shaped skeleton, not a spinner',
       (tester) async {
     final repo = _FakeRepo()..gate = Completer<void>();

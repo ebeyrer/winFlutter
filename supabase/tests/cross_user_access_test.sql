@@ -14,7 +14,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(42);
+select plan(48);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -115,11 +115,22 @@ values ('a1000000-0000-0000-0000-000000000008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaa
 
 -- ---------------------------------------------------------------------------
 -- B cannot read the rows of A
+insert into public.remote_focus_commands(user_id, command, source_platform)
+values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'stop', 'macos');
+insert into public.rate_limits(key, bucket, count) values ('test', 1, 1);
+select pg_temp.create_user('cccccccc-cccc-cccc-cccc-cccccccccccc', 'admin@example.com');
+insert into public.admin_users(user_id) values ('cccccccc-cccc-cccc-cccc-cccccccccccc');
 -- ---------------------------------------------------------------------------
 
 select pg_temp.login_as('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
 
 select is((select count(*)::int from public.notes), 0, 'B sees no notes of A');
+select is((select count(*) from public.remote_focus_commands), 0::bigint, 'B sees no commands of A');
+select is((select count(*) from public.admin_users), 0::bigint, 'non-admin cannot list admins');
+select is((select count(*) from public.rate_limits), 0::bigint, 'client sees no counters');
+select throws_ok($$select * from public.content_blocklist$$, '42501', null::text, 'no blocklist access');
+select throws_ok($$select * from public.apple_revoke_queue$$, '42501', null::text, 'no retry token access');
+select throws_ok($$select * from public.friend_request_cooldowns$$, '42501', null::text, 'no push history access');
 select is((select count(*)::int from public.note_tags), 0, 'B sees no note tags of A');
 select is((select count(*)::int from public.note_links), 0, 'B sees no note links of A');
 select is((select count(*)::int from public.note_templates where not is_system), 0, 'B sees no note templates of A');

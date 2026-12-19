@@ -79,7 +79,7 @@ Deno.serve(async (req: Request) => {
     .from("quit_alerts")
     .select("id, photo_path, photo_reported_at")
     .not("photo_path", "is", null)
-    .lte("photo_expires_at", nowIso)
+    .or(`photo_expires_at.lte.${nowIso},photo_reported_at.not.is.null`)
     .order("photo_expires_at", { ascending: true })
     .limit(MAX_ALERTS);
   if (error) return jsonResponse(500, { error: "query_failed", details: error.message });
@@ -97,10 +97,8 @@ Deno.serve(async (req: Request) => {
     const to = reviewPathFor(from);
     const moved = await db.storage.from(PHOTO_BUCKET).move(from, to);
     if (moved.error) {
-      // The file is gone (for example, the owner deleted it) or the move
-      // failed. Remove it as usual so the job does not retry forever.
+      // Leave the reported path intact for the next run.
       failures.push(`review move ${row.id}: ${moved.error.message}`);
-      expired.push(row);
       continue;
     }
     const upd = await db

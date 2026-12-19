@@ -31,7 +31,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(33);
+select plan(34);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -303,6 +303,7 @@ select pg_temp.create_user('c0000000-0000-0000-0000-000000000000', 'u12@example.
 update public.day_settings set timezone = 'Not/AZone'
 where user_id = 'c0000000-0000-0000-0000-000000000000';
 select pg_temp.add_task('c0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000000', 'must-win', pg_temp.today() - 2, false);
+select ok(public.unsettleable_task_users() >= 1, 'status detects a task with unusable timezone');
 select lives_ok(
   $$delete from public.tasks where id = 'c0000000-0000-0000-0000-000000000001'$$,
   'a delete with a time zone name that is not valid works'

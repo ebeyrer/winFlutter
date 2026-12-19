@@ -77,9 +77,9 @@ For push delivery, also add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to **
 
 | Suite | Size | What it covers |
 | --- | --- | --- |
-| Flutter | 783 tests in 104 files | Controllers, repositories, offline queueing and retry, auth storage, accessibility labels, and simulated multi-user crew sessions. A layout suite renders key screens on small and large iPhones, in light and dark mode, at text scales up to 200%, and fails on any overflow or Flutter error. |
-| Database | 14 pgTAP files, 672 assertions | Row-level security, cross-user access, function privileges, crew consent and integrity, Apple token isolation and account deletion. |
-| Edge Functions | 111 Deno tests | Request handling, authorization, APNs environment selection and notification fan-out. |
+| Flutter | 865 tests in 118 files (860 passed, 5 skipped) | Controllers, repositories, offline queueing and retry, auth storage, accessibility labels, and simulated multi-user crew sessions. A layout suite renders key screens on small and large iPhones, in light and dark mode, at text scales up to 200%, and fails on any overflow or Flutter error. |
+| Database | 14 pgTAP files, 695 assertions | Row-level security, cross-user access, function privileges, crew consent and integrity, Apple token isolation and account deletion. |
+| Edge Functions | 119 Deno tests | Request handling, authorization, APNs environment selection and notification fan-out. |
 
 Run individual checks from the repository root with Flutter, Deno 2 and PostgreSQL 17 installed.
 

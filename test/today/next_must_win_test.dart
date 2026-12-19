@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win_flutter/app/app.dart';
 import 'package:win_flutter/app/env.dart';
 import 'package:win_flutter/app/theme.dart';
-import 'package:win_flutter/features/focus/focus_ticker_provider.dart';
+import 'package:win_flutter/features/today/today_screen.dart';
 import 'package:win_flutter/features/focus/restriction_permissions_provider.dart';
 import 'package:win_flutter/features/today/today_controller.dart';
 import 'package:win_flutter/features/today/today_models.dart';
@@ -58,11 +58,10 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester, {int hour = 9}) async {
   });
   final prefs = await SharedPreferences.getInstance();
 
+  TodayScreen.clock = () => DateTime.now().copyWith(hour: hour);
+  addTearDown(() => TodayScreen.clock = DateTime.now);
   final container = ProviderContainer(
     overrides: [
-      nowTickerProvider.overrideWith(
-        (ref) => Stream.value(DateTime.now().copyWith(hour: hour)),
-      ),
       sharedPreferencesProvider.overrideWithValue(prefs),
       envProvider.overrideWithValue(
         Env(supabaseUrl: '', supabaseAnonKey: '', demoMode: true),

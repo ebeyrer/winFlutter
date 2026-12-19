@@ -33,7 +33,7 @@ class ZombieTaskAlertCard extends ConsumerWidget {
       if (onOpen != null) {
         onOpen!();
       } else {
-        context.go('/tasks/cleanup');
+        context.go('/all-tasks/cleanup');
       }
     }
 

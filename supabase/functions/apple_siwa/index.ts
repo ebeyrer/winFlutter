@@ -12,6 +12,9 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
+import { requireServiceRoleAuth } from "../_shared/service_auth.ts";
+import { revokeRefreshToken } from "./apple_api.ts";
+import { buildClientSecret } from "./client_secret.ts";
 import { appleConfigFromEnv } from "./client_secret.ts";
 import { handleRequest, type SiwaUser, type TokenStore } from "./handler.ts";
 
@@ -62,12 +65,37 @@ function log(event: string, details: Record<string, unknown>): void {
   console.warn(JSON.stringify({ fn: "apple_siwa", event, ...details }));
 }
 
-Deno.serve((req) =>
-  handleRequest(req, {
+async function drainQueue(): Promise<Response> {
+  const config = appleConfigFromEnv((name) => Deno.env.get(name));
+  if (!config) return new Response(null, { status: 503 });
+  const { data, error } = await admin.from("apple_revoke_queue")
+    .select("id, refresh_token").order("attempted_at", { nullsFirst: true }).limit(20);
+  if (error) return new Response(null, { status: 503 });
+  const clientSecret = await buildClientSecret(config);
+  let failures = 0;
+  for (const row of data) {
+    try {
+      await revokeRefreshToken({ clientId: config.clientId, clientSecret,
+        refreshToken: row.refresh_token, fetchFn: fetch });
+      await admin.from("apple_revoke_queue").delete().eq("id", row.id).throwOnError();
+    } catch {
+      failures++;
+      await admin.from("apple_revoke_queue").update({ attempted_at: new Date().toISOString() })
+        .eq("id", row.id);
+    }
+  }
+  return new Response(null, { status: failures ? 503 : 204 });
+}
+
+Deno.serve((req) => {
+  if (req.method === "POST" && requireServiceRoleAuth(req, serviceRoleKey)) {
+    return drainQueue();
+  }
+  return handleRequest(req, {
     getUser,
     store,
     config: appleConfigFromEnv((name) => Deno.env.get(name)),
     fetchFn: fetch,
     log,
-  })
-);
+  });
+});

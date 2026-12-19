@@ -9,7 +9,7 @@ import 'task.dart';
 import 'tasks_schema.dart';
 import 'tasks_repository.dart';
 
-class SupabaseAllTasksRepository implements AllTasksRepository {
+class SupabaseAllTasksRepository implements AllTasksRepository, BulkTaskMover {
   SupabaseAllTasksRepository({
     required SupabaseClient client,
     required TasksRepository tasksRepository,
@@ -50,18 +50,24 @@ class SupabaseAllTasksRepository implements AllTasksRepository {
   Future<PaginatedResult<AllTask>> listAll({
     int limit = 50,
     String? cursor,
+    String? fromYmd,
+    String? throughYmd,
   }) async {
     final uid = _requireUserId();
 
     final offset = _decodeCursor(cursor);
     final safeLimit = limit < 1 ? 1 : limit;
 
-    final rows = await _client
+    var query = _client
         .from('tasks')
         .select(_schema.allTasksSelectColumns)
-        .eq('user_id', uid)
+        .eq('user_id', uid);
+    if (fromYmd != null) query = query.gte('date', fromYmd);
+    if (throughYmd != null) query = query.lte('date', throughYmd);
+    final rows = await query
         .order('date', ascending: true)
         .order('created_at', ascending: true)
+        .order('id')
         .range(offset, offset + safeLimit - 1);
     final list = rows as List;
     final tasks = <AllTask>[];
@@ -121,6 +127,22 @@ class SupabaseAllTasksRepository implements AllTasksRepository {
       // Keep invariant: in progress implies not completed.
       completed: inProgress ? false : null,
     );
+  }
+
+  @override
+  Future<Set<String>> moveAndReopen(List<String> ids, String ymd) async {
+    if (ids.isEmpty) return {};
+    final rows = await _client
+        .from('tasks')
+        .update({
+          'date': ymd,
+          'completed': false,
+          if (_schema.hasInProgress) 'in_progress': false,
+        })
+        .eq('user_id', _requireUserId())
+        .inFilter('id', ids)
+        .select('id');
+    return {for (final row in rows) row['id'] as String};
   }
 
   @override

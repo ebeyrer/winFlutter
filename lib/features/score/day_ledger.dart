@@ -121,7 +121,7 @@ final dayLedgerVersionProvider = StateProvider<int>((ref) => 0);
 /// My ledger rows of the date [ymd].
 ///
 /// With an account, the rows come from the server. In demo and local mode,
-/// they come from [LocalDayLedgerStore]. Empty if the load fails.
+/// they come from [LocalDayLedgerStore].
 final dayLedgerProvider = FutureProvider.autoDispose
     .family<List<DayLedgerEntry>, String>((ref, ymd) async {
   ref.watch(dayLedgerVersionProvider);
@@ -130,11 +130,7 @@ final dayLedgerProvider = FutureProvider.autoDispose
   final repo = ref.watch(socialRepositoryProvider);
   if (repo != null) {
     if (ref.watch(socialUserIdProvider) == null) return const [];
-    try {
-      return await repo.myDayTaskLedger(date: date);
-    } catch (_) {
-      return const [];
-    }
+    return repo.myDayTaskLedger(date: date);
   }
   return ref.watch(localDayLedgerStoreProvider).forDate(date);
 });

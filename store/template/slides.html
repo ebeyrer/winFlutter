@@ -82,10 +82,10 @@
 // ---------------------------------------------------------------------------
 const SLIDES = [
   { shot: "1-today",     h: ["Pick 3.", "Win the day."],          p: "Finish every Must-Win and the day is a W." },
-  { shot: "2-next-step", h: ["Stuck?", "Start smaller."],         p: "One Must-Win. One tiny first step." },
+  { shot: "2-close", h: ["Close the day.", "Take the W."],         p: "Pick tomorrow’s Must-Wins tonight." },
   { shot: "3-focus",     h: ["Lock out", "distractions."],        p: "Block the apps you pick while you focus." },
-  { shot: "4-day-won",   h: ["Finish them.", "Get the W."],       p: "Every won day grows your streak." },
-  { shot: "5-crew",      h: ["Your crew", "keeps score."],        p: "See who is focusing right now." },
+  { shot: "4-share",   h: ["Share", "your W."],       p: "Show your streak. Keep tasks private." },
+  { shot: "5-crew",      h: ["Your crew", "keeps score."],        p: "See who’s ahead this week." },
   { shot: "6-progress",  h: ["Watch your year", "fill up."],      p: "Every day is a W or an L. Stack the Ws." },
 ];
 
@@ -108,10 +108,13 @@ function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483
 
 // The tiny status bar each platform draws over the top safe area.
 function statusBar(kind, ptW, topPt) {
+  const captured = q.has("captured") ? new Date(Number(q.get("captured")) * 1000) : new Date();
+  const time = (captured.getHours() % 12 || 12) + ":" + String(captured.getMinutes()).padStart(2, "0");
+  const date = captured.toLocaleDateString("en-US", {weekday:"short", month:"short", day:"numeric"}).replace(",", "");
   const ink = "#15171A";
   if (kind === "iphone") {
     return `<svg viewBox="0 0 ${ptW} ${topPt}" xmlns="http://www.w3.org/2000/svg">
-      <text x="72" y="37" text-anchor="middle" font-family="WinText" font-weight="600" font-size="17" fill="${ink}">9:41</text>
+      <text x="72" y="37" text-anchor="middle" font-family="WinText" font-weight="600" font-size="17" fill="${ink}">${time}</text>
       <rect x="${ptW / 2 - 63}" y="11" width="126" height="37" rx="18.5" fill="#000"/>
       <g fill="${ink}" transform="translate(${ptW - 118} 24)">
         <rect x="0" y="8" width="3.2" height="4.2" rx=".8"/><rect x="4.8" y="5.6" width="3.2" height="6.6" rx=".8"/>
@@ -125,7 +128,7 @@ function statusBar(kind, ptW, topPt) {
   }
   if (kind === "ipad") {
     return `<svg viewBox="0 0 ${ptW} ${topPt}" xmlns="http://www.w3.org/2000/svg">
-      <text x="22" y="17" font-family="WinText" font-weight="600" font-size="13" fill="${ink}">9:41 <tspan font-weight="500">Wed Dec 16</tspan></text>
+      <text x="22" y="17" font-family="WinText" font-weight="600" font-size="13" fill="${ink}">${time} <tspan font-weight="500">${date}</tspan></text>
       <g fill="${ink}" transform="translate(${ptW - 92} 6.5)">
         <path transform="scale(.82)" d="M8 2.6c2.6 0 5 1 6.8 2.7l1.2-1.3C13.9 2 11.1.9 8 .9S2.1 2 0 4l1.2 1.3C3 3.6 5.4 2.6 8 2.6zm0 3.4c1.6 0 3.1.6 4.2 1.6l1.2-1.3C12 5 10.1 4.3 8 4.3S4 5 2.6 6.3l1.2 1.3C4.9 6.6 6.4 6 8 6zm0 3.4c.7 0 1.3.2 1.8.6L8 12 6.2 10c.5-.4 1.1-.6 1.8-.6z"/>
         <text x="20" y="10.2" font-family="WinText" font-weight="600" font-size="12">100%</text>
@@ -137,7 +140,7 @@ function statusBar(kind, ptW, topPt) {
   }
   // Android
   return `<svg viewBox="0 0 ${ptW} ${topPt}" xmlns="http://www.w3.org/2000/svg">
-    <text x="22" y="21" font-family="WinText" font-weight="500" font-size="14" fill="${ink}">9:41</text>
+    <text x="22" y="21" font-family="WinText" font-weight="500" font-size="14" fill="${ink}">${time}</text>
     <circle cx="${ptW / 2}" cy="16" r="6.5" fill="#000"/>
     <g fill="${ink}" transform="translate(${ptW - 70} 10)">
       <path d="M7 11.5 0 3.6C1.9 1.9 4.4 1 7 1s5.1.9 7 2.6z"/>
@@ -244,6 +247,7 @@ async function buildSlides() {
   const W = S.w, H = S.h, u = W / 100;
   const strip = document.getElementById("strip");
   strip.style.width = `${W * n}px`;
+  if (slideParam !== "all") strip.style.transform = `translateX(${-Number(slideParam) * W}px)`;
   strip.style.setProperty("--u", `${u}px`);
   await document.fonts.load("800 10px WinRounded");
   await document.fonts.load("500 10px WinText");
@@ -317,7 +321,6 @@ async function buildSlides() {
   drawGrain(grain);
   await Promise.all([...document.images].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
 
-  if (slideParam !== "all") strip.style.transform = `translateX(${-Number(slideParam) * W}px)`;
   document.body.dataset.ready = "1";
 }
 

@@ -62,7 +62,7 @@ final _planProvider = Provider<Map<int, Alert>>((ref) {
     }
     final wins = ref.watch(
       todayTasksControllerProvider(formatYmd(day)).select((state) {
-        if (state.isLoading) return null;
+        if (state.isLoading || state.loadError) return null;
         final tasks = state.tasks.where((t) => t.type == TaskType.mustWin);
         return (
           total: tasks.length,

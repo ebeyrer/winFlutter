@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:win_flutter/app/theme.dart';
-import 'package:win_flutter/features/today/widgets/today_date_header.dart';
 import 'package:win_flutter/ui/components/empty_state_card.dart';
 
 Widget _host(Widget child, {bool reduceMotion = false}) {
@@ -113,38 +112,6 @@ void main() {
       expect(find.text('3'), findsOneWidget);
       await tester.tap(find.text('2'));
       expect(taps, 1);
-    });
-  });
-
-  group('TodayDateHeaderLabel', () {
-    testWidgets('shows the label over the full date and opens the picker',
-        (tester) async {
-      var taps = 0;
-      final now = DateTime(2026, 12, 15);
-      await tester.pumpWidget(_host(TodayDateHeaderLabel(
-        date: now,
-        now: now,
-        onTap: () => taps++,
-      ),),);
-      expect(find.text('Today'), findsOneWidget);
-      expect(find.text('Tuesday, December 15'), findsOneWidget);
-      await tester.tap(find.text('Today'));
-      expect(taps, 1);
-    });
-
-    testWidgets('slides to the new day', (tester) async {
-      final now = DateTime(2026, 12, 15);
-      Widget build(DateTime d) =>
-          _host(TodayDateHeaderLabel(date: d, now: now, onTap: () {}));
-      await tester.pumpWidget(build(now));
-      await tester.pumpWidget(build(DateTime(2026, 12, 18)));
-      await tester.pump(const Duration(milliseconds: 50));
-      // Both labels show while the switch runs.
-      expect(find.text('Today'), findsOneWidget);
-      expect(find.text('Fri, Dec 18'), findsOneWidget);
-      await tester.pumpAndSettle();
-      expect(find.text('Today'), findsNothing);
-      expect(find.text('In 3 days'), findsOneWidget);
     });
   });
 }

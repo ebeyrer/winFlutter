@@ -1,3 +1,4 @@
+import '../../platform/shortcuts/app_shortcuts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -129,7 +130,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
         id: 'nav.today',
         label: 'Go to Now',
         icon: Icons.today,
-        shortcut: '⌘1',
+        shortcut: AppShortcuts.labelForIntent(GoToTodayIntent),
         category: 'Navigation',
         keywords: ['home', 'dashboard'],
         onExecute: () => context.go('/today'),
@@ -138,7 +139,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
         id: 'nav.focus',
         label: 'Go to Focus',
         icon: Icons.lock,
-        shortcut: '⌘2',
+        shortcut: AppShortcuts.labelForIntent(GoToFocusIntent),
         category: 'Navigation',
         keywords: ['dumb phone', 'session'],
         onExecute: () => context.go('/focus'),
@@ -147,10 +148,10 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
         id: 'nav.rollups',
         label: 'Go to progress',
         icon: Icons.bar_chart,
-        shortcut: '⌘3',
+        shortcut: AppShortcuts.labelForIntent(GoToRollupsIntent),
         category: 'Navigation',
         keywords: ['analytics', 'stats', 'charts'],
-        onExecute: () => context.go('/settings/rollups'),
+        onExecute: () => context.go('/progress'),
       ),
       CommandPaletteItem(
         id: 'nav.tasks',
@@ -158,13 +159,13 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
         icon: Icons.check_circle_outline,
         category: 'Navigation',
         keywords: ['list', 'todo'],
-        onExecute: () => context.go('/tasks'),
+        onExecute: () => context.go('/all-tasks'),
       ),
       CommandPaletteItem(
         id: 'nav.settings',
         label: 'Go to Settings',
         icon: Icons.settings,
-        shortcut: '⌘,',
+        shortcut: AppShortcuts.labelForIntent(GoToSettingsIntent),
         category: 'Navigation',
         keywords: ['preferences', 'config'],
         onExecute: () => context.go('/settings'),
@@ -177,25 +178,19 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
         id: 'action.new_task',
         label: 'New Task',
         icon: Icons.add_task,
-        shortcut: '⌘N',
+        shortcut: AppShortcuts.labelForIntent(NewTaskIntent),
         category: 'Actions',
         keywords: ['create', 'add'],
-        onExecute: () {
-          // Navigate to today and focus quick-add.
-          context.go('/today');
-          // The actual focus happens via the Today screen's state.
-        },
+        onExecute: () => Actions.invoke(context, const NewTaskIntent()),
       ),
       CommandPaletteItem(
         id: 'action.new_must_win',
         label: 'New Must-Win',
         icon: Icons.flag,
-        shortcut: '⌘⇧N',
+        shortcut: AppShortcuts.labelForIntent(NewMustWinIntent),
         category: 'Actions',
         keywords: ['create', 'add', 'important'],
-        onExecute: () {
-          context.go('/today');
-        },
+        onExecute: () => Actions.invoke(context, const NewMustWinIntent()),
       ),
     ];
   }

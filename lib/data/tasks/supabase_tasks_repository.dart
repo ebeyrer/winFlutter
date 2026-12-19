@@ -164,7 +164,7 @@ class SupabaseTasksRepository implements TasksRepository {
 
   @override
   Future<bool> supportsSoftDelete() async {
-    // Supabase backend doesn't have a deleted_at column yet.
+    // This repository still uses hard deletes for the commit after Undo.
     return false;
   }
 }
