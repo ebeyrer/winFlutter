@@ -9,7 +9,7 @@
 // Run it with `store/build.sh`, or by hand:
 //   STORE_SHOTS_OUT=build/store-raw flutter test test/store_shots
 //
-// Without STORE_SHOTS_OUT the test is skipped.
+// Without STORE_SHOTS_OUT only the two iPad layout tests run.
 
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -32,12 +32,9 @@ import 'package:win_flutter/features/focus/restriction_permissions_provider.dart
 import 'package:win_flutter/features/social/social_badge.dart';
 import 'package:win_flutter/features/social/ui/crew_screen.dart';
 import 'package:win_flutter/features/today/today_models.dart';
-import 'package:win_flutter/features/today/today_screen.dart';
-import 'package:win_flutter/features/today/widgets/completion_check.dart';
 import 'package:win_flutter/platform/restriction_engine/restriction_engine.dart';
 import 'package:win_flutter/utils/ymd_utils.dart';
 
-import '../open_today_more.dart';
 import '../social/fake_social_repository.dart';
 import '../ui_audit/audit_harness.dart';
 
@@ -73,7 +70,7 @@ void _useStoreDevice(WidgetTester tester, StoreDevice d) {
 
 Future<void> _shoot(WidgetTester tester, StoreDevice d, String name) async {
   final out = storeOut;
-  if (out == null) return;
+  if (out == null || d.name == 'landscape') return;
   final box =
       _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   await tester.runAsync(() async {
@@ -81,6 +78,7 @@ Future<void> _shoot(WidgetTester tester, StoreDevice d, String name) async {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     final file = File('$out/${d.name}/$name.png');
     file.parent.createSync(recursive: true);
+    image.dispose();
     file.writeAsBytesSync(data!.buffer.asUint8List());
   });
 }
@@ -116,10 +114,8 @@ const _niceToDos = ['Read 20 pages', 'Plan meals for the week'];
 /// The prefs entry of one local day.
 MapEntry<String, Object> _day(
   DateTime date,
-  List<(String, TodayTaskType, bool)> tasks, {
-  bool focusMode = false,
-  int? focusIndex,
-}) {
+  List<(String, TodayTaskType, bool)> tasks,
+) {
   final ymd = formatYmd(date);
   final day = TodayDayData(
     ymd: ymd,
@@ -137,8 +133,8 @@ MapEntry<String, Object> _day(
     ],
     habits: const [],
     reflection: '',
-    focusModeEnabled: focusMode,
-    focusTaskId: focusIndex == null ? null : '$ymd-$focusIndex',
+    focusModeEnabled: false,
+    focusTaskId: null,
     activeTimebox: null,
   );
   return MapEntry('today_day_$ymd', day.toJsonString());
@@ -146,9 +142,7 @@ MapEntry<String, Object> _day(
 
 /// Today with [done] Must-Wins checked off, plus yesterday (all done).
 Map<String, Object> _prefs({
-  int done = 1,
-  bool focusMode = false,
-  int? focusIndex,
+  int done = 2,
 }) {
   final today = _day(
     _today,
@@ -158,8 +152,6 @@ Map<String, Object> _prefs({
       (_niceToDos[0], TodayTaskType.niceToDo, true),
       (_niceToDos[1], TodayTaskType.niceToDo, false),
     ],
-    focusMode: focusMode,
-    focusIndex: focusIndex,
   );
   final yesterday = _day(_today.subtract(const Duration(days: 1)), [
     ('Book the dentist', TodayTaskType.mustWin, true),
@@ -172,7 +164,7 @@ Map<String, Object> _prefs({
   };
 }
 
-/// A year of results: mostly Ws, a few Ls, and an 11-day streak to today.
+/// Mostly Ws, with a few Ls and a December streak.
 List<DayResult> _year() {
   final results = <DayResult>[];
   final start = DateTime(_today.year, 1, 1);
@@ -182,8 +174,8 @@ List<DayResult> _year() {
     181, 197, 212, 230, 244, 263, 279, 280, 296, 311, 327, 338,
   };
   for (var d = start;
-      d.isBefore(_today.subtract(const Duration(days: 1)));
-      d = d.add(const Duration(days: 1))) {
+      d.isBefore(_today);
+      d = DateTime(d.year, d.month, d.day + 1)) {
     final i = d.difference(start).inDays;
     final won = !losses.contains(i);
     results.add(
@@ -210,19 +202,41 @@ FakeSocialRepository _repo() {
   final repo = FakeSocialRepository(
     me: _me,
     edges: [edge(_sam), edge(_maya), edge(_jordan)],
-    dayResultList: _year(),
+    dayResultList: [
+      ..._year(),
+      for (final (index, id) in ['sam', 'maya', 'jordan'].indexed)
+        for (var i = 1; i <= 4; i++)
+          DayResult(
+            userId: id,
+            date: _today.subtract(Duration(days: i)),
+            won: i > index,
+            mustWinsTotal: 3,
+            mustWinsDone: i > index ? 3 : 2,
+          ),
+    ],
     alertList: [
+      for (final owner in [_jordan, _maya])
+        QuitAlert(
+          id: 'loss-${owner.userId}',
+          sessionId: null,
+          owner: owner,
+          kind: AlertKind.lostDay,
+          minutesLeft: null,
+          minutesIn: null,
+          taskTitle: null,
+          createdAt: now.subtract(const Duration(hours: 9)),
+          mustWinsTotal: 3,
+          mustWinsDone: 2,
+        ),
       QuitAlert(
-        id: 'a1',
-        sessionId: null,
-        owner: _jordan,
-        kind: AlertKind.lostDay,
-        minutesLeft: null,
-        minutesIn: null,
+        id: 'exit',
+        sessionId: 'previous',
+        owner: _sam,
+        kind: AlertKind.earlyExit,
+        minutesLeft: 5,
+        minutesIn: 20,
         taskTitle: null,
-        createdAt: now.subtract(const Duration(hours: 9)),
-        mustWinsTotal: 3,
-        mustWinsDone: 2,
+        createdAt: now.subtract(const Duration(hours: 15)),
       ),
     ],
   );
@@ -244,8 +258,8 @@ FakeSocialRepository _repo() {
   ];
   repo.streakList = [
     CrewStreak(friend: _sam, current: 14, best: 21),
-    CrewStreak(friend: _maya, current: 9, best: 9),
-    CrewStreak(friend: _jordan, current: 3, best: 12),
+    CrewStreak(friend: _maya, current: 0, best: 9),
+    CrewStreak(friend: _jordan, current: 0, best: 12),
   ];
   return repo;
 }
@@ -323,39 +337,14 @@ Future<void> _pump(
   await settle(tester);
 }
 
-/// The page body: the tallest vertical scrollable on screen.
-ScrollPosition _page(WidgetTester tester) {
-  final states = tester
-      .stateList<ScrollableState>(find.byType(Scrollable))
-      .where((s) => s.axisDirection == AxisDirection.down)
-      .toList()
-    ..sort(
-      (a, b) =>
-          b.position.viewportDimension.compareTo(a.position.viewportDimension),
-    );
-  return states.first.position;
-}
-
-/// Scrolls the page so that [finder] sits [fromTop] points below the top.
-Future<void> _scrollTo(
-  WidgetTester tester,
-  Finder finder, {
-  required double fromTop,
-}) async {
-  final pos = _page(tester);
-  for (var i = 0; i < 20 && finder.evaluate().isEmpty; i++) {
-    pos.jumpTo((pos.pixels + 300).clamp(0, pos.maxScrollExtent));
-    await tester.pump(const Duration(milliseconds: 50));
-  }
-  final y = tester.getTopLeft(finder.first).dy;
-  pos.jumpTo((pos.pixels + y - fromTop).clamp(0, pos.maxScrollExtent));
-  await settle(tester);
-}
-
 void main() {
   for (final (device, platform) in [
     (iphone69, TargetPlatform.iOS),
     (ipad13, TargetPlatform.iOS),
+    (
+      const StoreDevice('landscape', Size(1376, 1032), 24, 20, 2),
+      TargetPlatform.iOS
+    ),
     (playPhone, TargetPlatform.android),
   ]) {
     testWidgets(
@@ -371,54 +360,63 @@ void main() {
         await loadAuditFonts();
         _useStoreDevice(tester, device);
 
-        // 1. Today: three Must-Wins, one done, an 11-day streak.
         await _pump(tester);
+        if (device.size.width >= 1000) {
+          final bar = tester.getRect(find.byType(NavigationBar));
+          expect(bar.width, lessThanOrEqualTo(720));
+          expect(bar.center.dx, device.size.width / 2);
+          expect(bar.height, greaterThanOrEqualTo(48));
+        }
         await _shoot(tester, device, '1-today');
 
-        // 2. Next step: pick one Must-Win and one small step.
-        await _pump(tester, prefs: _prefs(focusMode: true, focusIndex: 0));
-        await openTodayMore(tester);
-        await _scrollTo(
-          tester,
-          find.text('Next step'),
-          fromTop: device.top + 64,
-        );
-        await _shoot(tester, device, '2-next-step');
+        await _pump(tester, prefs: _prefs(done: 3));
+        await goTo(tester, '/today/close');
+        expect(find.text('W'), findsWidgets);
+        await tester.tap(find.byType(CheckboxListTile).first);
+        await settle(tester);
+        await _shoot(tester, device, '2-close');
 
-        // 3. Focus: block apps, with a crew and a rule for an early end.
+        final now = DateTime.now();
         await _pump(
           tester,
-          prefs: {
-            ..._prefs(),
-            'social.lastCrew.me': ['sam', 'maya'],
-          },
+          active: FocusSession(
+            id: 'proposal',
+            policyId: 'p1',
+            startedAt: now.subtract(const Duration(minutes: 7)),
+            plannedEndAt: now.add(const Duration(minutes: 18)),
+            status: FocusSessionStatus.active,
+            emergencyUnlocksUsed: 0,
+          ),
         );
         await goTo(tester, '/focus');
+        expect(find.text('Session Active'), findsOneWidget);
         await _shoot(tester, device, '3-focus');
 
-        // 4. The day is won: check off the last Must-Win.
-        await _pump(tester, prefs: _prefs(done: 2));
-        await tester.tap(find.byType(CompletionCheck).at(2));
-        await tester.pump(TodayScreen.celebrationSettle);
+        await _pump(tester, prefs: _prefs(done: 3));
+        await goTo(tester, '/progress');
+        await _shoot(tester, device, '6-progress');
+        final share = find.text('Share your W').first;
+        await Scrollable.ensureVisible(tester.element(share), alignment: 0.5);
+        await tester.pump();
+        await tester.tap(share);
         await settle(tester);
-        await _shoot(tester, device, '4-day-won');
+        expect(find.text('Share image'), findsOneWidget);
+        await _shoot(tester, device, '4-share');
 
-        // 5. Crew: friends focus with you and keep score.
         await _pump(tester);
         await goTo(tester, '/crew');
-        final focusing = find.text('Focusing now');
-        if (focusing.evaluate().isNotEmpty) {
-          await _scrollTo(tester, focusing, fromTop: device.top + 64);
+        expect(find.text('Weekly wins'), findsOneWidget);
+        expect(find.text('Sam'), findsWidgets);
+        // Keep the last alert above the phone's tab bar.
+        if (device == iphone69) {
+          final board = tester.element(find.text('Weekly wins'));
+          Scrollable.of(board).position.jumpTo(27);
+          await settle(tester);
         }
         await _shoot(tester, device, '5-crew');
-
-        // 6. Progress: the year fills up with Ws.
-        await _pump(tester, prefs: _prefs(done: 3));
-        await goTo(tester, '/rollups');
-        await _shoot(tester, device, '6-progress');
       },
       variant: TargetPlatformVariant.only(platform),
-      skip: storeOut == null,
+      skip: storeOut == null && device.size.width < 1000,
     );
   }
 }
