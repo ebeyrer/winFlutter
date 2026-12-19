@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Win the Year support</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --fg: #1c1c1a;
+    --muted: #5f5f58;
+    --card: #ffffff;
+    --line: #dcdcd3;
+    --accent: #1f6f50;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413;
+      --fg: #f1f1ec;
+      --muted: #a3a39a;
+      --card: #1e1e1c;
+      --line: #34342f;
+      --accent: #4cc38a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px 64px;
+  }
+  main { width: 100%; max-width: 680px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 24px 0 4px; }
+  h2 { font-size: 21px; line-height: 1.3; margin: 36px 0 8px; }
+  h3 { font-size: 17px; margin: 20px 0 4px; }
+  p, li { color: var(--fg); }
+  p { margin: 0 0 14px; }
+  ul { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 6px 0; }
+  .muted { color: var(--muted); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 20px;
+    margin: 20px 0;
+  }
+  a { color: var(--accent); }
+  a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 16px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Win the Year support</h1>
+  <p>Pick your Must-Wins for today, set aside time to focus and see how many days you win. Invite friends to keep each other accountable.</p>
+
+  <div class="card">
+    <h2>Get help</h2>
+    <p>Email <a href="mailto:ebeyrer@gmail.com">ebeyrer@gmail.com</a>. Tell us your device model, software version and what happened. Please leave out passwords and private tasks.</p>
+  </div>
+
+  <h2>Common questions</h2>
+  <h3>Why does Focus ask for Screen Time?</h3>
+  <p>Screen Time lets Win the Year block apps you pick during a focus session. You can skip this permission and still use the timer.</p>
+  <h3>Why am I missing reminders?</h3>
+  <p>Check your reminder times in Win the Year. On your iPhone, open Settings › Notifications › Win the Year and turn on Allow Notifications. Check whether a Focus or Scheduled Summary is delaying alerts.</p>
+  <h3>How do I invite someone to my Crew?</h3>
+  <p>Add a friend by username or share your invite link. A new user can paste the link in “Invited by?” when choosing a username. Once you’re friends, invite them to a focus session. They can join or decline each time.</p>
+  <h3>What’s the clown photo?</h3>
+  <p>If you opt in and quit early, the app can take a selfie with a clown filter. Only your session Crew can see it in the app. It expires after 24 hours. If someone reports it, we can keep a copy for review for up to 90 days.</p>
+
+  <h2>Delete your account</h2>
+  <p>Open Settings › Account › Delete account in Win the Year and confirm. This permanently deletes your account and plans. See <a href="../privacy/#delete">what happens to your data</a>.</p>
+  <p><a href="../privacy/">Privacy policy</a> · <a href="../terms/">Terms of use</a></p>
+</main>
+</body>
+</html>

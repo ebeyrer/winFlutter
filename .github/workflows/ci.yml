@@ -30,6 +30,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Check public pages
+        run: bash tools/check_public_pages.sh
 
       # No service role key, OpenAI key or private key in the app or native
       # projects: everything there ships to users.

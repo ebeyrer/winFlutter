@@ -89,18 +89,14 @@
     <p>Track your goals and keep your friends accountable.</p>
   </section>
 
-  <a id="store" class="btn primary" rel="noopener">Download on the App Store</a>
+  <a href="/winFlutter/support/" class="btn primary">Get support</a>
 </main>
 
 <script>
 (function () {
   "use strict";
 
-  // Replace both values before the launch.
-  var APP_STORE_URL = "https://apps.apple.com/app/idAPP_STORE_ID";
-  var INVITE_DOMAIN = "example.invalid";
-
-  var USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
+  var usernamePattern = /^[a-z0-9_]{3,20}$/;
 
   // Read the username from the path .../add/<username>. Return null if it is
   // not valid. The path may have a prefix, such as /winFlutter/ on GitHub Pages.
@@ -111,7 +107,7 @@
     if (parts[0].toLowerCase() !== "add") return null;
     var name;
     try { name = decodeURIComponent(parts[1]).toLowerCase(); } catch (e) { return null; }
-    return USERNAME_PATTERN.test(name) ? name : null;
+    return usernamePattern.test(name) ? name : null;
   }
 
   function copyText(text) {
@@ -132,8 +128,6 @@
       if (ok) resolve(); else reject(new Error("copy failed"));
     });
   }
-
-  document.getElementById("store").href = APP_STORE_URL;
 
   var username = readUsername(window.location.pathname);
   if (!username) {

@@ -5,12 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Win the Year privacy policy</title>
-<!--
-  Before publishing: replace CONTACT_EMAIL (every place) with a real address
-  that someone reads.
-  Keep this page in step with the code: the data list comes from
-  supabase/migrations, supabase/functions and the app's permission prompts.
--->
 <style>
   :root {
     --bg: #fafaf7;
@@ -66,7 +60,7 @@
 <body>
 <main>
   <h1>Privacy policy</h1>
-  <p class="muted">Win the Year · Effective December 14, 2026</p>
+  <p class="muted">Win the Year · Effective December 18, 2026</p>
 
   <div class="card">
     <p><strong>The short version</strong></p>
@@ -74,19 +68,19 @@
       <li>We keep what the app needs to work: your account, your plans and your crew activity.</li>
       <li>No ads, no tracking, no analytics, and we never sell your data.</li>
       <li>Your friends see only what the app tells you they will see. Sharing your wins and losses is off for new accounts, and you can change it any time.</li>
-      <li>Clown photos go only to your crew and are deleted after 24 hours.</li>
+      <li>Optional clown photos expire after 24 hours. We keep reported copies for review for up to 90 days.</li>
       <li>You can delete your account and its data in the app at any time.</li>
     </ul>
   </div>
 
   <h2 id="who">Who we are</h2>
-  <p>Win the Year is a daily planning and focus app for iPhone and Mac. In this policy, "we" means the team that runs Win the Year. To reach us about privacy, email <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>.</p>
+  <p>Win the Year is a daily planning and focus app for iPhone and Mac. In this policy, "we" means Evan Beyrer, an individual developer in Indiana, USA. To reach us about privacy, email <a href="mailto:ebeyrer@gmail.com">ebeyrer@gmail.com</a>.</p>
 
   <h2 id="collect">What we collect</h2>
 
   <h3>Your account</h3>
   <ul>
-    <li>Your email address and password (we store only a secure hash of the password), or your Sign in with Apple identifier.</li>
+    <li>Your email address and password (we store only a secure hash of the password), or your Sign in with Apple identifier and a refresh token to revoke access when you delete your account.</li>
     <li>Your username and an optional display name.</li>
     <li>Your time zone, so a day starts and ends at your midnight.</li>
   </ul>
@@ -108,13 +102,13 @@
   </ul>
 
   <h3>Clown photos</h3>
-  <p>If you end a focus session early, the app can ask for the front camera and take one photo with a clown filter. The photo goes to our server and only your crew can see it. We delete it 24 hours after the alert. It is never saved to your photo library. If someone reports a photo, we keep a copy for up to 90 days so we can review the report.</p>
+  <p>If you opt in and end a focus session early, the app can ask for the front camera and take one photo with a clown filter. The photo goes to our server and only your crew can see it. We delete it 24 hours after the alert. It is never saved to your photo library. If someone reports a photo, we keep a copy for up to 90 days so we can review the report.</p>
   <p><strong>Face detection stays on your device.</strong> To place the clown filter, the app uses Apple's Vision framework on your device to find where your eyes, nose and mouth are. Those points are used only to draw the filter and are then thrown away. We do not create, collect, store or share face templates, face geometry or any other biometric identifier, and we do not use facial recognition to identify anyone.</p>
 
   <h3>Your device</h3>
   <ul>
     <li>A push notification token, the platform and a device name, so we can send you alerts.</li>
-    <li>When you send feedback, the app version, platform and language you choose to include.</li>
+    <li>When you send feedback, your message, the app version, platform and language you choose to include.</li>
     <li>Your IP address, used only to limit abuse of the assistant. It is kept with a request counter that we delete after 2 days.</li>
   </ul>
 
@@ -195,14 +189,14 @@
   </ul>
 
   <h2 id="delete">Deleting your account</h2>
-  <p>Go to Settings › Account › Delete account. This deletes your account, your plans, notes, crew data, friendships, devices and your clown photos, and revokes Sign in with Apple. It also deletes your abuse counters and any reported copies of your photos that are no longer needed for a report. It cannot be undone. Reports that other people filed about you may be kept until they are handled, to keep the app safe.</p>
+  <p>Go to Settings › Account › Delete account. This deletes your account, your plans, notes, crew data, friendships and registered devices. The app clears your account data on this device and requests revocation of Sign in with Apple if you used it. We queue your photos for deletion. Even after account deletion, a reported copy can stay in moderation for up to 90 days from the report. It cannot be undone. Reports that other people filed about you may be kept until they are handled, to keep the app safe.</p>
 
   <h2 id="choices">Your choices and rights</h2>
   <ul>
     <li>Turn day sharing, email discovery and per-friend settings on or off in the app.</li>
     <li>Turn off notifications, camera or contacts access in your device settings.</li>
     <li>Say no to the assistant using OpenAI.</li>
-    <li>Ask us for a copy of your data, or to correct or delete it, by emailing <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>. Depending on where you live, you may have more rights, and you can complain to your data protection authority.</li>
+    <li>Ask us for a copy of your data, or to correct or delete it, by emailing <a href="mailto:ebeyrer@gmail.com">ebeyrer@gmail.com</a>. Depending on where you live, you may have more rights, and you can complain to your data protection authority.</li>
   </ul>
 
   <h2 id="us-states">US state privacy rights</h2>
@@ -218,7 +212,8 @@
   <p>If we change this policy, we will update the date at the top. If a change is significant, we will tell you in the app before it takes effect.</p>
 
   <h2 id="contact">Contact</h2>
-  <p>Questions or requests about your privacy: <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>. Please also read our <a href="../terms/">terms of use</a>.</p>
+  <p>Questions or requests about your privacy: <a href="mailto:ebeyrer@gmail.com">ebeyrer@gmail.com</a>. Please also read our <a href="../terms/">terms of use</a>.</p>
+  <p><a href="../support/">Win the Year support</a></p>
 </main>
 </body>
 </html>

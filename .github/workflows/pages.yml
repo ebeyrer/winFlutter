@@ -1,6 +1,6 @@
 name: Pages
 
-# Publishes web_invite/ (invite page, privacy policy, terms of use) to
+# Publishes web_invite/ (invite page, privacy policy, support, terms of use) to
 # GitHub Pages. Runs on pushes to main that change it, or by hand.
 on:
   push:
@@ -25,6 +25,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - name: Check public pages
+        run: bash tools/check_public_pages.sh
       - name: Build the site
         run: |
           mkdir -p _site
