@@ -42,7 +42,7 @@ dependencies:
   url_launcher: ^6.2.5
   flutter_dotenv: ^6.0.2
   flutter_riverpod: ^3.4.3
-  go_router: ^14.2.0
+  go_router: ^18.2.1
   intl: ^0.20.3
   flutter_local_notifications: ^23.1.0
   flutter_timezone: ^5.1.1
